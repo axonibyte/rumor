@@ -111,6 +111,11 @@ type Sessions struct {
 	// head's; until it exists, `Heard` and `Unheard` are their readers.
 	heard   []HeardFault
 	unheard []UnheardStep
+	// realmsNoted are the document realms the closing boundaries reported
+	// since the last TakeHeard, and realmStep is every realm the run has
+	// stamped, with the step that created it (coop r11/73).
+	realmsNoted []notedRealm
+	realmStep   map[string]stepRef
 }
 
 // A HeardFault is one fault a watch reported and what it was heard under. The
@@ -121,6 +126,27 @@ type HeardFault struct {
 	Actor  string
 	Action string
 	Fault  PageFault
+	// At is the step the fault belongs to, set by TakeHeard: the step whose
+	// document raised it when the fault names a realm, else the step it was
+	// heard in.
+	At int
+	// Late is true when the fault named an EARLIER step's document: heard
+	// after that step's boundary, attributed back to it by realm.
+	Late bool
+	// Unattributed is true when the fault names a realm NO recorded step
+	// created -- a document the run never recorded, such as one visited
+	// before a step's opening boundary. Such a fault is kept and said to be
+	// unattributed; it is never moved to the nearest step by time.
+	Unattributed bool
+}
+
+type notedRealm struct {
+	realm, actor, action string
+}
+
+type stepRef struct {
+	at            int
+	actor, action string
 }
 
 // An UnheardStep is a step whose page could not be heard, and why. It is a
@@ -207,6 +233,27 @@ type ActorWatch interface {
 	Close(ctx context.Context) error
 }
 
+// A RealmWatch is an ActorWatch that also reports, at the same barrier, the
+// document realms created since the last boundary. The walk asks for it at a
+// step's CLOSING boundary and records those realms as the step's documents, so
+// a console fault naming one of them is attributed to that step even when it
+// is heard a step late (coop r11/72-73). A watch without it is attributed by
+// window, as before.
+type RealmWatch interface {
+	ActorWatch
+	Window(ctx context.Context) ([]PageFault, []string, error)
+}
+
+// closeWindow takes a step's closing boundary: through Window when the watch
+// can report realms, else through Since with no realms.
+func closeWindow(ctx context.Context, w ActorWatch) ([]PageFault, []string, error) {
+	if rw, ok := w.(RealmWatch); ok {
+		return rw.Window(ctx)
+	}
+	f, err := w.Since(ctx)
+	return f, nil, err
+}
+
 // PageFault is one thing heard beneath a step.
 //
 // IT IS DECLARED HERE AND NOT TAKEN FROM wire, because `wire.Fault` is already
@@ -224,6 +271,9 @@ type PageFault struct {
 	Text string
 	// Status is a "response" fault's HTTP status, 0 otherwise.
 	Status int
+	// Realm is the BiDi realm of the document that raised a console fault,
+	// empty for a response or a rate fault (browser.Fault.Realm).
+	Realm string
 }
 
 // Words is the fault in ITS OWN WORDS -- "console error: <text>", or "response
@@ -366,7 +416,10 @@ func (s *Sessions) WatchFor(ctx context.Context, actor, token string) (ActorWatc
 }
 
 // noteHeard records what one step's closing boundary heard.
-func (s *Sessions) noteHeard(actor, action string, faults []PageFault) {
+func (s *Sessions) noteHeard(actor, action string, faults []PageFault, realms []string) {
+	for _, r := range realms {
+		s.realmsNoted = append(s.realmsNoted, notedRealm{realm: r, actor: actor, action: action})
+	}
 	for _, f := range faults {
 		s.heard = append(s.heard, HeardFault{Actor: actor, Action: action, Fault: f})
 	}
@@ -388,9 +441,33 @@ func (s *Sessions) Heard() []HeardFault { return s.heard }
 // boundary heard while `n` is still in scope. `Heard` stays for a caller that
 // wants the whole run, and the d1 arms read it after `drive`, which drains
 // nothing.
-func (s *Sessions) TakeHeard() []HeardFault {
+func (s *Sessions) TakeHeard(at int) []HeardFault {
+	// THE STEP'S OWN REALMS ARE STAMPED FIRST, so a fault heard in the same
+	// take that names one is this step's.
+	if s.realmStep == nil {
+		s.realmStep = map[string]stepRef{}
+	}
+	for _, n := range s.realmsNoted {
+		s.realmStep[n.realm] = stepRef{at: at, actor: n.actor, action: n.action}
+	}
+	s.realmsNoted = nil
 	out := s.heard
 	s.heard = nil
+	for i := range out {
+		r := out[i].Fault.Realm
+		switch ref, ok := s.realmStep[r]; {
+		case r == "":
+			// a response or a rate fault names no document: its window is
+			// the only attribution there is
+			out[i].At = at
+		case ok:
+			// THE DOCUMENT NAMES ITS STEP, whenever the fault was heard
+			out[i].At, out[i].Actor, out[i].Action = ref.at, ref.actor, ref.action
+			out[i].Late = ref.at != at
+		default:
+			out[i].At, out[i].Unattributed = at, true
+		}
+	}
 	return out
 }
 

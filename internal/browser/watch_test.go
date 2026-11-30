@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha1"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -248,9 +249,29 @@ func fakeBiDi(t *testing.T, before func(method string) []string, answerClose boo
 			if _, err := io.ReadFull(br, h[:]); err != nil {
 				return
 			}
+			// THE CLIENT'S FRAMES ARE NOT ALWAYS SHORT: this read once took the
+			// 7-bit length for granted, and the session.subscribe that names
+			// script.realmCreated (coop r11/73) is past 125 bytes, so the fake
+			// misread the frame and never answered. RFC 6455 5.2: 126 means a
+			// 16-bit length follows, 127 a 64-bit one.
+			n := uint64(h[1] & 0x7F)
+			switch n {
+			case 126:
+				var ext [2]byte
+				if _, err := io.ReadFull(br, ext[:]); err != nil {
+					return
+				}
+				n = uint64(binary.BigEndian.Uint16(ext[:]))
+			case 127:
+				var ext [8]byte
+				if _, err := io.ReadFull(br, ext[:]); err != nil {
+					return
+				}
+				n = binary.BigEndian.Uint64(ext[:])
+			}
 			var key [4]byte
-			_, _ = io.ReadFull(br, key[:]) // a client frame here is always short and masked
-			p := make([]byte, h[1]&0x7F)
+			_, _ = io.ReadFull(br, key[:]) // a client frame is always masked
+			p := make([]byte, n)
 			_, _ = io.ReadFull(br, p)
 			for i := range p {
 				p[i] ^= key[i%4]

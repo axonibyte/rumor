@@ -1936,6 +1936,22 @@ barrier, such as a timer or a slow fetch. That fault lands in the next step's
 window. The alternative would be waiting for it, which is a fixed sleep, and
 this stage has none.
 
+**SO A CONSOLE FAULT IS ATTRIBUTED BY THE DOCUMENT THAT RAISED IT, NOT BY THE
+WINDOW IT ARRIVES IN** (coop r11/70-73). Measured on real chromium 2026-11-30,
+a page's uncaught throw was heard in its own step 4 times in 15 idle and 0
+times in 15 under load; `console.error` landed in its own step 15 of 15 both
+ways. A throw is therefore usually heard a step late, and how late depends on
+the box. Every BiDi console entry carries the REALM of its document, new on
+every page load, and the step's closing barrier reports the realms the step
+created (`script.realmCreated`, documents only, never a driver's sandbox). The
+walk records those, and a console fault naming one is that step's, marked
+LATE when it was heard after the step closed. A console fault naming a realm
+no recorded step created -- a document visited before a step's opening
+boundary -- is kept and said to be UNATTRIBUTED, at the step it was heard in,
+and never moved to the nearest step by time. **What remains is the limit for
+a response or a rate fault**, which names no document: those are still
+attributed by the window they arrive in.
+
 **AND THE TOY PLANTS EXACTLY ONE SCRIPT, BECAUSE THE CONSOLE PATH CANNOT BE
 REACHED WITHOUT ONE** (R9.3's deliverable 3; fable's ruling at coop r9/330 on
 the measurement at r9/329 and r9/331). `cmd/toy`'s page carried no script at
