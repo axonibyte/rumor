@@ -75,9 +75,10 @@ func TestADurationBoundIsExplainedWithItsClock(t *testing.T) {
 	for _, want := range []string{
 		"FINDING    pending",
 		"the statute said bug; engine.pending overrode it until 1000000000000",
-		"THE BOUND  a declared duration, expiring at 1000000000000",
-		"the run's clock made it judgeable: now is 30000000001",
-		"969999999999ns remain",
+		"THE BOUND  a declared duration, expiring at 16m40s into the run (1000000000000)",
+		"the run's clock made it judgeable: now is 30.000000001s into the run (30000000001)",
+		"16m9.999999999s (969999999999ns) remain",
+		"CLOCK      the run was at 30.000000001s into the run (30000000001)",
 		"settled by bob asking invitation_expiry again, or by the next full reconciliation",
 	} {
 		if !strings.Contains(text, want) {
@@ -109,7 +110,11 @@ func TestAQuiesceBoundNamesTheProberAndNoClock(t *testing.T) {
 	// NO CLOCK TIME IS INVENTED for a bound that has none, which is the half
 	// a renderer sharing one code path with the duration form would get
 	// wrong: Until is 0 there, and "expiring at 0" would be a lie.
-	for _, never := range []string{"expiring at", "ns remain", "past it"} {
+	// THE NEEDLES ARE THE OTHER CELLS' OWN WORDS, held present there --
+	// "expiring at" and ") remain" by TestADurationBoundIsExplainedWithItsClock,
+	// "past it" by the stale cell -- so this absence cannot go vacuous by
+	// drifting away from the text it is meant to keep out.
+	for _, never := range []string{"expiring at", ") remain", "past it"} {
 		if strings.Contains(text, never) {
 			t.Errorf("the quiesce bound render says %q:\n%s", never, text)
 		}
@@ -213,9 +218,9 @@ default finding := "bug"
 	for _, want := range []string{
 		"FINDING    bug of kind stale",
 		"engine.stale overrode it",
-		"THE BOUND  a declared duration, expiring at 150",
-		"the run's clock made it judgeable: now is 200",
-		"50ns past it",
+		"THE BOUND  a declared duration, expiring at 150ns into the run (150)",
+		"the run's clock made it judgeable: now is 200ns into the run (200)",
+		"50ns (50ns) past it",
 		"nothing is waiting on this bound: the run has its answer",
 	} {
 		if !strings.Contains(text, want) {

@@ -19,6 +19,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Render writes the derivation to w.
@@ -122,7 +123,7 @@ func Render(w io.Writer, d *Derivation) error {
 	}
 
 	if d.Clock != nil {
-		fmt.Fprintf(&b, "\nCLOCK      the run was at %d\n", d.Clock.Now)
+		fmt.Fprintf(&b, "\nCLOCK      the run was at %s\n", instant(d.Clock.Now))
 	}
 
 	// 4. THE REPRODUCTION, LAST IN THE OUTPUT AND LAST IN THIS FILE. It is the
@@ -229,20 +230,20 @@ func boundLines(d *Derivation) []string {
 	if o.Until == 0 {
 		out = append(out, "quiesce -- the stage's prober decides, so no clock time applies")
 	} else {
-		out = append(out, fmt.Sprintf("a declared duration, expiring at %d", o.Until))
+		out = append(out, "a declared duration, expiring at "+instant(o.Until))
 		if d.Clock == nil {
 			// Not reachable from a finding the engine produced; said rather
 			// than left blank so a future path that reaches it is visible.
 			out = append(out, "the run has no clock, so this bound was not judgeable -- a defect to report")
 		} else {
-			out = append(out, fmt.Sprintf("the run's clock made it judgeable: now is %d", d.Clock.Now))
+			out = append(out, "the run's clock made it judgeable: now is "+instant(d.Clock.Now))
 			switch left := o.Until - d.Clock.Now; {
 			case left > 0:
-				out = append(out, fmt.Sprintf("%dns remain", left))
+				out = append(out, span(left)+" remain")
 			case left == 0:
-				out = append(out, "0ns remain: the clock is AT the bound, which is inside it")
+				out = append(out, span(0)+" remain: the clock is AT the bound, which is inside it")
 			default:
-				out = append(out, fmt.Sprintf("%dns past it", -left))
+				out = append(out, span(-left)+" past it")
 			}
 		}
 	}
@@ -455,4 +456,22 @@ func reproductionLine(r Reproduction) string {
 		s += fmt.Sprintf(", statute %s", r.StatuteSHA)
 	}
 	return s + fmt.Sprintf(", %d trace event(s)", r.Events)
+}
+
+// instant renders a run-clock reading -- nanoseconds into the run -- in the
+// form the FINDING line above already uses (time.Duration's), with the raw
+// value beside it for a reader matching it against the JSON or the ledger.
+//
+// R4 (rook, coop r11/52): THE BOUND and CLOCK printed raw nanoseconds six
+// lines under a FINDING line that spoke in durations, so "969999999999ns
+// remain" was the one figure the block exists to give and the one a reader
+// could not read. One clock, one unit in the text, the integer kept beside
+// it because the JSON carries the integer.
+func instant(ns int64) string {
+	return fmt.Sprintf("%s into the run (%d)", time.Duration(ns), ns)
+}
+
+// span renders a length of run time the same way, its raw value in ns beside.
+func span(ns int64) string {
+	return fmt.Sprintf("%s (%dns)", time.Duration(ns), ns)
 }
