@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"forge.axonibyte.com/axonibyte/rumor/internal/pair"
 )
 
 // TestAHeadedRunWithNoDisplaySaysSo is issue 122's headed-by-flag deliverable at
@@ -64,11 +66,11 @@ func TestARealHeadedSessionCarriesTheDisplayClause(t *testing.T) {
 	}
 	driver, found := realDriver(t)
 	if !found {
-		t.Skip("no chromedriver on PATH")
+		pair.Missing(t, "no chromedriver on PATH")
 	}
 	browserBin, bfound := realBrowser(t)
 	if !bfound {
-		t.Skip("no chromium on PATH")
+		pair.Missing(t, "no chromium on PATH")
 	}
 
 	// HEADED, which is the whole subject: the same pair opens a session headless

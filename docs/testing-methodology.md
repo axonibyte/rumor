@@ -2279,6 +2279,20 @@ method, so the line printed anyway -- found only because the helper is exercised
 through a fake of its own parameter type. An arm that passed it nothing but a
 live `*testing.T` would have agreed with the draft.
 
+**A SKIP THE RUNNER CANNOT SEE IS A PASS NOBODY EARNED.** A browser arm that
+finds no drivable pair skips, because a missing precondition is not a failed
+claim. But ci.yml runs without `-v`, so on the runner that carries the pair a
+skipped arm leaves its package `ok` and nobody reads the difference. On
+2026-11-16 that runner held 227 orphaned chromes, its driver would not open a
+session, and three runs of the shrink arm failed on it -- an arm that had
+skipped instead would have gone green. So `internal/pair` holds the one
+decision: off the runner a missing pair skips by its reason; where ci.yml
+exports `RUMOR_TEST_RUNNER_HOLDS_THE_PAIR` it FAILS by the same words. A
+hygiene arm refuses a pair-shaped skip anywhere else. The guard was first
+built for one arm, after the helper it replaced, and a fake driver that never
+answers showed the old helper still skipping that arm with the declaration
+set -- a guard placed beside a skip rather than in front of it guards nothing.
+
 **A DOCUMENT'S CLAIM ABOUT ITSELF IS A CLAIM, AND THIS TREE CHECKED ONLY ITS
 CLAIMS ABOUT OTHER THINGS.** `tests/vocabulary` was built on the rule that a
 comment quoting a document is a claim about that document and so needs a check.

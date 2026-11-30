@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"forge.axonibyte.com/axonibyte/rumor/internal/pair"
 	"forge.axonibyte.com/axonibyte/rumor/internal/platform"
 	"forge.axonibyte.com/axonibyte/rumor/internal/proof"
 )
@@ -142,11 +143,7 @@ func TestEveryHeardRowIsHeardThroughARealBrowser(t *testing.T) {
 			// browser arms. The pair is a property of the box; a skip that did
 			// not say which half was missing would be the silent-skip class the
 			// stage exists to refuse.
-			for _, miss := range []string{"SKIPPED, no drivable browser", "no browser for this run"} {
-				if strings.Contains(out, miss) || strings.Contains(errb, miss) {
-					t.Skipf("this box has no drivable browser, so nothing could be heard: %s", miss)
-				}
-			}
+			pair.Require(t, out, errb)
 
 			if code != 3 {
 				t.Fatalf("exit %d, want 3: a `witness=%s` row's finding is a page_fault, and "+

@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"forge.axonibyte.com/axonibyte/rumor/internal/pair"
 )
 
 // TestAReadingComesFromTheLiveDOMAndNotTheServedHTML is the whole reason a
@@ -22,11 +24,11 @@ import (
 func TestAReadingComesFromTheLiveDOMAndNotTheServedHTML(t *testing.T) {
 	driver, found := realDriver(t)
 	if !found {
-		t.Skip("no chromedriver on PATH: the browser-side arms run where the pair lives")
+		pair.Missing(t, "no chromedriver on PATH: the browser-side arms run where the pair lives")
 	}
 	browserBin, bfound := realBrowser(t)
 	if !bfound {
-		t.Skip("no chromium on PATH")
+		pair.Missing(t, "no chromium on PATH")
 	}
 
 	const served = `<!doctype html><title>late</title><p id="count"></p>` +
@@ -68,11 +70,11 @@ func TestAReadingComesFromTheLiveDOMAndNotTheServedHTML(t *testing.T) {
 func TestAnAbsentElementIsAnAnswerAndNotAnError(t *testing.T) {
 	driver, found := realDriver(t)
 	if !found {
-		t.Skip("no chromedriver on PATH")
+		pair.Missing(t, "no chromedriver on PATH")
 	}
 	browserBin, bfound := realBrowser(t)
 	if !bfound {
-		t.Skip("no chromium on PATH")
+		pair.Missing(t, "no chromium on PATH")
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -135,11 +137,11 @@ func TestAReadRefusesWhatItCannotAddress(t *testing.T) {
 func TestACountIsTheChildrenAndNotTheDescendants(t *testing.T) {
 	driver, found := realDriver(t)
 	if !found {
-		t.Skip("no chromedriver on PATH")
+		pair.Missing(t, "no chromedriver on PATH")
 	}
 	browserBin, bfound := realBrowser(t)
 	if !bfound {
-		t.Skip("no chromium on PATH")
+		pair.Missing(t, "no chromium on PATH")
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")

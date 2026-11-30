@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"forge.axonibyte.com/axonibyte/rumor/internal/pair"
 	"forge.axonibyte.com/axonibyte/rumor/internal/proof"
 	"forge.axonibyte.com/axonibyte/rumor/internal/wire"
 )
@@ -178,11 +179,11 @@ func TestAWaitRefusesWhatNoConditionCanFix(t *testing.T) {
 func TestTheWaitVocabularyIsDrivenBothWays(t *testing.T) {
 	driver, found := realDriver(t)
 	if !found {
-		t.Skip("no chromedriver on PATH: a condition needs a page")
+		pair.Missing(t, "no chromedriver on PATH: a condition needs a page")
 	}
 	browserBin, bfound := realBrowser(t)
 	if !bfound {
-		t.Skip("no chromium on PATH")
+		pair.Missing(t, "no chromium on PATH")
 	}
 
 	// THE PAGE CHANGES ON THE POST, which is what makes every case below
@@ -318,11 +319,11 @@ func TestTheWaitVocabularyIsDrivenBothWays(t *testing.T) {
 func TestAFlowDrivesARealPage(t *testing.T) {
 	driver, found := realDriver(t)
 	if !found {
-		t.Skip("no chromedriver on PATH: the browser-side arms run where the pair lives")
+		pair.Missing(t, "no chromedriver on PATH: the browser-side arms run where the pair lives")
 	}
 	browserBin, bfound := realBrowser(t)
 	if !bfound {
-		t.Skip("no chromium on PATH")
+		pair.Missing(t, "no chromium on PATH")
 	}
 
 	// A CHANNEL AND NOT A BOOL, for two reasons the first version of this arm
@@ -404,11 +405,11 @@ func TestAFlowDrivesARealPage(t *testing.T) {
 func TestAMissingTargetStopsTheFlowRatherThanFailingIt(t *testing.T) {
 	driver, found := realDriver(t)
 	if !found {
-		t.Skip("no chromedriver on PATH")
+		pair.Missing(t, "no chromedriver on PATH")
 	}
 	browserBin, bfound := realBrowser(t)
 	if !bfound {
-		t.Skip("no chromium on PATH")
+		pair.Missing(t, "no chromium on PATH")
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -463,11 +464,11 @@ func TestAMissingTargetStopsTheFlowRatherThanFailingIt(t *testing.T) {
 func TestTwoActorsSessionsDoNotLeakThroughAFlow(t *testing.T) {
 	driver, found := realDriver(t)
 	if !found {
-		t.Skip("no chromedriver on PATH: the browser-side arms run where the pair lives")
+		pair.Missing(t, "no chromedriver on PATH: the browser-side arms run where the pair lives")
 	}
 	browserBin, bfound := realBrowser(t)
 	if !bfound {
-		t.Skip("no chromium on PATH")
+		pair.Missing(t, "no chromium on PATH")
 	}
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -611,11 +612,11 @@ func lookPath(name string) (string, bool) {
 func TestClosingTheDriverLeavesNoBrowserBehind(t *testing.T) {
 	driver, found := realDriver(t)
 	if !found {
-		t.Skip("no chromedriver on PATH: this claim needs a driver that spawns a browser")
+		pair.Missing(t, "no chromedriver on PATH: this claim needs a driver that spawns a browser")
 	}
 	browserBin, bfound := realBrowser(t)
 	if !bfound {
-		t.Skip("no chromium on PATH")
+		pair.Missing(t, "no chromium on PATH")
 	}
 
 	d, err := Start(context.Background(), driver, browserBin, true)
@@ -686,11 +687,11 @@ func TestClosingTheDriverLeavesNoBrowserBehind(t *testing.T) {
 func TestTheActorsTokenReachesNoOutput(t *testing.T) {
 	driver, found := realDriver(t)
 	if !found {
-		t.Skip("no chromedriver on PATH")
+		pair.Missing(t, "no chromedriver on PATH")
 	}
 	browserBin, bfound := realBrowser(t)
 	if !bfound {
-		t.Skip("no chromium on PATH")
+		pair.Missing(t, "no chromium on PATH")
 	}
 	const token = "ZZ-SECRET-TOKEN-8f3a1c-ZZ"
 
@@ -914,11 +915,11 @@ func TestOnlyAStaleReferenceIsTreatedAsAMovedPage(t *testing.T) {
 func TestAWaitRightAfterTheNavigateStillNavigates(t *testing.T) {
 	driver, found := realDriver(t)
 	if !found {
-		t.Skip("no chromedriver on PATH: a condition needs a page")
+		pair.Missing(t, "no chromedriver on PATH: a condition needs a page")
 	}
 	browserBin, bfound := realBrowser(t)
 	if !bfound {
-		t.Skip("no chromium on PATH")
+		pair.Missing(t, "no chromium on PATH")
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")

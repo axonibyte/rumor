@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"forge.axonibyte.com/axonibyte/rumor/internal/pair"
 )
 
 // A SHRINK UNDER --browser-check REPLAYS THROUGH THE BROWSER (issue 124's
@@ -35,18 +37,12 @@ import (
 // were that, on a jail holding 227 orphaned chromes (internal/browser's
 // orphans.go) -- and a missing precondition is not a failed claim. It skips by
 // the probe's name and prints the probe's reason. ON A RUNNER THAT DECLARES IT
-// HOLDS THE PAIR (ci.yml sets holdsThePairEnv) it FAILS instead, so the skip
-// can never hide there -- and so do skipWithoutAPair's two verdicts, which
-// this arm took through snapRunIn before and which a driver that never starts
-// prints alongside the probe's (driven: the guard was first written after that
-// helper, and the arm still skipped with the variable set). See shrinkOutcome.
+// HOLDS THE PAIR it FAILS instead, so the skip can never hide there. That rule
+// is internal/pair's, which every browser arm now calls (fable, r11/80).
 func TestAShrinkUnderTheBrowserReplaysThroughIt(t *testing.T) {
 	out, errb, code := run(t, snapArgs("../../examples/toy", "40")...)
-	skip, fail := shrinkOutcome(out, errb, code, os.Getenv(holdsThePairEnv) != "")
-	if skip != "" {
-		t.Skip(skip)
-	}
-	if fail != "" {
+	pair.Require(t, out, errb)
+	if fail := shrinkOutcome(out, errb, code); fail != "" {
 		t.Fatalf("%s\nstdout:\n%s\nstderr:\n%s", fail, out, errb)
 	}
 	reduced := regexp.MustCompile(`(?m)^shrink: REDUCED 16 step\(s\) to 9 -- (\d+) candidate\(s\)`).FindStringSubmatch(out)
@@ -145,7 +141,7 @@ func TestTheBrowserStagesShrinkBudgetIsTheOneUnderABrowser(t *testing.T) {
 	}
 	args := []string{"run", dir, "--profile", snapProfile, "--seed", "40", "--steps", snapSteps}
 	withBrowser, errb, code := run(t, append(args, "--browser-check")...)
-	skipWithoutAPair(t, withBrowser, errb)
+	pair.Require(t, withBrowser, errb)
 	if code != 3 || !strings.Contains(withBrowser, "shrink: STOPPED AT ITS BUDGET -- 2 of 2 candidate(s) tried") {
 		t.Fatalf("under a browser the shrink did not take the browser stage's 2 (exit %d):\n%s", code, withBrowser)
 	}

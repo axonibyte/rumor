@@ -13,6 +13,7 @@ import (
 
 	webdriver "forge.axonibyte.com/axonibyte/rumor/internal/browser"
 	"forge.axonibyte.com/axonibyte/rumor/internal/browser/fakedriver"
+	"forge.axonibyte.com/axonibyte/rumor/internal/pair"
 	"forge.axonibyte.com/axonibyte/rumor/internal/schedule"
 )
 
@@ -35,14 +36,14 @@ func realPairOrSkip(t *testing.T) (string, string) {
 	t.Helper()
 	driver, ok := pathLookup("chromedriver")
 	if !ok {
-		t.Skip("no chromedriver on PATH: a fault needs a real page")
+		pair.Missing(t, "no chromedriver on PATH: a fault needs a real page")
 	}
 	for _, n := range []string{"chrome", "chromium", "chromium-browser", "google-chrome"} {
 		if b, ok := pathLookup(n); ok {
 			return driver, b
 		}
 	}
-	t.Skip("no chromium on PATH")
+	pair.Missing(t, "no chromium on PATH")
 	return "", ""
 }
 

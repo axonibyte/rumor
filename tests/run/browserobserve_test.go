@@ -3,8 +3,9 @@ package run_test
 import (
 	"regexp"
 	"strconv"
-	"strings"
 	"testing"
+
+	"forge.axonibyte.com/axonibyte/rumor/internal/pair"
 )
 
 // theObservationCounts reads the summary's two observation figures: how many the
@@ -28,20 +29,10 @@ func observationCounts(t *testing.T, out string) (taken, read int) {
 	return taken, read
 }
 
-// noPairVerdicts are the product's two words for a box with no drivable pair,
-// held once so the shrink arm's runner guard reads the same list this skips on.
-var noPairVerdicts = []string{"SKIPPED, no drivable browser", "no browser for this run"}
-
-// skipWithoutAPair skips by the PRODUCT'S own verdict and never by a fallback,
-// which is fable's rule for the browser-side arms (coop r9/118).
-func skipWithoutAPair(t *testing.T, out, errb string) {
-	t.Helper()
-	for _, miss := range noPairVerdicts {
-		if strings.Contains(out, miss) || strings.Contains(errb, miss) {
-			t.Skipf("this box has no drivable browser: %s", miss)
-		}
-	}
-}
+// A box without a pair is decided by internal/pair, by the PRODUCT'S own
+// verdict and never by a fallback (fable's rule, coop r9/118): a skip off the
+// runner that holds the pair, a failure on it (r11/80). skipWithoutAPair lived
+// here and skipped on the runner too, with nothing going red.
 
 // TestObservationsAreReadFromThePageWhenThereIsABrowser is R9.1b deliverable 3
 // end to end: a `browser` observation is read from the LIVE DOM, at the page and
@@ -59,7 +50,7 @@ func TestObservationsAreReadFromThePageWhenThereIsABrowser(t *testing.T) {
 
 	withFlag, errb, code := run(t, "run", "../../examples/toy",
 		"--profile", profile, "--seed", seed, "--steps", steps, "--browser-check")
-	skipWithoutAPair(t, withFlag, errb)
+	pair.Require(t, withFlag, errb)
 	if code != 0 {
 		t.Fatalf("with a browser: exit %d\nstdout:\n%s\nstderr:\n%s", code, withFlag, errb)
 	}
@@ -112,7 +103,7 @@ func TestADirectObservationIsNeverReadThroughTheBrowser(t *testing.T) {
 	// stops at the gate, so THIS ARM DOES NOT PROVE THE BROWSER SHRINK.
 	out, errb, code := run(t, "run", toyWithAGateOnlyBrowserShrink(t), "--seed", "2", "--steps", "6",
 		"--browser-check")
-	skipWithoutAPair(t, out, errb)
+	pair.Require(t, out, errb)
 	// A FINDING IS THIS TOOL'S PRODUCT, so a non-zero exit is not a failure
 	// here: seed 2 is a promoted row and reports the stale count, which
 	// docs/cli.md's table calls exit 3 -- "a bug was found". 0 and 3 are both

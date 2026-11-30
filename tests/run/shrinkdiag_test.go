@@ -2,23 +2,12 @@ package run_test
 
 import (
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
+
+	"forge.axonibyte.com/axonibyte/rumor/internal/pair"
 )
-
-// holdsThePairEnv is set by ci.yml on the runner that carries the browser pair
-// (forge-01's ci jail: /usr/local/bin/chrome with /usr/local/bin/chromedriver).
-// There a NOT DRIVABLE probe is the box failing -- orphans, swap -- and must be
-// red, never a skip (fable, coop r11/78: "on the runner that holds the pair it
-// must never fire, which is the check that keeps the narrowing from hiding").
-const holdsThePairEnv = "RUMOR_TEST_RUNNER_HOLDS_THE_PAIR"
-
-// theProbeSaysNotDrivable is the product's own skip line (cmd/rumor/browser.go),
-// matched on its whole head so a fault that merely MENTIONS drivability cannot
-// trigger the skip.
-var theProbeSaysNotDrivable = regexp.MustCompile(`(?m)^run:\s+\S+ -- SKIPPED, FOUND, NOT DRIVABLE: .*$`)
 
 // theCause is the line the product prints when the run or its shrink could not
 // finish -- the cause the old message left in stderr.
@@ -59,37 +48,16 @@ func diagnosis(text string) string {
 	return b.String()
 }
 
-// shrinkOutcome decides the shrink arm's verdict before it reads the reduction:
-// a skip reason when the probe says the box cannot drive its pair, a failure
-// when the run did not end on the toy's bug, or neither.
-//
-// THE SKIP COVERS EXACTLY THE PROBE'S NOT DRIVABLE, and no wider: a bound hit
-// while the probe said DRIVABLE falls through to a failure with its site named.
-// On a runner declaring holdsThePairEnv the same probe line is a failure.
-func shrinkOutcome(out, errb string, code int, holdsThePair bool) (skip, fail string) {
-	if probe := theProbeSaysNotDrivable.FindString(errb); probe != "" {
-		if holdsThePair {
-			return "", fmt.Sprintf("this runner declares it holds the pair (%s), and the probe says it "+
-				"cannot drive it -- a box fault (orphans, swap), never a skip here:\n%s", holdsThePairEnv, probe)
-		}
-		return fmt.Sprintf("SKIPPED BY THE PROBE: this box cannot drive its pair, so the shrink could not "+
-			"replay through it -- a missing precondition, not a failed claim:\n%s", probe), ""
-	}
-	// skipWithoutAPair's verdicts, the skip this arm always had: unchanged off
-	// the pair's runner, and a failure on it, for the probe's reason above.
-	for _, miss := range noPairVerdicts {
-		if strings.Contains(out, miss) || strings.Contains(errb, miss) {
-			if holdsThePair {
-				return "", fmt.Sprintf("this runner declares it holds the pair (%s), and the run says %q -- "+
-					"never a skip here", holdsThePairEnv, miss)
-			}
-			return "this box has no drivable browser: " + miss, ""
-		}
-	}
+// shrinkOutcome is the shrink arm's verdict before it reads the reduction, once
+// internal/pair has ruled out a box without a pair: a failure when the run did
+// not end on the toy's bug, with the bound's site and cause leading, or "".
+// A BOUND HIT WHILE THE PROBE SAID DRIVABLE IS THIS FAILURE, never a skip
+// (fable, coop r11/78): load against a bound is the real cause.
+func shrinkOutcome(out, errb string, code int) string {
 	if code != 3 {
-		return "", fmt.Sprintf("seed 40: exit %d, want 3 (the toy's bug)%s", code, diagnosis(out+"\n"+errb))
+		return fmt.Sprintf("seed 40: exit %d, want 3 (the toy's bug)%s", code, diagnosis(out+"\n"+errb))
 	}
-	return "", ""
+	return ""
 }
 
 // THE RECORDED FAILURES, verbatim, are the corpus these cells feed the arm's
@@ -104,47 +72,24 @@ const (
 	drivable   = `run:   browser -- browser /usr/local/bin/chrome with /usr/local/bin/chromedriver on PATH (chrome with chromedriver on PATH), headless when driven: the pair is COMPLETE and WAS PROBED on this run`
 )
 
-// THE SKIP FIRES ON THE PROBE'S NOT DRIVABLE, AND ONLY OFF THE RUNNER THAT
-// HOLDS THE PAIR -- both halves of fable's r11/78, asserted from both sides:
-// CI's run 774 skips here and fails there, and the skip's precedence over the
-// cause line in the same stderr is what that run needs.
-func TestTheShrinkArmSkipsOnTheProbeAndNeverOnThePairsRunner(t *testing.T) {
-	errb := ciProbe + "\n" + ciCause + "\n"
-	skip, fail := shrinkOutcome(drivable, errb, 3, false)
-	if fail != "" || !strings.HasPrefix(skip, "SKIPPED BY THE PROBE") || !strings.Contains(skip, ciProbe) {
-		t.Fatalf("run 774 off the pair's runner: skip %q, fail %q; want a skip carrying the probe's reason", skip, fail)
-	}
-	skip, fail = shrinkOutcome(drivable, errb, 3, true)
-	if skip != "" || !strings.Contains(fail, holdsThePairEnv) || !strings.Contains(fail, ciProbe) {
-		t.Fatalf("run 774 ON the pair's runner: skip %q, fail %q; want a failure naming %s and the probe",
-			skip, fail, holdsThePairEnv)
-	}
-	// AND THE OLD HELPER'S VERDICTS, each written out here rather than read
-	// from noPairVerdicts: a driver that never starts prints "no browser for
-	// this run" beside the probe, and that skipped on the runner too.
-	for _, said := range []string{"run: no browser for this run: x", "run: browser -- SKIPPED, no drivable browser: x"} {
-		if skip, fail := shrinkOutcome(drivable, said, 3, false); fail != "" || skip == "" {
-			t.Errorf("%q off the runner: skip %q, fail %q; want the skip it always had", said, skip, fail)
-		}
-		if skip, fail := shrinkOutcome(drivable, said, 3, true); skip != "" || !strings.Contains(fail, holdsThePairEnv) {
-			t.Errorf("%q ON the runner: skip %q, fail %q; want a failure", said, skip, fail)
-		}
-	}
-}
-
-// A BOUND HIT WHILE THE PROBE SAID DRIVABLE IS NOT A SKIP, and a mention of the
-// words inside a cause line is not the probe: the skip covers the one case.
+// A BOUND HIT WHILE THE PROBE SAID DRIVABLE IS NOT A SKIP: internal/pair reads
+// none of the three recorded bound hits as a missing pair -- not even the CI
+// cause line, whose text names the probe's words -- and the adapter's exit 2
+// fails with its site and cause.
 func TestABoundHitUnderADrivableProbeIsNeverASkip(t *testing.T) {
-	for _, errb := range []string{localURL, ciCause, "run: could not shrink: x: SKIPPED, FOUND, NOT DRIVABLE: y"} {
-		if skip, _ := shrinkOutcome(drivable, errb, 3, false); skip != "" {
-			t.Fatalf("skipped on %q: %s", errb, skip)
+	for _, errb := range []string{localURL, ciCause, localClock} {
+		if why := pair.FromRun(drivable, errb); why != "" {
+			t.Fatalf("a bound hit under a DRIVABLE probe is read as a missing pair (%q): %s", why, errb)
 		}
 	}
-	skip, fail := shrinkOutcome(drivable, localClock, 2, false)
-	if skip != "" || !strings.Contains(fail, "exit 2") ||
+	fail := shrinkOutcome(drivable, localClock, 2)
+	if !strings.Contains(fail, "exit 2") ||
 		!strings.Contains(fail, "A BOUND HIT UNDER LOAD: the adapter's clock request ran past its 1m0s bound") ||
 		!strings.Contains(fail, "CAUSE: "+localClock) {
-		t.Fatalf("the adapter's clock bound, exit 2: skip %q, fail %q", skip, fail)
+		t.Fatalf("the adapter's clock bound, exit 2: %q", fail)
+	}
+	if fail := shrinkOutcome(drivable, ciCause, 3); fail != "" {
+		t.Fatalf("a run that ended on the toy's bug fails before its reduction is read: %q", fail)
 	}
 }
 
@@ -164,21 +109,5 @@ func TestEachRecordedFailureNamesItsBound(t *testing.T) {
 	}
 	if got := diagnosis(drivable + "\nshrink: REDUCED 16 step(s) to 9"); got != "" {
 		t.Errorf("a run naming no bound and no cause is diagnosed as %q", got)
-	}
-}
-
-// THE RUNNER'S DECLARATION AND THIS PACKAGE'S NAME FOR IT ARE ONE STRING, and
-// a rename on either side would turn the guard off with nothing going red: the
-// skip would then be free to fire on the pair's runner, which is the hiding
-// r11/78 forbids. So ci.yml must export exactly this name, once.
-func TestThePairsRunnerDeclaresItInTheWorkflow(t *testing.T) {
-	raw, err := os.ReadFile("../../.forgejo/workflows/ci.yml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := "export " + holdsThePairEnv + "=1\n"
-	if n := strings.Count(string(raw), want); n != 1 {
-		t.Fatalf("ci.yml exports %q %d time(s), want once: without it the shrink arm's skip can "+
-			"fire on the runner that holds the pair", strings.TrimSpace(want), n)
 	}
 }

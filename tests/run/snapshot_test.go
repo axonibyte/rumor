@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"forge.axonibyte.com/axonibyte/rumor/internal/pair"
 )
 
 // THE TOY'S PAGE AND STORE PART, AND THE PAGE IS KEPT (issue 124's deliverable
@@ -42,7 +44,7 @@ func snapArgs(project, seed string, extra ...string) []string {
 func snapRunIn(t *testing.T, project, seed string, extra ...string) (string, string) {
 	t.Helper()
 	out, errb, code := run(t, snapArgs(project, seed, extra...)...)
-	skipWithoutAPair(t, out, errb)
+	pair.Require(t, out, errb)
 	if code != 3 {
 		t.Fatalf("seed %s: exit %d, want 3 (the toy's bug)\nstdout:\n%s\nstderr:\n%s", seed, code, out, errb)
 	}

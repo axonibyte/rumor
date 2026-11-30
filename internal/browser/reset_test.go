@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"forge.axonibyte.com/axonibyte/rumor/internal/pair"
 )
 
 // RESET GIVES THE NEXT CANDIDATE AN EMPTY COOKIE JAR (issue 124's deliverable
@@ -19,11 +21,11 @@ import (
 func TestResetLeavesTheNextSessionWithNoCookies(t *testing.T) {
 	driver, found := realDriver(t)
 	if !found {
-		t.Skip("no chromedriver on PATH: a cookie jar needs a browser")
+		pair.Missing(t, "no chromedriver on PATH: a cookie jar needs a browser")
 	}
 	browserBin, bfound := realBrowser(t)
 	if !bfound {
-		t.Skip("no chromium on PATH")
+		pair.Missing(t, "no chromium on PATH")
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/login" {

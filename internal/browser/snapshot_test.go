@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"forge.axonibyte.com/axonibyte/rumor/internal/pair"
 )
 
 const snapTok = "tok-s3cret-91"
@@ -41,11 +43,11 @@ func realSession(t *testing.T) (context.Context, *Driver, string, string) {
 	t.Helper()
 	driver, found := realDriver(t)
 	if !found {
-		t.Skip("no chromedriver on PATH: a snapshot needs a page")
+		pair.Missing(t, "no chromedriver on PATH: a snapshot needs a page")
 	}
 	browserBin, bfound := realBrowser(t)
 	if !bfound {
-		t.Skip("no chromium on PATH")
+		pair.Missing(t, "no chromium on PATH")
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, ok := snapPages[r.URL.Path]
