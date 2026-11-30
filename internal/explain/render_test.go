@@ -2,6 +2,7 @@ package explain
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -447,5 +448,45 @@ func TestAFailedWriteIsReportedAndNotSwallowed(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "could not be written") {
 		t.Errorf("the error does not say what failed: %v", err)
+	}
+}
+
+// TestReproductionNamesThePathItRan is rook's R3 (coop r11/50): the text's
+// REPRODUCTION hands back the path the caller gave, which is what a reader at
+// the terminal re-runs, and falls back to the package name only when no path
+// was given. The path stays out of the JSON, which travels between boxes.
+func TestReproductionNamesThePathItRan(t *testing.T) {
+	lc := load(t, "toy", "stale-count")
+	r := lc.run()
+	r.Dir = "examples/toy"
+	d, err := Build(lc.finding, lc.ledger, lc.check, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b bytes.Buffer
+	if err := Render(&b, d); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.String(), "REPRODUCTION  examples/toy stale-count at seal ") {
+		t.Errorf("the reproduction does not name the path it ran:\n%s", b.String())
+	}
+	raw, err := json.Marshal(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "examples/toy") || strings.Contains(string(raw), `"dir"`) {
+		t.Errorf("the path reached the JSON, which travels between boxes: %s", raw)
+	}
+
+	d2, err := Build(lc.finding, lc.ledger, lc.check, lc.run())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Reset()
+	if err := Render(&b, d2); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.String(), "REPRODUCTION  toy stale-count at seal ") {
+		t.Errorf("with no path given the reproduction does not fall back to the package's name:\n%s", b.String())
 	}
 }

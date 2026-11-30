@@ -98,6 +98,7 @@ var explainCase = func(dir, caseName string, out io.Writer) error {
 		Case:    c.Name,
 		Statute: c.Statute,
 		Rules:   c.Rules,
+		Dir:     dir,
 	})
 	if err != nil {
 		return err

@@ -278,6 +278,15 @@ type Reproduction struct {
 	InputSHA   string `json:"input_sha"`
 	RulesSHA   string `json:"rules_sha"`
 	Events     int    `json:"events"` // a size, and never an identity
+
+	// Dir is the directory the run was loaded from, as the caller named it,
+	// and it is for the TEXT render only (rook R3, coop r11/50): the person
+	// who just typed `rumor explain examples/toy CASE` should be handed back
+	// the path they can re-run, not a package name to resolve. It is kept
+	// out of the JSON on purpose: a document travels between boxes, and one
+	// writer's working directory would mislead a reader on another, where
+	// the package's name and the layout under examples/ do not.
+	Dir string `json:"-"`
 }
 
 // Verify reports whether again -- the reproduction of a re-run -- is the run r
@@ -344,6 +353,7 @@ type Run struct {
 	// pinned at all). Build refuses an empty one.
 	Statute string
 	Rules   []string // the rules the caller named to the engine; Build refuses an empty list
+	Dir     string   // the package directory as the caller named it; the text render prints it (see Reproduction.Dir)
 }
 
 // Build derives the explanation of f, which was produced by checking c against
@@ -424,6 +434,7 @@ func Build(f engine.Finding, l *ledger.Ledger, c engine.Check, r Run) (*Derivati
 			Case:    r.Case,
 			Seal:    seal,
 			Events:  f.TraceEvents,
+			Dir:     r.Dir,
 		},
 	}
 	sum := sha256.Sum256([]byte(r.Statute))

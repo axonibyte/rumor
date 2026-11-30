@@ -509,7 +509,8 @@ func TestExplainPrintsTheDerivationForARealCase(t *testing.T) {
 		"OBSERVED   1",
 		"WHY THE STATUTE HELD THAT -- alice's knowledge, shortest path first",
 		"bob.join#1         told to alice by bob at 4",
-		"REPRODUCTION  toy stale-count at seal 5",
+		// the path the command was handed, not the package's name (rook R3)
+		"REPRODUCTION  " + filepath.Join("..", "..", "examples", "toy") + " stale-count at seal 5",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the output does not carry %q:\n%s", want, text)
@@ -559,7 +560,13 @@ func TestExplainsSampleInTheDocsIsTheCommandsOwnOutput(t *testing.T) {
 	}
 	for i := range sample {
 		if strings.HasPrefix(sample[i], "REPRODUCTION") {
-			head := "REPRODUCTION  toy stale-count at seal 5, statute "
+			// THE DOC SHOWS THE LINE AS A READER AT THE REPOSITORY ROOT SEES IT
+			// -- the path they typed -- and this arm runs from cmd/rumor, so the
+			// command is checked against the path IT was handed (rook R3)
+			if docHead := "REPRODUCTION  examples/toy stale-count at seal 5, statute "; !strings.HasPrefix(sample[i], docHead) {
+				t.Errorf("line %d: the doc's reproduction %q does not begin %q", i+1, sample[i], docHead)
+			}
+			head := "REPRODUCTION  " + filepath.Join("..", "..", "examples", "toy") + " stale-count at seal 5, statute "
 			if !strings.HasPrefix(got[i], head) {
 				t.Errorf("line %d: %q does not begin %q", i+1, got[i], head)
 				continue
