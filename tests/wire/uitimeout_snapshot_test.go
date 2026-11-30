@@ -222,8 +222,8 @@ func flowSteps(rec schedule.Record) []schedule.Step {
 // WHAT IT FOUND WHEN FIRST RUN (coop r9/320): resumeFlow drives the browser
 // with no barriers, so the resume's page was neither heard nor unheard --
 // one entry for two flows, and the fault under the wait that timed out was
-// the one lost. The resume's At is not pinned here, since whether a resume is
-// stamped at its pending step or at the draw that ran it is the lead's call.
+// the one lost. The resume's At is not pinned here: ibis ruled it at coop
+// r9/328, and TestAResumesFaultIsStampedAtTheStepThatStopped holds it.
 func TestEveryFlowTheWalkDrivesIsHeardInFlowOrder(t *testing.T) {
 	br := &waitingBrowser{plant: true}
 	rec, _ := waitingWalk(t, br, "")
@@ -255,6 +255,61 @@ func TestEveryFlowTheWalkDrivesIsHeardInFlowOrder(t *testing.T) {
 	}
 	if len(rec.Unheard) != 0 {
 		t.Fatalf("a watch that heard every flow left %v unheard", rec.Unheard)
+	}
+}
+
+// A RESUME'S FAULT IS STAMPED AT THE STEP THAT STOPPED (N3, plumb's mutant at
+// coop r9/327; ibis's ruling at r9/328, the cell owed since). resumeFlow draws
+// nothing and takes no step slot: it updates the STOPPED step's record, so a
+// fault heard under it belongs to the step a reader looks up -- rec.FoundAt,
+// the step carrying the ui_timeout -- and not to the draw `n` that ran it.
+//
+// WHY THE FLOW-ORDER ARM CANNOT SEE IT: it pins the FIRST entry's step and
+// that each entry is no earlier than the last, and `n` is LATER than the
+// stopped step, so stamping the resume at `n` keeps the order and passes.
+// This arm pins the resume's own entry, and says from the record itself which
+// step stopped -- the one whose verdicts carry the finding -- rather than
+// trusting FoundAt alone, so a walk that moved FoundAt with the stamp would
+// fail here too.
+func TestAResumesFaultIsStampedAtTheStepThatStopped(t *testing.T) {
+	br := &waitingBrowser{plant: true}
+	rec, _ := waitingWalk(t, br, "")
+	if rec.Finding == nil || rec.Finding.Value != engine.FindingUITimedOut || br.flows < 2 {
+		t.Fatalf("the precondition failed: stopper %v after %d flow(s); this arm needs the ui_timeout "+
+			"path, which drives a flow and its resume", rec.Finding, br.flows)
+	}
+	var stopped *schedule.Step
+	for i := range rec.Steps {
+		for _, v := range rec.Steps[i].Verdicts {
+			if v == rec.Finding.Says() {
+				stopped = &rec.Steps[i]
+			}
+		}
+	}
+	if stopped == nil {
+		t.Fatalf("no step carries the verdict %q, so the record does not say which step stopped",
+			rec.Finding.Says())
+	}
+	if rec.FoundAt != stopped.N {
+		t.Fatalf("FoundAt is %d and the step carrying the ui_timeout is %d", rec.FoundAt, stopped.N)
+	}
+	// THE RESUME IS THE LAST FLOW DRIVEN, and the fixture numbers each fault by
+	// the flow it was heard under, so its entry is found by its words and not
+	// by its position.
+	want := fmt.Sprintf("planted under flow %d", br.flows)
+	var resumed *schedule.Walked
+	for i := range rec.Walked {
+		if o := rec.Walked[i].Finding.Overlay; o != nil && strings.Contains(o.Reason, want) {
+			resumed = &rec.Walked[i]
+		}
+	}
+	if resumed == nil {
+		t.Fatalf("no walked-past entry names %q, the fault heard under the resume: %+v", want, rec.Walked)
+	}
+	if resumed.At != stopped.N || resumed.Actor != stopped.Actor {
+		t.Fatalf("the resume's fault is at step %d as %q, want the step that stopped, %d as %q: a "+
+			"resume is not a draw and belongs to the step whose record it updates",
+			resumed.At, resumed.Actor, stopped.N, stopped.Actor)
 	}
 }
 
