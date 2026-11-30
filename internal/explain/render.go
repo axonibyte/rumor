@@ -451,7 +451,11 @@ func orNone(s string) string {
 // because nothing retains a finding past the process, but the inputs that
 // re-run it. LAST, for the reason given at the call site.
 func reproductionLine(r Reproduction) string {
-	s := fmt.Sprintf("%s %s at seal %d", r.Package, r.Case, r.Seal)
+	where := r.Package
+	if r.Dir != "" {
+		where = r.Dir
+	}
+	s := fmt.Sprintf("%s %s at seal %d", where, r.Case, r.Seal)
 	if r.StatuteSHA != "" {
 		s += fmt.Sprintf(", statute %s", r.StatuteSHA)
 	}

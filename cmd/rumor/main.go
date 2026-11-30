@@ -107,6 +107,7 @@ var explainCase = func(dir, caseName string, asJSON bool, against string, out io
 		Case:    c.Name,
 		Statute: c.Statute,
 		Rules:   c.Rules,
+		Dir:     dir,
 	})
 	if err != nil {
 		return err

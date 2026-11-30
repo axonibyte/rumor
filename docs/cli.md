@@ -1382,7 +1382,7 @@ THE STATUTE ALSO HELD -- reached rules first; a rule nothing touched cannot be t
   rests_on_planted       false      (not reached)
   role_sees_subject      true       (not reached)
 
-REPRODUCTION  toy stale-count at seal 5, statute <sha256 of statute.rego>, 112 trace event(s)
+REPRODUCTION  examples/toy stale-count at seal 5, statute <sha256 of statute.rego>, 112 trace event(s)
 ```
 
 **The blocks are in the reader's order and not the value's.** The finding and
