@@ -80,7 +80,9 @@ the derivation knew different facts (coop r11/49, /51). So
 `Reproduction.Verify` compares a re-run's digests and size against the
 document's and refuses by name, `ErrNotReproduced`, naming each input that
 moved -- and a document that carries no digest pins nothing and does not
-verify.
+verify. From the command, `rumor explain --against DOC PROJECT CASE` is that
+check: it re-runs the case and refuses at status 1 when DOC's run is not the
+one in front of it (docs/cli.md).
 
 **Five refusals from `Build`, each by name, and one from `Verify`.** A finding
 with no trace (`ErrNoTrace`): there is nothing to derive from, and an empty
