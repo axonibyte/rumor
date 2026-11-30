@@ -144,7 +144,9 @@ func Run(ctx context.Context, dir string, out io.Writer) (Result, error) {
 type Case struct {
 	Package    string
 	Name       string
-	StatuteSHA string // sha256 of the package's statute.rego, hex, in full
+	StatuteSHA string   // sha256 of the package's statute.rego, hex, in full
+	Statute    string   // the statute's source as evaluated, which explain.Build digests itself
+	Rules      []string // the rules the case was evaluated with, which explain.Build pins
 	Finding    engine.Finding
 	Ledger     *ledger.Ledger
 	Check      engine.Check
@@ -180,7 +182,7 @@ func Load(ctx context.Context, pdir, caseName string) (Case, error) {
 // walk go through it, so a change to what a case IS cannot reach one and miss
 // the other.
 func evaluate(ctx context.Context, pdir, pkgName, caseName, statute string, rules []string) (Case, error) {
-	c := Case{Package: pkgName, Name: caseName, StatuteSHA: statuteDigest(statute)}
+	c := Case{Package: pkgName, Name: caseName, StatuteSHA: statuteDigest(statute), Statute: statute, Rules: rules}
 	var doc caseDoc
 	if err := readJSON(filepath.Join(pdir, "cases", caseName+".json"), &doc); err != nil {
 		return c, err
