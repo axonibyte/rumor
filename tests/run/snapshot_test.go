@@ -30,11 +30,18 @@ func snapRun(t *testing.T, seed string, extra ...string) (string, string) {
 // gate-only toy (cheapshrink_test.go), since what they assert is the page and
 // not the shrink, so THE SNAPSHOT ARMS DO NOT PROVE THE BROWSER SHRINK. The
 // browser-shrink arm takes the toy as shipped.
+// snapArgs is the one argument list snapRunIn runs, held apart so an arm that
+// must read the run's outcome BEFORE snapRunIn's verdicts -- the shrink arm,
+// which skips on the probe's NOT DRIVABLE and fails on any other cause --
+// runs the same command and not a second copy of it.
+func snapArgs(project, seed string, extra ...string) []string {
+	return append([]string{"run", project, "--profile", snapProfile,
+		"--seed", seed, "--steps", snapSteps, "--browser-check"}, extra...)
+}
+
 func snapRunIn(t *testing.T, project, seed string, extra ...string) (string, string) {
 	t.Helper()
-	args := append([]string{"run", project, "--profile", snapProfile,
-		"--seed", seed, "--steps", snapSteps, "--browser-check"}, extra...)
-	out, errb, code := run(t, args...)
+	out, errb, code := run(t, snapArgs(project, seed, extra...)...)
 	skipWithoutAPair(t, out, errb)
 	if code != 3 {
 		t.Fatalf("seed %s: exit %d, want 3 (the toy's bug)\nstdout:\n%s\nstderr:\n%s", seed, code, out, errb)

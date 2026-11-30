@@ -387,6 +387,13 @@ jobs:
           # would put non-JSON lines into the file every view now reads, and
           # the go command's own errors deserve to be legible rather than
           # interleaved.
+          # THIS RUNNER HOLDS THE BROWSER PAIR (/usr/local/bin/chrome with
+          # /usr/local/bin/chromedriver), and says so, so the one skip
+          # tests/run's shrink arm may take -- the probe's NOT DRIVABLE -- is a
+          # FAILURE here and never a skip (fable, coop r11/78). A pass on this
+          # runner cannot be a skip in disguise; a box short of a session, as
+          # this jail was on 2026-11-16 with 227 orphaned chromes, goes red.
+          export RUMOR_TEST_RUNNER_HOLDS_THE_PAIR=1
           if timeout 1800 "$GO" test -count=1 -timeout 30m -json ./... > ../test.json 2> ../test.err
           then rc=0
           else rc=$?

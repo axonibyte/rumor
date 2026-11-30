@@ -28,11 +28,15 @@ func observationCounts(t *testing.T, out string) (taken, read int) {
 	return taken, read
 }
 
+// noPairVerdicts are the product's two words for a box with no drivable pair,
+// held once so the shrink arm's runner guard reads the same list this skips on.
+var noPairVerdicts = []string{"SKIPPED, no drivable browser", "no browser for this run"}
+
 // skipWithoutAPair skips by the PRODUCT'S own verdict and never by a fallback,
 // which is fable's rule for the browser-side arms (coop r9/118).
 func skipWithoutAPair(t *testing.T, out, errb string) {
 	t.Helper()
-	for _, miss := range []string{"SKIPPED, no drivable browser", "no browser for this run"} {
+	for _, miss := range noPairVerdicts {
 		if strings.Contains(out, miss) || strings.Contains(errb, miss) {
 			t.Skipf("this box has no drivable browser: %s", miss)
 		}

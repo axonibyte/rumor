@@ -19,11 +19,40 @@ import (
 //
 // THE PRESENCE PARTNER is the same seed with no browser: no such line, since a
 // shrink through the adapter opens no session and must not say it did.
+//
+// ITS FAILURES ARE DIAGNOSED, NOT FLAKY (coop r11/77, fable's ruling r11/78).
+// Every failure this arm has had -- three in CI, runs 774-776, and three here
+// -- was a BOUND HIT UNDER LOAD: the driver's 30s request bound on POST
+// /session or POST /session/{id}/url, or the adapter's 1m clock bound. Its
+// message said only "did not reduce 16 steps to 9", with the cause in stderr
+// below the whole stdout, so the next reader saw "flaky". Now the cause line
+// and the bound's site lead the message. A bound hit while the probe said
+// DRIVABLE STAYS A FAILURE: load against a bound is the real cause, and the
+// fix is not a longer bound.
+//
+// AND THE ONE SKIP: when the run's own probe says SKIPPED, FOUND, NOT
+// DRIVABLE, the box could not open a session at all -- CI's three failures
+// were that, on a jail holding 227 orphaned chromes (internal/browser's
+// orphans.go) -- and a missing precondition is not a failed claim. It skips by
+// the probe's name and prints the probe's reason. ON A RUNNER THAT DECLARES IT
+// HOLDS THE PAIR (ci.yml sets holdsThePairEnv) it FAILS instead, so the skip
+// can never hide there -- and so do skipWithoutAPair's two verdicts, which
+// this arm took through snapRunIn before and which a driver that never starts
+// prints alongside the probe's (driven: the guard was first written after that
+// helper, and the arm still skipped with the variable set). See shrinkOutcome.
 func TestAShrinkUnderTheBrowserReplaysThroughIt(t *testing.T) {
-	out, errb := snapRunIn(t, "../../examples/toy", "40")
+	out, errb, code := run(t, snapArgs("../../examples/toy", "40")...)
+	skip, fail := shrinkOutcome(out, errb, code, os.Getenv(holdsThePairEnv) != "")
+	if skip != "" {
+		t.Skip(skip)
+	}
+	if fail != "" {
+		t.Fatalf("%s\nstdout:\n%s\nstderr:\n%s", fail, out, errb)
+	}
 	reduced := regexp.MustCompile(`(?m)^shrink: REDUCED 16 step\(s\) to 9 -- (\d+) candidate\(s\)`).FindStringSubmatch(out)
 	if reduced == nil {
-		t.Fatalf("the browser shrink did not reduce 16 steps to 9 as the adapter's does:\n%s\nstderr:\n%s", out, errb)
+		t.Fatalf("the browser shrink did not reduce 16 steps to 9 as the adapter's does%s\nstdout:\n%s\nstderr:\n%s",
+			diagnosis(out+"\n"+errb), out, errb)
 	}
 	candidates, _ := strconv.Atoi(reduced[1])
 	m := regexp.MustCompile(`(?m)^shrink: replayed through the browser, (\d+) session\(s\) opened`).FindStringSubmatch(out)
