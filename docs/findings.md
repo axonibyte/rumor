@@ -61,20 +61,40 @@ does.
 evaluator's narration rather than the reader's question, and embedding it would
 make the JSON schema hostage to OPA's formatting. Nothing retains a finding
 past the process either, so the pointer back to the trace cannot be a
-retrieval: `reproduction` names the package, the case, the seal and the
-statute's digest -- the inputs that RE-RUN the finding -- with the trace's event
-count beside them as a size and never as an identity.
+retrieval: `reproduction` names the package, the case and the seal -- WHERE the
+run is -- and pins WHAT it read with four digests: the statute's, the sealed
+prefix's, the statute input's (the case's check and the actor's knowledge) and
+the rules'. The trace's event count sits beside them as a size and never as an
+identity. `Build` computes all four from what the evaluation read -- the
+statute's source and the rules come in on `Run`, the prefix and the input from
+the finding and the ledger -- so none is a string a caller hands in. The prefix
+digest is over the sealed prefix in the ledger's own encoding,
+`ledger.DumpSealedPrefix` -- `Dump`'s writer over the facts at or before the
+seal -- so it cannot drift with a print format, and facts past the seal, which
+cannot reach the finding, are not in it.
 
-**Four refusals, each by name.** A finding with no trace (`ErrNoTrace`): there
-is nothing to derive from, and an empty explanation would read as "the statute
-said nothing" when the truth is "nobody looked". A ledger with no sealed prefix
-(`ErrUnsealed`): the world at the finding's position is not knowable, so
-neither are its facts. A finding with no statute input (`ErrNoInput`): the
-input is the derivation's spine. And sources that contradict each other
-(`ErrDisagrees`): a ref the actor knows that the sealed prefix cannot explain,
-or an input observation that is not the check the caller named. The first three
-refuse an ABSENCE; the fourth refuses a CONTRADICTION, which is a defect to
-report rather than a plausible answer to render.
+**Names are not identities.** A name says where to re-run; it does not say the
+re-run read the same thing. Renaming one actor throughout a case's ledger
+re-ran to a trace of the same size, the same verdict and the same seal, while
+the derivation knew different facts (coop r11/49, /51). So
+`Reproduction.Verify` compares a re-run's digests and size against the
+document's and refuses by name, `ErrNotReproduced`, naming each input that
+moved -- and a document that carries no digest pins nothing and does not
+verify.
+
+**Five refusals from `Build`, each by name, and one from `Verify`.** A finding
+with no trace (`ErrNoTrace`): there is nothing to derive from, and an empty
+explanation would read as "the statute said nothing" when the truth is "nobody
+looked". A ledger with no sealed prefix (`ErrUnsealed`): the world at the
+finding's position is not knowable, so neither are its facts. A finding with no
+statute input (`ErrNoInput`): the input is the derivation's spine. Sources that
+contradict each other (`ErrDisagrees`): a ref the actor knows that the sealed
+prefix cannot explain, or an input observation that is not the check the caller
+named. And a run that names no rules (`ErrNoRules`): the rules are an input like
+the statute and the ledger, and a reproduction that cannot pin them cannot say
+it re-ran the same thing. `ErrDisagrees` refuses a CONTRADICTION; the others
+refuse an ABSENCE. `Verify`'s `ErrNotReproduced` is the sixth, and refuses a
+re-run that is not the run the derivation names.
 
 **An UNDEFINED finding is explained and not refused.** A traced finding off no
 definition is the statute saying nothing where the reader expected a verdict,
@@ -154,6 +174,9 @@ in a ref stays a `<`.
 | `reproduction.case` | string | the case |
 | `reproduction.seal` | number | the ledger position the prefix was sealed at |
 | `reproduction.statute_sha` | string | sha256 of the statute that judged it, in full |
+| `reproduction.prefix_sha` | string | sha256 of the sealed prefix in the ledger's own encoding (`ledger.DumpSealedPrefix`), in full; facts past the seal are not in it |
+| `reproduction.input_sha` | string | sha256 of exactly what the statute was given (the case's check and the actor's knowledge), in full |
+| `reproduction.rules_sha` | string | sha256 of the rules the caller named, sorted, in full |
 | `reproduction.events` | number | the trace's event count: **a size, never an identity** |
 
 **There is no trace field, at any depth.** OPA's pretty trace is the

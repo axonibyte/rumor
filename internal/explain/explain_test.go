@@ -136,6 +136,14 @@ func readJSON(t *testing.T, path string, v any) {
 // to get a finding whose trace and input are the ones a run would produce.
 func load(t *testing.T, pkg, name string) loaded {
 	t.Helper()
+	return loadEdited(t, pkg, name, nil)
+}
+
+// loadEdited is load with the case's ledger bytes passed through edit before
+// they are loaded, so a cell can re-run a case over a different world without
+// touching the committed files. A nil edit is load itself.
+func loadEdited(t *testing.T, pkg, name string, edit func(string) string) loaded {
+	t.Helper()
 	pdir := filepath.Join(examplesDir(), pkg)
 	statute, err := os.ReadFile(filepath.Join(pdir, "statute.rego"))
 	if err != nil {
@@ -152,6 +160,9 @@ func load(t *testing.T, pkg, name string) loaded {
 	lraw, err := os.ReadFile(filepath.Join(pdir, "ledger", name+".jsonl"))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if edit != nil {
+		lraw = []byte(edit(string(lraw)))
 	}
 	l, err := ledger.Load(strings.NewReader(string(lraw)),
 		bindings.ClockControlledAt(pdir, decl.TOML), ledger.InZone(bindings.ClockZoneAt(pdir, decl.TOML)))
@@ -172,7 +183,7 @@ func load(t *testing.T, pkg, name string) loaded {
 }
 
 func (lc loaded) run() Run {
-	return Run{Package: lc.pkg, Case: lc.name, StatuteSHA: "sha-of-" + lc.pkg}
+	return Run{Package: lc.pkg, Case: lc.name, Statute: lc.statute, Rules: lc.rules}
 }
 
 func (lc loaded) build(t *testing.T) *Derivation {

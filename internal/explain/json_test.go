@@ -41,7 +41,7 @@ func jsonAsTheCommandWrites(t *testing.T, pkg, name string) []byte {
 	if err != nil {
 		t.Fatalf("%s/%s: %v", pkg, name, err)
 	}
-	d, err := Build(c.Finding, c.Ledger, c.Check, Run{Package: c.Package, Case: c.Name, StatuteSHA: c.StatuteSHA})
+	d, err := Build(c.Finding, c.Ledger, c.Check, Run{Package: c.Package, Case: c.Name, Statute: c.Statute, Rules: c.Rules})
 	if err != nil {
 		t.Fatalf("%s/%s: Build: %v", pkg, name, err)
 	}
