@@ -196,6 +196,9 @@
     "case": "invitation-honored-late",
     "seal": 8,
     "statute_sha": "17690959b22a0c095704920775ddc54955466e3a2f3dc1fded722b78334b9250",
+    "prefix_sha": "936e75a1137d703b12b964106b2b73dd7cab8676a07de2e94f305e80d219bdbd",
+    "input_sha": "1652a083357739d7bd57578dcda48d92e6d06af2b20b764164e8ff7870e21305",
+    "rules_sha": "cfa287e48c1b7bfb446d9d42533272390ed003050a596a8a861194e52eb830c8",
     "events": 614
   }
 }

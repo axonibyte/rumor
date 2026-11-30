@@ -1336,7 +1336,7 @@ usage error and exits 2.
 ## `rumor explain`
 
 ```
-rumor explain [--json] PROJECT CASE
+rumor explain [--json] [--against DOC] PROJECT CASE
 ```
 
 Prints the derivation behind one finding: what the statute held, what
@@ -1463,6 +1463,16 @@ that pinned it would turn every statute edit into a documentation edit; the
 command prints the real 64 characters. With the package, the case and the seal
 it is the REPRODUCTION of the finding -- what re-runs it -- and not a retrieval,
 since nothing in this tree retains a finding past the process.
+
+**`--against DOC` refuses a different world.** The names in a reproduction say
+where to re-run; they do not say the re-run read the same thing. A saved
+`--json` document carries digests of everything the evaluation read -- the
+statute, the sealed prefix, the statute's input and the rules -- and
+`rumor explain --against DOC PROJECT CASE` re-runs the case, compares, and
+refuses at status 1 with nothing on stdout, naming each input that moved, when
+they differ. Renaming one actor throughout a case's ledger re-runs to a trace
+of the same size, the same verdict and the same seal, so only the digests can
+tell; that drive is an arm in `cmd/rumor`'s tests.
 
 The sample above is held to the command's real output by an arm in
 `cmd/rumor`'s tests, which runs `rumor explain examples/toy stale-count` and

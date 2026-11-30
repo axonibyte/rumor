@@ -54,9 +54,14 @@
 package explain
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 
 	"forge.axonibyte.com/axonibyte/rumor/internal/engine"
 	"forge.axonibyte.com/axonibyte/rumor/internal/ledger"
@@ -88,6 +93,29 @@ var ErrNoInput = errors.New("explain: the finding carries no statute input")
 // its sources is a defect to report, and printing it as a bare ref or as
 // somebody else's check would hide the defect behind a plausible answer.
 var ErrDisagrees = errors.New("explain: the finding's input and the run's facts disagree")
+
+// ErrNoRules is returned when the caller names no rules. The rules are an input
+// to the evaluation like the statute and the ledger, and a reproduction that
+// cannot pin them cannot say it re-ran the same thing.
+var ErrNoRules = errors.New("explain: the run names no rules")
+
+// ErrNoStatute is returned when the caller gives no statute source. Build
+// digests the statute itself rather than taking a digest on trust.
+var ErrNoStatute = errors.New("explain: the run gives no statute")
+
+// ErrNotReproduced is returned by Verify when a re-run is not the run a
+// derivation names: the statute, the sealed prefix, the statute's input or the
+// rules differ, or the trace is a different size.
+//
+// IT EXISTS BECAUSE NAMES ARE NOT IDENTITIES (rook, coop r11/49 and r11/51).
+// The package, the case and the seal NAME a run; they do not pin it. Renaming
+// one actor throughout a case's ledger re-ran to a trace of the same size, the
+// same verdict and the same seal, and the reproduction block was byte-identical
+// while the derivation knew different facts. A reproduction that cannot tell
+// those apart is reproduction in name, so each input the evaluation reads is
+// carried as a digest and compared, and a mismatch refuses by name rather than
+// reporting a different world as the same one.
+var ErrNotReproduced = errors.New("explain: the re-run is not the run the derivation names")
 
 // Origin is one ledger entry that made a ref known: the actor's own claim, or a
 // tell that passed it to them.
@@ -231,12 +259,55 @@ type Clock struct {
 
 // Reproduction is how to get the raw trace back: not a retrieval, because
 // nothing retains a finding past the process, but the inputs that re-run it.
+//
+// THE NAMES SAY WHERE, THE DIGESTS SAY WHAT. Package, Case and Seal locate the
+// run; the four digests pin what it read, each a sha256 in hex, in full:
+// StatuteSHA the statute's bytes, PrefixSHA the sealed prefix in the ledger's
+// own encoding (ledger.DumpSealedPrefix, which is Dump's writer over the facts
+// at or before the seal -- facts past the seal cannot reach the finding, so
+// they are not in it),
+// InputSHA exactly what the statute was given -- the case's check and the
+// actor's knowledge, which is where an edit to a case shows -- and RulesSHA
+// the rules the caller named. Verify compares a re-run against them.
 type Reproduction struct {
 	Package    string `json:"package"`
 	Case       string `json:"case"`
 	Seal       int    `json:"seal"`
-	StatuteSHA string `json:"statute_sha,omitempty"`
+	StatuteSHA string `json:"statute_sha"`
+	PrefixSHA  string `json:"prefix_sha"`
+	InputSHA   string `json:"input_sha"`
+	RulesSHA   string `json:"rules_sha"`
 	Events     int    `json:"events"` // a size, and never an identity
+}
+
+// Verify reports whether again -- the reproduction of a re-run -- is the run r
+// names. Every input digest and the trace's size must agree; the names alone
+// prove nothing, which is the whole of ErrNotReproduced. Each disagreement is
+// named, so a reader learns which input moved and not only that one did.
+func (r Reproduction) Verify(again Reproduction) error {
+	var moved []string
+	for _, f := range []struct {
+		name       string
+		want, have string
+	}{
+		{"statute_sha", r.StatuteSHA, again.StatuteSHA},
+		{"prefix_sha", r.PrefixSHA, again.PrefixSHA},
+		{"input_sha", r.InputSHA, again.InputSHA},
+		{"rules_sha", r.RulesSHA, again.RulesSHA},
+	} {
+		if f.want == "" {
+			moved = append(moved, f.name+" is absent from the derivation, so nothing pins it")
+		} else if f.want != f.have {
+			moved = append(moved, fmt.Sprintf("%s %s in the derivation, %s in the re-run", f.name, f.want, f.have))
+		}
+	}
+	if r.Events != again.Events {
+		moved = append(moved, fmt.Sprintf("the trace has %d event(s) in the derivation, %d in the re-run", r.Events, again.Events))
+	}
+	if len(moved) > 0 {
+		return fmt.Errorf("%w: %s/%s at seal %d: %s", ErrNotReproduced, r.Package, r.Case, r.Seal, strings.Join(moved, "; "))
+	}
+	return nil
 }
 
 // Selector is what identifies the finding, which nothing in engine.Finding
@@ -264,9 +335,15 @@ type Derivation struct {
 // Run names the run the finding came from, which the finding itself does not
 // carry: the caller knows its package, its case and the statute it evaluated.
 type Run struct {
-	Package    string
-	Case       string
-	StatuteSHA string
+	Package string
+	Case    string
+	// Statute is the statute's source as the engine evaluated it, and NOT its
+	// digest: Build computes the digest, so no caller can hand in a value that
+	// pins nothing (quill, coop r11/61 -- the sibling of R1's finding, since
+	// statute_sha was the caller's string while every other input was not yet
+	// pinned at all). Build refuses an empty one.
+	Statute string
+	Rules   []string // the rules the caller named to the engine; Build refuses an empty list
 }
 
 // Build derives the explanation of f, which was produced by checking c against
@@ -274,8 +351,9 @@ type Run struct {
 //
 // It refuses by name rather than explaining an absence: a finding with no trace
 // (ErrNoTrace), a ledger with no sealed prefix (ErrUnsealed), a finding with no
-// statute input (ErrNoInput), and sources that contradict each other
-// (ErrDisagrees).
+// statute input (ErrNoInput), sources that contradict each other
+// (ErrDisagrees), and a run that names no rules (ErrNoRules), since the rules
+// are pinned in the reproduction like every other input.
 //
 // AN UNDEFINED FINDING IS EXPLAINED AND NOT REFUSED, which is the second thing
 // the cut settled against r11/1: I listed "a trace with no fired definitions"
@@ -299,6 +377,12 @@ func Build(f engine.Finding, l *ledger.Ledger, c engine.Check, r Run) (*Derivati
 	}
 	if len(f.Input) == 0 {
 		return nil, fmt.Errorf("%w: the statute's input is the derivation's spine", ErrNoInput)
+	}
+	if r.Statute == "" {
+		return nil, fmt.Errorf("%w: the statute is an input to the evaluation, and Build digests it rather than taking a digest on trust", ErrNoStatute)
+	}
+	if len(r.Rules) == 0 {
+		return nil, fmt.Errorf("%w: they are an input to the evaluation, and a reproduction that cannot pin them cannot say it re-ran the same thing", ErrNoRules)
 	}
 
 	obs, err := observationOf(f.Input, c)
@@ -336,12 +420,27 @@ func Build(f engine.Finding, l *ledger.Ledger, c engine.Check, r Run) (*Derivati
 		},
 		Observation: obs,
 		Reproduction: Reproduction{
-			Package:    r.Package,
-			Case:       r.Case,
-			Seal:       seal,
-			StatuteSHA: r.StatuteSHA,
-			Events:     f.TraceEvents,
+			Package: r.Package,
+			Case:    r.Case,
+			Seal:    seal,
+			Events:  f.TraceEvents,
 		},
+	}
+	sum := sha256.Sum256([]byte(r.Statute))
+	d.Reproduction.StatuteSHA = hex.EncodeToString(sum[:])
+	var dump bytes.Buffer
+	if err := l.DumpSealedPrefix(&dump); err != nil {
+		return nil, fmt.Errorf("explain: digesting the sealed prefix: %w", err)
+	}
+	psum := sha256.Sum256(dump.Bytes())
+	d.Reproduction.PrefixSHA = hex.EncodeToString(psum[:])
+	if d.Reproduction.InputSHA, err = digest(f.Input); err != nil {
+		return nil, fmt.Errorf("explain: digesting the statute's input: %w", err)
+	}
+	rules := append([]string(nil), r.Rules...)
+	sort.Strings(rules)
+	if d.Reproduction.RulesSHA, err = digest(rules); err != nil {
+		return nil, fmt.Errorf("explain: digesting the rules: %w", err)
 	}
 	if now, ok := clockOf(f.Input); ok {
 		d.Clock = &Clock{Now: now}
@@ -588,4 +687,19 @@ func asInt64(v any) (int64, bool) {
 	default:
 		return 0, false
 	}
+}
+
+// digest is the sha256 of v's JSON encoding, in hex and in full. encoding/json
+// writes a map's keys sorted and a struct's fields in declaration order, so the
+// same value always encodes to the same bytes, which is all a digest compared
+// against a re-run needs: both sides are derived the same way from what the
+// evaluation read. The rules are sorted by the caller of digest because the
+// engine treats them as a set.
+func digest(v any) (string, error) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:]), nil
 }

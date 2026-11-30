@@ -717,7 +717,7 @@ func TestExplainRefusesAWrongArgumentCount(t *testing.T) {
 		if rc := run(args, bytes.NewReader(nil), &stdout, &stderr); rc != 2 {
 			t.Errorf("%v exited %d, and a usage error is 2", args, rc)
 		}
-		if !strings.Contains(stderr.String(), "rumor explain [--json] PROJECT CASE") {
+		if !strings.Contains(stderr.String(), "rumor explain [--json] [--against DOC] PROJECT CASE") {
 			t.Errorf("%v: the usage does not name the command's own arguments: %q", args, stderr.String())
 		}
 		if stdout.Len() != 0 {
@@ -813,7 +813,7 @@ func TestExplainRefusesFlagsItDoesNotKnow(t *testing.T) {
 	}{
 		{"an unknown flag", []string{"explain", "--jsonl", toy, "stale-count"}, `unknown flag "--jsonl"`},
 		{"--json twice", []string{"explain", "--json", "--json", toy, "stale-count"}, "--json given twice"},
-		{"a flag after the positionals", []string{"explain", toy, "stale-count", "--json"}, "rumor explain [--json] PROJECT CASE"},
+		{"a flag after the positionals", []string{"explain", toy, "stale-count", "--json"}, "rumor explain [--json] [--against DOC] PROJECT CASE"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer

@@ -148,6 +148,9 @@
     "case": "stale-count",
     "seal": 5,
     "statute_sha": "17690959b22a0c095704920775ddc54955466e3a2f3dc1fded722b78334b9250",
+    "prefix_sha": "3eda0c22c17b88fde73512491582a1c1b9efa2a1856893666c570ae830e3b623",
+    "input_sha": "8adea2a66b50ebc50d55a7275e78853212bd19cd30aa78cff9b404d1d78f1828",
+    "rules_sha": "cfa287e48c1b7bfb446d9d42533272390ed003050a596a8a861194e52eb830c8",
     "events": 112
   }
 }

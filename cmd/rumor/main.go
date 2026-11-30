@@ -16,6 +16,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -48,7 +49,7 @@ import (
 	"forge.axonibyte.com/axonibyte/rumor/internal/wire"
 )
 
-const usage = "usage: rumor docs --check\n       rumor check [--examples DIR]\n       rumor explain [--json] PROJECT CASE\n       rumor validate PROJECT\n       rumor attaint [--examples DIR]\n       rumor run PROJECT [--seed N] [--steps N] [--profile NAME]\n       rumor report PROJECT [--profile NAME]\n       rumor fake-adapter [--surface FILE] [--contract VERSION] [--fail KIND] [--omit KIND.FIELD] [--id-salt S] [--stop-flow ACTION:AT:REASON[:TIMES[:THENAT]]] [--lacks KIND]"
+const usage = "usage: rumor docs --check\n       rumor check [--examples DIR]\n       rumor explain [--json] [--against DOC] PROJECT CASE\n       rumor validate PROJECT\n       rumor attaint [--examples DIR]\n       rumor run PROJECT [--seed N] [--steps N] [--profile NAME]\n       rumor report PROJECT [--profile NAME]\n       rumor fake-adapter [--surface FILE] [--contract VERSION] [--fail KIND] [--omit KIND.FIELD] [--id-salt S] [--stop-flow ACTION:AT:REASON[:TIMES[:THENAT]]] [--lacks KIND]"
 
 // coverageCheck is a seam, not indirection for its own sake: it lets a test
 // drive the WRITE handling below -- including the failed-write path -- without
@@ -88,18 +89,45 @@ var validateProject = func(dir string) validate.Report { return validate.Run(dir
 // swapping this seam drives the argument surface and the exit codes without a
 // tree of examples on disk, and the arm below drives the real path against the
 // committed toy.
-var explainCase = func(dir, caseName string, asJSON bool, out io.Writer) error {
+//
+// AGAINST IS THE REPRODUCTION'S OTHER HALF (rook, coop r11/49 and r11/51). A
+// saved derivation's reproduction block names a run and pins what it read;
+// `--against DOC` re-runs the case named here, compares the new derivation's
+// reproduction with DOC's, and REFUSES by name -- explain.ErrNotReproduced,
+// each moved input named -- before anything is written, so a reader holding
+// only the JSON learns whether the run in front of them is the one it
+// describes. A matching run prints as it would without the flag.
+var explainCase = func(dir, caseName string, asJSON bool, against string, out io.Writer) error {
 	c, err := examples.Load(context.Background(), dir, caseName)
 	if err != nil {
 		return err
 	}
 	d, err := explain.Build(c.Finding, c.Ledger, c.Check, explain.Run{
-		Package:    c.Package,
-		Case:       c.Name,
-		StatuteSHA: c.StatuteSHA,
+		Package: c.Package,
+		Case:    c.Name,
+		Statute: c.Statute,
+		Rules:   c.Rules,
 	})
 	if err != nil {
 		return err
+	}
+	if against != "" {
+		raw, err := os.ReadFile(against)
+		if err != nil {
+			return fmt.Errorf("--against: %w", err)
+		}
+		var doc struct {
+			Reproduction *explain.Reproduction `json:"reproduction"`
+		}
+		if err := json.Unmarshal(raw, &doc); err != nil {
+			return fmt.Errorf("--against %s is not a derivation: %w", against, err)
+		}
+		if doc.Reproduction == nil {
+			return fmt.Errorf("--against %s carries no reproduction block, so there is nothing to compare", against)
+		}
+		if err := doc.Reproduction.Verify(d.Reproduction); err != nil {
+			return err
+		}
 	}
 	if asJSON {
 		return explain.RenderJSON(out, d)
@@ -175,26 +203,41 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		// refused by name rather than ignored. An unknown flag is a usage
 		// error, because a caller who typed one meant something by it.
 		rest := args[1:]
-		asJSON := false
+		asJSON, against := false, ""
 		for len(rest) > 0 && strings.HasPrefix(rest[0], "-") {
-			if rest[0] != "--json" {
+			switch rest[0] {
+			case "--json":
+				if asJSON {
+					_, _ = fmt.Fprintf(stderr, "explain: --json given twice\n")
+					_, _ = fmt.Fprintln(stderr, usage)
+					return 2
+				}
+				asJSON = true
+				rest = rest[1:]
+			case "--against":
+				if against != "" {
+					_, _ = fmt.Fprintf(stderr, "explain: --against given twice\n")
+					_, _ = fmt.Fprintln(stderr, usage)
+					return 2
+				}
+				if len(rest) < 2 || rest[1] == "" {
+					_, _ = fmt.Fprintf(stderr, "explain: --against needs a derivation document\n")
+					_, _ = fmt.Fprintln(stderr, usage)
+					return 2
+				}
+				against = rest[1]
+				rest = rest[2:]
+			default:
 				_, _ = fmt.Fprintf(stderr, "explain: unknown flag %q\n", rest[0])
 				_, _ = fmt.Fprintln(stderr, usage)
 				return 2
 			}
-			if asJSON {
-				_, _ = fmt.Fprintf(stderr, "explain: --json given twice\n")
-				_, _ = fmt.Fprintln(stderr, usage)
-				return 2
-			}
-			asJSON = true
-			rest = rest[1:]
 		}
 		if len(rest) != 2 {
 			_, _ = fmt.Fprintln(stderr, usage)
 			return 2
 		}
-		if err := explainCase(rest[0], rest[1], asJSON, stdout); err != nil {
+		if err := explainCase(rest[0], rest[1], asJSON, against, stdout); err != nil {
 			// EVERY REFUSAL REACHES THE READER BY NAME. internal/explain
 			// refuses a finding with no trace, an unsealed ledger, an absent
 			// statute input and sources that contradict each other, and each

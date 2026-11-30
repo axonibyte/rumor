@@ -411,3 +411,33 @@ func TestALedgerCarriesTheRunsClockDeclarations(t *testing.T) {
 			"tell from a project that declared nothing")
 	}
 }
+
+// TestDumpSealedPrefixIsDumpUpToTheSeal: the prefix dump is Dump's own
+// encoding cut at the seal -- every line of it is the same line Dump writes,
+// in the same order, and nothing past the seal is in it. R11 d1 digests it,
+// so a drift between the two writers, or a fact past the seal leaking in,
+// would change what "the same run" means.
+func TestDumpSealedPrefixIsDumpUpToTheSeal(t *testing.T) {
+	l := build(t)
+	// a fact PAST the fixture's seal, so the cut has something to cut
+	last := l.Facts()[len(l.Facts())-1].Position
+	if err := l.AppendAt(Fact{Kind: KindClaim, Position: last + 1, Actor: "zed", Type: "user.created",
+		Ref: "zed.user#1", Handles: []string{"zed.user#1"}}); err != nil {
+		t.Fatalf("appending past the seal: %v", err)
+	}
+	full := strings.Split(strings.TrimRight(dumpOf(t, l), "\n"), "\n")
+	var sb strings.Builder
+	if err := l.DumpSealedPrefix(&sb); err != nil {
+		t.Fatalf("DumpSealedPrefix: %v", err)
+	}
+	prefix := strings.Split(strings.TrimRight(sb.String(), "\n"), "\n")
+	want := len(l.SealedPrefix())
+	if len(prefix) != want || want >= len(full) {
+		t.Fatalf("the prefix dump has %d line(s) for %d sealed fact(s) of %d: a seal inside the ledger must cut it", len(prefix), want, len(full))
+	}
+	for i, line := range prefix {
+		if line != full[i] {
+			t.Errorf("line %d differs from Dump's:\n%s\nvs\n%s", i, line, full[i])
+		}
+	}
+}

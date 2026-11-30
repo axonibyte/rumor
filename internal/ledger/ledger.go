@@ -306,8 +306,18 @@ func (l *Ledger) SealedPrefix() []Fact {
 // logical content yields byte-identical output (one field order from the struct,
 // positions ascending, no map iteration anywhere), and one fact per line means a
 // diff names the fact that changed rather than reflowing the file.
-func (l *Ledger) Dump(w io.Writer) error {
-	facts := l.Facts()
+func (l *Ledger) Dump(w io.Writer) error { return dumpFacts(w, l.Facts()) }
+
+// DumpSealedPrefix writes the sealed prefix in Dump's own encoding: the same
+// writer, so the two cannot drift apart, over only the facts at or before the
+// seal. It is what a finding's reproduction digests (R11 d1): facts past the
+// seal cannot reach a finding judged at the seal, so a ledger appended past it
+// still reproduces, and the encoding is the ledger's and not a print format.
+func (l *Ledger) DumpSealedPrefix(w io.Writer) error { return dumpFacts(w, l.SealedPrefix()) }
+
+// dumpFacts is Dump's encoder, shared with DumpSealedPrefix.
+func dumpFacts(w io.Writer, facts []Fact) error {
+	facts = append([]Fact(nil), facts...)
 	sort.Slice(facts, func(i, j int) bool { return facts[i].Position < facts[j].Position })
 	bw := bufio.NewWriter(w)
 	enc := json.NewEncoder(bw)

@@ -201,7 +201,7 @@ default finding := "bug"
 		t.Errorf("the finding's kind is %q, and v1 reserves `stale` for this", second.Kind)
 	}
 
-	d, err := Build(second, past, chk, Run{Package: "constructed", Case: "stale", StatuteSHA: "x"})
+	d, err := Build(second, past, chk, Run{Package: "constructed", Case: "stale", Statute: statute, Rules: rules})
 	if err != nil {
 		t.Fatal(err)
 	}
