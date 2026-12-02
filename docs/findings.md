@@ -67,7 +67,10 @@ prefix's, the statute input's (the case's check and the actor's knowledge) and
 the rules'. The trace's event count sits beside them as a size and never as an
 identity. `Build` computes all four from what the evaluation read -- the
 statute's source and the rules come in on `Run`, the prefix and the input from
-the finding and the ledger -- so none is a string a caller hands in. The prefix
+the finding and the ledger -- so none is a string a caller hands in. The rules are digested as a SET -- sorted and deduped -- because the
+engine reads them into maps keyed by the rule's name and traces the finding's
+own evaluation, so neither their order nor a rule named twice makes a different
+run. The prefix
 digest is over the sealed prefix in the ledger's own encoding,
 `ledger.DumpSealedPrefix` -- `Dump`'s writer over the facts at or before the
 seal -- so it cannot drift with a print format, and facts past the seal, which
