@@ -60,6 +60,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -448,8 +449,14 @@ func Build(f engine.Finding, l *ledger.Ledger, c engine.Check, r Run) (*Derivati
 	if d.Reproduction.InputSHA, err = digest(f.Input); err != nil {
 		return nil, fmt.Errorf("explain: digesting the statute's input: %w", err)
 	}
+	// SORTED AND DEDUPED, because the engine treats the rules as a set in both
+	// halves: it fills out.Rules[rule] and out.Definitions[rule], keyed by the
+	// name, and the trace is the finding's own evaluation, taken before the
+	// rules loop. So a run that listed a rule twice is the SAME run, and a
+	// digest over the duplicate would refuse it (fable, coop r11/87).
 	rules := append([]string(nil), r.Rules...)
 	sort.Strings(rules)
+	rules = slices.Compact(rules)
 	if d.Reproduction.RulesSHA, err = digest(rules); err != nil {
 		return nil, fmt.Errorf("explain: digesting the rules: %w", err)
 	}
@@ -704,8 +711,9 @@ func asInt64(v any) (int64, bool) {
 // writes a map's keys sorted and a struct's fields in declaration order, so the
 // same value always encodes to the same bytes, which is all a digest compared
 // against a re-run needs: both sides are derived the same way from what the
-// evaluation read. The rules are sorted by the caller of digest because the
-// engine treats them as a set.
+// evaluation read. The rules reach digest sorted AND deduped, because the
+// engine treats them as a set: neither their order nor their multiplicity is an
+// input, so neither may move the digest.
 func digest(v any) (string, error) {
 	b, err := json.Marshal(v)
 	if err != nil {
