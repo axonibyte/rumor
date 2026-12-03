@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -15,6 +16,7 @@ import (
 	"forge.axonibyte.com/axonibyte/rumor/internal/bindings"
 	"forge.axonibyte.com/axonibyte/rumor/internal/decl"
 	"forge.axonibyte.com/axonibyte/rumor/internal/engine"
+	"forge.axonibyte.com/axonibyte/rumor/internal/examples"
 	"forge.axonibyte.com/axonibyte/rumor/internal/ledger"
 )
 
@@ -1090,4 +1092,106 @@ func TestStatuteLinesComeOutInOrder(t *testing.T) {
 	if !got[1].Default {
 		t.Errorf("the default flag did not follow row 12: %+v", got)
 	}
+}
+
+// --- the observation's unit (rook, coop r11/143; wren's note at r11/112) --
+//
+// OBSERVED PRINTED A RUN-CLOCK READING AS RAW NANOSECONDS six lines above a
+// CLOCK that R4 made speak durations, and on invitation-honored-late the one
+// nanosecond between them IS the finding. The unit comes from the project's
+// own `[deadline].instants`, through examples.Load, so these cells build
+// through the real loader: a harness that handed Build a unit would be the
+// arm that supplies a value an omitting writer never sets.
+
+func viaTheLoader(t *testing.T, name string) (examples.Case, *Derivation) {
+	t.Helper()
+	c, err := examples.Load(context.Background(), filepath.Join("..", "..", "examples", "toy"), name)
+	if err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	d, err := Build(c.Finding, c.Ledger, c.Check, Run{Package: c.Package, Case: c.Name,
+		Statute: c.Statute, Rules: c.Rules, Instants: c.Instants})
+	if err != nil {
+		t.Fatalf("%s: Build: %v", name, err)
+	}
+	return c, d
+}
+
+func TestADeclaredInstantIsObservedInTheRunsTime(t *testing.T) {
+	c, d := viaTheLoader(t, "invitation-honored-late")
+	// THE PREMISE, so a failure below reads as the render and not the loader:
+	// the package declares this observation an instant and the loader read it.
+	if !slices.Contains(c.Instants, "invitation_expiry") {
+		t.Fatalf("examples.Load read [deadline].instants as %q, without invitation_expiry", c.Instants)
+	}
+	if d.Observation.Query != "invitation_expiry" || d.Observation.Unit != UnitInstant {
+		t.Fatalf("observation %q carries unit %q, want %q", d.Observation.Query, d.Observation.Unit, UnitInstant)
+	}
+	text := render(t, d)
+	if want := "OBSERVED   30s into the run (30000000000)   ("; !strings.Contains(text, want) {
+		t.Errorf("the render does not carry %q:\n%s", want, text)
+	}
+	if bare := "OBSERVED   30000000000"; strings.Contains(text, bare) {
+		t.Errorf("the render still prints the instant raw, %q:\n%s", bare, text)
+	}
+	// AND THE CLOCK IT IS COMPARED WITH IS IN THE SAME UNIT, one line apart:
+	// the reader's whole question is the gap between these two.
+	if want := "CLOCK      the run was at 30.000000001s into the run (30000000001)"; !strings.Contains(text, want) {
+		t.Errorf("the render does not carry %q:\n%s", want, text)
+	}
+}
+
+func TestACountIsNeverRenderedAsADuration(t *testing.T) {
+	_, d := viaTheLoader(t, "stale-count")
+	if d.Observation.Unit != "" {
+		t.Fatalf("event_count carries unit %q; the project declares it no unit", d.Observation.Unit)
+	}
+	text := render(t, d)
+	if want := "OBSERVED   1   ("; !strings.Contains(text, want) {
+		t.Errorf("the render does not carry %q:\n%s", want, text)
+	}
+	if strings.Contains(text, "1ns") || strings.Contains(text, "into the run (1)") {
+		t.Errorf("a count was rendered as a duration:\n%s", text)
+	}
+}
+
+// THE DECLARATION DECIDES, NOT THE NUMBER: the same instant with the
+// declaration withheld prints raw, so nothing in the render infers a unit
+// from an eleven-digit integer or from the query's name.
+func TestTheUnitIsTheDeclarationsAndNotTheValues(t *testing.T) {
+	c, _ := viaTheLoader(t, "invitation-honored-late")
+	d, err := Build(c.Finding, c.Ledger, c.Check, Run{Package: c.Package, Case: c.Name,
+		Statute: c.Statute, Rules: c.Rules})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Observation.Unit != "" {
+		t.Fatalf("with no declaration the observation still carries unit %q", d.Observation.Unit)
+	}
+	if text := render(t, d); !strings.Contains(text, "OBSERVED   30000000000   (") {
+		t.Errorf("undeclared, the instant should print as it came back:\n%s", text)
+	}
+}
+
+// A VALUE DECLARED AN INSTANT THAT IS NO WHOLE NUMBER OF NANOSECONDS IS SAID
+// TO BE SO, not truncated into a time it is not and not printed as if the
+// declaration were absent.
+func TestADeclaredInstantThatIsNotOneSaysSo(t *testing.T) {
+	got := observedLine(Observation{Value: 1.5, Unit: UnitInstant})
+	if !strings.HasPrefix(got, "1.5 (declared an instant, and not a whole number of nanoseconds)") {
+		t.Errorf("observedLine = %q", got)
+	}
+	// The control: a whole one in float64, which is what JSON delivers.
+	if got := observedLine(Observation{Value: float64(30000000000), Unit: UnitInstant}); got != "30s into the run (30000000000)" {
+		t.Errorf("observedLine = %q", got)
+	}
+}
+
+func render(t *testing.T, d *Derivation) string {
+	t.Helper()
+	var b strings.Builder
+	if err := Render(&b, d); err != nil {
+		t.Fatal(err)
+	}
+	return b.String()
 }

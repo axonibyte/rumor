@@ -901,3 +901,33 @@ func TestBothFormsExplainOneFinding(t *testing.T) {
 		t.Fatalf("visibility-leak reports %d reached and %d not: this arm needs both", reached, unreached)
 	}
 }
+
+// TestExplainPrintsADeclaredInstantInTheRunsTime drives the whole command on
+// the case where the unit matters (rook, coop r11/143). The explain package's
+// arms build through examples.Load; this is the only arm that sees whether
+// THE COMMAND hands the loader's instants to Build, and a command that dropped
+// them would print the raw 30000000000 with every package arm green.
+func TestExplainPrintsADeclaredInstantInTheRunsTime(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if rc := run([]string{"explain", filepath.Join("..", "..", "examples", "toy"), "invitation-honored-late"},
+		bytes.NewReader(nil), &stdout, &stderr); rc != 0 {
+		t.Fatalf("exit %d, stderr %q", rc, stderr.String())
+	}
+	text := stdout.String()
+	if want := "OBSERVED   30s into the run (30000000000)   (api answered, asked invitation_expiry"; !strings.Contains(text, want) {
+		t.Errorf("the output does not carry %q:\n%s", want, text)
+	}
+	if bare := "OBSERVED   30000000000"; strings.Contains(text, bare) {
+		t.Errorf("the command printed the instant raw, %q:\n%s", bare, text)
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	if rc := run([]string{"explain", "--json", filepath.Join("..", "..", "examples", "toy"), "invitation-honored-late"},
+		bytes.NewReader(nil), &stdout, &stderr); rc != 0 {
+		t.Fatalf("--json: exit %d, stderr %q", rc, stderr.String())
+	}
+	if want := `"unit": "instant"`; !strings.Contains(stdout.String(), want) {
+		t.Errorf("the JSON does not carry %s:\n%s", want, stdout.String())
+	}
+}

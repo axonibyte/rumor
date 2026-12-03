@@ -186,7 +186,8 @@
     "source": "api",
     "role": "guest",
     "value": 30000000000,
-    "position": 9
+    "position": 9,
+    "unit": "instant"
   },
   "clock": {
     "now": 30000000001

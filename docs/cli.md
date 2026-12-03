@@ -1390,6 +1390,16 @@ the statute line that produced it come first, then the observation that
 contradicted it, then the chain -- which is the order a reader asking "server or
 rule" needs, and the reverse of how the JSON lays the same derivation out.
 
+**An observation the project declares an instant prints in the run's time.**
+`OBSERVED` shows the value as it came back unless the package's
+`[deadline].instants` names the observation, and then it reads like the clock
+beside it -- `30s into the run (30000000000)`, the raw nanoseconds kept for a
+reader matching the JSON. On `invitation-honored-late` that is the whole
+finding: the expiry and the clock differ by one nanosecond, and two raw integers
+of eleven digits hid it. Nothing is inferred from the number or the query, so a
+count is never printed as a duration; the JSON carries the same declaration as
+`observation.unit`.
+
 **`the DEFAULT row: no clause matched` is the sentence that saves opening the
 statute.** A finding off a `default` row means the statute reached its fallback;
 a finding off a clause means a clause held. In `examples/toy` all ten bugs land

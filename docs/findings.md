@@ -213,6 +213,7 @@ in a ref stays a `<`.
 | `observation.role` | string | the observer's role, where the project has roles |
 | `observation.value` | any | what came back |
 | `observation.position` | number | where the observation sits |
+| `observation.unit` | string | `instant` where the project declares the value an instant (`[deadline].instants` in bindings.toml): nanoseconds into the run, which the text form prints as the run's time with the raw value beside it. Absent where the project declares no unit; the value is then printed as it came back, so a count is never rendered as a duration |
 | `clock.now` | number | the run's time at the seal; the whole object is absent for a run with no clock |
 | `reproduction.package` | string | the example package |
 | `reproduction.case` | string | the case |

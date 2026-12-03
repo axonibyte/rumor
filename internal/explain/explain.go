@@ -247,7 +247,21 @@ type Observation struct {
 	Role     string `json:"role,omitempty"`
 	Value    any    `json:"value"`
 	Position int    `json:"position"`
+
+	// Unit is UnitInstant where the project declares this observation's value
+	// an instant (`[deadline].instants`), and absent otherwise. It is SET WHERE
+	// THE OBSERVATION IS BUILT, never read off the query by the renderer: the
+	// value is `any` and a count and an instant are both integers, so a
+	// renderer guessing would print "3ns" for three attendees, and reading the
+	// query would put statute vocabulary in the render layer (quill, coop
+	// r11/113). An absent unit means the project declared none, and the value
+	// prints as it came back.
+	Unit string `json:"unit,omitempty"`
 }
+
+// UnitInstant marks an observation whose value is a run-clock reading,
+// nanoseconds into the run.
+const UnitInstant = "instant"
 
 // Clock is the run's time at the seal, present only where the run has one.
 //
@@ -355,6 +369,11 @@ type Run struct {
 	Statute string
 	Rules   []string // the rules the caller named to the engine; Build refuses an empty list
 	Dir     string   // the package directory as the caller named it; the text render prints it (see Reproduction.Dir)
+	// Instants is the project's `[deadline].instants`, the observations whose
+	// value is an instant (examples.Case.Instants). Build marks a matching
+	// observation's Unit; it is presentation and is in no digest, since it
+	// does not move what the statute was given.
+	Instants []string
 }
 
 // Build derives the explanation of f, which was produced by checking c against
@@ -399,6 +418,9 @@ func Build(f engine.Finding, l *ledger.Ledger, c engine.Check, r Run) (*Derivati
 	obs, err := observationOf(f.Input, c)
 	if err != nil {
 		return nil, err
+	}
+	if slices.Contains(r.Instants, obs.Query) {
+		obs.Unit = UnitInstant
 	}
 	prefix := l.SealedPrefix()
 	known, err := knownOf(f.Input, prefix, c.Actor, seal)

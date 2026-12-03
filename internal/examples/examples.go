@@ -151,6 +151,12 @@ type Case struct {
 	Ledger     *ledger.Ledger
 	Check      engine.Check
 	Expect     map[string]any // the case's own assertions, which the walk compares
+
+	// Instants is the package's `[deadline].instants`: the observations whose
+	// value is an instant, which explain.Build marks so the render prints the
+	// run's time rather than raw nanoseconds. nil where the package declares
+	// none or no bindings at all.
+	Instants []string
 }
 
 // Load reads a package's statute and rules and evaluates one of its cases.
@@ -182,7 +188,8 @@ func Load(ctx context.Context, pdir, caseName string) (Case, error) {
 // walk go through it, so a change to what a case IS cannot reach one and miss
 // the other.
 func evaluate(ctx context.Context, pdir, pkgName, caseName, statute string, rules []string) (Case, error) {
-	c := Case{Package: pkgName, Name: caseName, StatuteSHA: statuteDigest(statute), Statute: statute, Rules: rules}
+	c := Case{Package: pkgName, Name: caseName, StatuteSHA: statuteDigest(statute), Statute: statute, Rules: rules,
+		Instants: bindings.DeadlineInstantsAt(pdir, decl.TOML)}
 	var doc caseDoc
 	if err := readJSON(filepath.Join(pdir, "cases", caseName+".json"), &doc); err != nil {
 		return c, err

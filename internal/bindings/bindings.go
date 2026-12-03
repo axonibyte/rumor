@@ -193,6 +193,29 @@ func ClockZoneAt(dir string, dec decl.Decoder) *time.Location {
 	return loc
 }
 
+// DeadlineInstantsAt is `[deadline].instants` as a project DIRECTORY declares
+// it: the observations whose value is an instant, for the readers that load a
+// committed case rather than walk a run. `rumor explain` renders those values
+// in the run's own time and every other value as it came back (rook, coop
+// r11/143 -- wren's OBSERVED note at r11/112).
+//
+// nil FOR EVERY ABSENCE, for ClockZoneAt's reason: three committed examples
+// declare no bindings at all, and `rumor validate` is the verb that refuses a
+// project for its declarations; these readers are not it.
+//
+// NO `rep.OK()` TEST, AND THAT IS NOT AN OMISSION: Parse returns a refused
+// document with no Bindings at all, so its instants are already nil. The test
+// was written first and no mutant could kill it -- removing it changed nothing
+// -- so it was dead weight, and the cell for a refused file now pins Parse's
+// contract instead of a guard that cannot fire.
+func DeadlineInstantsAt(dir string, dec decl.Decoder) []string {
+	rep, err := Load(filepath.Join(dir, "bindings.toml"), dec)
+	if err != nil {
+		return nil
+	}
+	return rep.Bindings.DeadlineInstants
+}
+
 // Quiesce is the bound meaning "until the system settles", as opposed to a
 // duration. R6 builds the probe; the word is fixed here because the arm on an
 // eventual type with no bound has to tell a missing bound from this one.
