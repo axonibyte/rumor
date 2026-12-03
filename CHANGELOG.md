@@ -3,6 +3,52 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.1.56 — 2026-12-03
+
+**`rumor explain --json` writes the derivation as data, and `--against DOC`
+refuses a different world** — R11 d3, issue 132, cut off v0.1.55; the branch
+carries d2's release by merge.
+
+- **`--json` IS THE SAME VALUE, NOT A SECOND SHAPE.** `rumor explain --json
+  PROJECT CASE` writes the derivation `rumor explain` prints, as JSON: no
+  JSON-only struct, no second set of tags, no field the Go value lacks, so the
+  schema in `docs/findings.md` describes `explain.Derivation` and cannot drift
+  from it without failing a pinned fixture. Byte-stable for one finding: every
+  order in the value is total and the one map, `holds`, is written in sorted
+  key order. HTML escaping is off, as `internal/ledger`'s `Dump` already
+  decided, so a `<` in a ref stays one.
+- **THE SCHEMA IS HELD TO THE DATA BY AN ARM.** Two fixtures in
+  `internal/explain/testdata` are the command's own output (`toy/stale-count`
+  and the clocked `toy/invitation-honored-late`), and one arm walks every key
+  path in both and requires it in `findings.md`'s table — 101 key paths. It
+  earned its place on the first run: four container paths the table only
+  implied and five observation fields collapsed into one row.
+- **THE REPRODUCTION TUPLE RE-RUNS THE FINDING WITH NOTHING ELSE IN HAND**
+  (rook's condition at r11/2, an arm now): a test reads package, case, seal
+  and statute digest out of the document, re-runs, and checks the trace comes
+  back with the event count and digest the document named. Beside it, no key
+  at any depth of the rendered JSON mentions a trace, with a control proving
+  the walker finds a planted one.
+- **`--against DOC` REFUSES A DIFFERENT WORLD** (rook's R1 at r11/51: the
+  reachability arm proved reachability, not identity — carol renamed to dave
+  re-ran byte-identical). `rumor explain --against DOC PROJECT CASE` reads
+  DOC's reproduction block, re-runs the case, `Verify`s the digests, and
+  refuses at status 1 with nothing on stdout and the moved inputs named on
+  stderr; a matching run prints as it would without the flag. The flag needs a
+  value, may be given once, and a document with no reproduction block is
+  refused for what it is. The package arm is the same drive from the JSON
+  alone: the untouched copy verifies (the control), the renamed one is refused
+  as `ErrNotReproduced` naming `prefix_sha` and `input_sha`, with the premise
+  asserted first that the package, case, seal and trace size still agree, so
+  only a digest can see the change.
+- **The usage line moves to `[--json] [--against DOC]`** and the arms that pin
+  it verbatim move with it, on purpose.
+- **Docs.** `docs/cli.md` gains the two flags and the different-world
+  paragraph; `docs/findings.md` gains the JSON form, its field-by-field table
+  and the `--against` check; `docs/coverage.toml` maps the pinned testdata to
+  `findings.md`. `docs/design.md` and `docs/release.md` are unchanged and the
+  bump says why.
+
 ## 0.1.55 — 2026-12-03
 
 **`rumor explain PROJECT CASE` prints a finding's derivation as text** — R11 d2,
