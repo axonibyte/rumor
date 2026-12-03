@@ -104,6 +104,34 @@ func TestTheRulesAreASet(t *testing.T) {
 	}
 }
 
+// TestARuleListedTwiceIsTheSameRun pins the OTHER half of "the engine treats
+// them as a set" (fable's finding, coop r11/87): the cell above pins the order,
+// this one the multiplicity. The engine fills out.Rules[rule] and
+// out.Definitions[rule], both keyed by the rule's name, and the trace is the
+// FINDING's own evaluation, taken with the only tracer before the rules loop
+// runs -- so a rule named twice moves no observable: not the verdict, not
+// either map, not the trace's size. The digest said otherwise until the sorted
+// list was deduped, and a reader holding the first document would have been
+// told the run was not reproduced.
+func TestARuleListedTwiceIsTheSameRun(t *testing.T) {
+	lc := load(t, "toy", reproCase)
+	want := reproOf(t, lc, lc.run())
+	twice := lc.run()
+	twice.Rules = append(append([]string(nil), twice.Rules...), twice.Rules[0])
+	again := reproOf(t, lc, twice)
+
+	// the premise, asserted before the claim: the duplicate names a rule the
+	// run already names, so the trace's size cannot have moved -- which is what
+	// makes this cell about the digest and nothing else
+	if again.Events != want.Events {
+		t.Fatalf("naming a rule twice moved the trace's size (%d against %d), so this cell no longer isolates the digest",
+			again.Events, want.Events)
+	}
+	if err := want.Verify(again); err != nil {
+		t.Fatalf("a re-run naming one rule twice was refused: %v", err)
+	}
+}
+
 func TestADifferentStatuteIsNotTheSameRun(t *testing.T) {
 	lc := load(t, "toy", reproCase)
 	want := reproOf(t, lc, lc.run())
