@@ -103,11 +103,12 @@ var explainCase = func(dir, caseName string, asJSON bool, against string, out io
 		return err
 	}
 	d, err := explain.Build(c.Finding, c.Ledger, c.Check, explain.Run{
-		Package: c.Package,
-		Case:    c.Name,
-		Statute: c.Statute,
-		Rules:   c.Rules,
-		Dir:     dir,
+		Package:  c.Package,
+		Case:     c.Name,
+		Statute:  c.Statute,
+		Rules:    c.Rules,
+		Dir:      dir,
+		Instants: c.Instants,
 	})
 	if err != nil {
 		return err

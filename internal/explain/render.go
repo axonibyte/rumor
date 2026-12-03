@@ -267,8 +267,21 @@ func boundLines(d *Derivation) []string {
 }
 
 // observedLine renders what came back, with the role where the project has one.
+//
+// AN INSTANT PRINTS IN THE RUN'S TIME, as THE BOUND and CLOCK below it do
+// (R4): on invitation-honored-late the finding IS the one nanosecond between
+// this value and the clock, and a raw 30000000000 over "30.000000001s into
+// the run" hid it (wren, coop r11/112). A value declared an instant that is
+// not a whole number of nanoseconds is said to be so rather than reformatted.
 func observedLine(o Observation) string {
 	s := num(o.Value)
+	if o.Unit == UnitInstant {
+		if ns, ok := asInt64(o.Value); ok {
+			s = instant(ns)
+		} else {
+			s += " (declared an instant, and not a whole number of nanoseconds)"
+		}
+	}
 	var tail []string
 	if o.Source != "" {
 		tail = append(tail, fmt.Sprintf("%s answered", o.Source))

@@ -4,6 +4,7 @@ import (
 	"forge.axonibyte.com/axonibyte/rumor/internal/decl"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -1442,5 +1443,26 @@ func TestAShapeNamesOneTypePerFieldFromAClosedSet(t *testing.T) {
 	}
 	if rep := Parse(wellFormed()); rep.Bindings.Actions[0].Shape != nil {
 		t.Errorf("an action declaring no shape carries %v, want nil", rep.Bindings.Actions[0].Shape)
+	}
+}
+
+// TestDeadlineInstantsAtReadsTheProjectsDeclaration is the reader `rumor
+// explain` takes its observation units from (rook, coop r11/143): the
+// project's `[deadline].instants`, and nil for every absence, ClockZoneAt's
+// rule.
+func TestDeadlineInstantsAtReadsTheProjectsDeclaration(t *testing.T) {
+	got := DeadlineInstantsAt(filepath.Join("..", "..", "examples", "toy"), decl.TOML)
+	if !slices.Equal(got, []string{"invitation_expiry", "invite_quota_reset_at"}) {
+		t.Errorf("examples/toy declares %q", got)
+	}
+	if got := DeadlineInstantsAt(t.TempDir(), decl.TOML); got != nil {
+		t.Errorf("a project with no bindings.toml reads as %q, want nil", got)
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "bindings.toml"), []byte("[deadline]\ninstants = [\"x\"]\n\n[[action]]\nname = 3\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := DeadlineInstantsAt(dir, decl.TOML); got != nil {
+		t.Errorf("a bindings.toml the parse refuses reads as %q, want nil -- it names an instant, so nil here is Parse returning no Bindings for a refused document, which is the whole reason DeadlineInstantsAt needs no OK() test", got)
 	}
 }
