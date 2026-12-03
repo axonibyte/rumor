@@ -5,8 +5,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
+
+	"forge.axonibyte.com/axonibyte/rumor/internal/pair"
 )
 
 // A MISSING BROWSER PAIR IS DECIDED IN ONE PLACE (fable, coop r11/80):
@@ -31,11 +34,6 @@ func TestNoArmSkipsForAMissingPairOnItsOwn(t *testing.T) {
 		t.Fatalf("git ls-files returned %d test file(s), too few for this scan to mean anything", len(files))
 	}
 
-	// THE NEEDLES ARE BUILT AT RUNTIME SO THE SCAN CANNOT MATCH ITS OWN SOURCE.
-	skipCall := regexp.MustCompile(`\bt\.` + `Skip(?:f|Now)?\(`)
-	aboutThePair := regexp.MustCompile(`(?i)chrome` + `driver|chrom` + `ium|drivable`)
-	viaPair := regexp.MustCompile(`\bpair\.` + `(?:Missing|Require)\(t, `)
-
 	self := filepath.ToSlash(filepath.Join("tests", "hygiene", "pairgate_test.go"))
 	sites, sawSelf := 0, false
 	for _, f := range files {
@@ -50,23 +48,11 @@ func TestNoArmSkipsForAMissingPairOnItsOwn(t *testing.T) {
 		if strings.HasPrefix(f, "internal/pair/") {
 			continue // the one place the skip lives, and its own cells
 		}
-		lines := strings.Split(string(b), "\n")
 		sites += len(viaPair.FindAllString(string(b), -1))
-		for n, line := range lines {
-			if !skipCall.MatchString(line) || strings.HasPrefix(strings.TrimSpace(line), "//") {
-				continue
-			}
-			// A SKIP'S WORDS CAN RUN ONTO THE NEXT LINES (a concatenated
-			// message), so the call is read with the two lines after it.
-			end := n + 3
-			if end > len(lines) {
-				end = len(lines)
-			}
-			if call := strings.Join(lines[n:end], "\n"); aboutThePair.MatchString(call) {
-				t.Errorf("%s:%d skips for a missing browser pair on its own: call pair.Missing or "+
-					"pair.Require, which fail on the runner that holds the pair instead of hiding there",
-					f, n+1)
-			}
+		for _, n := range pairSkips(string(b)) {
+			t.Errorf("%s:%d skips for a missing browser pair on its own: call pair.Missing or "+
+				"pair.Require, which fail on the runner that holds the pair instead of hiding there",
+				f, n)
 		}
 	}
 	if !sawSelf {
@@ -85,5 +71,131 @@ func TestNoArmSkipsForAMissingPairOnItsOwn(t *testing.T) {
 	if sites != want {
 		t.Fatalf("%d browser arm(s) call internal/pair, want %d: an arm was added or removed "+
 			"without this figure, or lost its guard", sites, want)
+	}
+}
+
+// THE NEEDLES ARE BUILT AT RUNTIME SO THE SCAN CANNOT MATCH ITS OWN SOURCE.
+var (
+	skipCall = regexp.MustCompile(`\bt\.` + `Skip(?:f|Now)?\(`)
+	viaPair  = regexp.MustCompile(`\bpair\.` + `(?:Missing|Require)\(t, `)
+)
+
+// aboutThePair is the hand-picked words for a missing pair PLUS every verdict
+// the product prints for one, taken from internal/pair rather than retyped.
+// The hand-picked words alone missed "no browser for this run" (quill, coop
+// r11/86 Q1): an arm skipping in the product's own vocabulary hid exactly as
+// before r11/80.
+var aboutThePair = func() *regexp.Regexp {
+	alts := []string{`chrome` + `driver`, `chrom` + `ium`, `drivable`}
+	for _, v := range pair.Verdicts() {
+		alts = append(alts, regexp.QuoteMeta(v))
+	}
+	return regexp.MustCompile(`(?i)` + strings.Join(alts, "|"))
+}()
+
+// pairSkips returns the 1-based line of every skip call in src whose
+// arguments speak of a missing pair. A call is read to its OWN CLOSING PAREN,
+// not a fixed window: the window this replaced was the call's line and two
+// more, and a message concatenated over four lines evaded it (quill, coop
+// r11/86 Q2) -- the tree's longest skip was exactly three, so the margin was
+// zero. A call that never closes is read to the end of the source.
+func pairSkips(src string) []int {
+	var at []int
+	for _, m := range skipCall.FindAllStringIndex(src, -1) {
+		ls := strings.LastIndexByte(src[:m[0]], '\n') + 1
+		if strings.HasPrefix(strings.TrimSpace(src[ls:m[0]]), "//") {
+			continue
+		}
+		if aboutThePair.MatchString(src[m[0]:callEnd(src, m[1])]) {
+			at = append(at, strings.Count(src[:m[0]], "\n")+1)
+		}
+	}
+	return at
+}
+
+// callEnd returns the index just past the paren that closes a call whose
+// opening paren ends at open. Parens inside string, raw-string and rune
+// literals do not count, so a message carrying ")" cannot end the read early.
+func callEnd(src string, open int) int {
+	depth := 1
+	for i := open; i < len(src); i++ {
+		switch c := src[i]; c {
+		case '(':
+			depth++
+		case ')':
+			if depth--; depth == 0 {
+				return i + 1
+			}
+		case '`':
+			if j := strings.IndexByte(src[i+1:], '`'); j >= 0 {
+				i += j + 1
+			} else {
+				return len(src)
+			}
+		case '"', '\'':
+			for i++; i < len(src) && src[i] != c && src[i] != '\n'; i++ {
+				if src[i] == '\\' {
+					i++
+				}
+			}
+		}
+	}
+	return len(src)
+}
+
+// THE SCANNER DRIVEN ON PLANTED SOURCE, both of quill's evasions and their
+// controls, so the arm above is not trusted on the strength of a green tree.
+func TestThePairGateSeesWhatQuillPlanted(t *testing.T) {
+	s := "t." + "Skip"
+	for _, c := range []struct {
+		name, src string
+		want      []int
+	}{
+		{"Q1: the product's own words", "func f() {\n\t" + s + `("no browser for this run")` + "\n}\n", []int{2}},
+		{"Q1 control: a hand-picked word", "func f() {\n\t" + s + `("no chromedriver on PATH")` + "\n}\n", []int{2}},
+		{"Q1: the probe's head", "\n" + s + `f("run: SKIPPED, FOUND, NOT DRIVABLE: %v", e)` + "\n", []int{2}},
+		{"Q2: a message over four lines, the pair on the last", s + "(\"a\" +\n\t\"b\" +\n\t\"c\" +\n\t\"no chromium here\")\n", []int{1}},
+		{"Q2: over six lines", s + "f(\"%s %s\",\n\n\n\n\n\t\"no browser for this run\")\n", []int{1}},
+		{"a paren in the message does not end the read", s + "(\"(x)\" + \")\" +\n\"\" +\n\"\" +\n`chromedriver`)\n", []int{1}},
+		{"the read stops at the close", s + "(\"other\")\nx := \"chromedriver\"\n", nil},
+		{"a skip about something else", s + "(\"no python3 on PATH\")\n", nil},
+		{"a commented-out skip", "// " + s + "(\"no chromedriver\")\n", nil},
+	} {
+		if got := pairSkips(c.src); !slices.Equal(got, c.want) {
+			t.Errorf("%s: pairSkips = %v, want %v, over:\n%s", c.name, got, c.want, c.src)
+		}
+	}
+}
+
+// AND THE VERDICTS THE GATE KEYS ON ARE WORDS THE PRODUCT PRINTS. internal/pair
+// is a copy of the product's vocabulary, so a rewording in cmd/rumor would
+// leave the gate keyed on a phrase nothing emits, green. Each verdict must
+// stand as a literal in cmd/rumor's own non-test source -- read from the
+// source, not from pair, so the two copies check each other.
+func TestThePairsVerdictsAreTheProductsWords(t *testing.T) {
+	vs := pair.Verdicts()
+	if len(vs) < 3 {
+		t.Fatalf("pair.Verdicts() = %q: fewer than the three the product prints, so the gate keys on less", vs)
+	}
+	var prod strings.Builder
+	files, err := filepath.Glob(filepath.Join("..", "..", "cmd", "rumor", "*.go"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("globbing cmd/rumor: %v, %d file(s)", err, len(files))
+	}
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		b, rerr := os.ReadFile(f)
+		if rerr != nil {
+			t.Fatal(rerr)
+		}
+		prod.Write(b)
+	}
+	for _, v := range vs {
+		if !strings.Contains(prod.String(), v) {
+			t.Errorf("pair.Verdicts() carries %q and cmd/rumor's source prints no such phrase: "+
+				"the gate is keyed on words the product no longer says", v)
+		}
 	}
 }
