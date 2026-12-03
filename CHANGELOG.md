@@ -3,6 +3,42 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.1.54 — 2026-12-02
+
+**A finding's derivation as data, with the reproduction pinned by what the run
+read** — R11 d1, issue 132, six commits on `r11-d1-derivation` off v0.1.53.
+
+- **`internal/explain` IS NEW.** `Build(finding, ledger, check, run)` derives a
+  `Derivation`: the facts the statute looked at, the rules that fired with
+  their lines, the observation, the clock, and a `Reproduction` that names
+  WHERE the run is (package, case, seal) and pins WHAT it read with four sha256
+  digests computed by `Build` from the sources and never handed in: the
+  statute's bytes, the sealed prefix in the ledger's own encoding, the
+  statute's input, and the rules as a set (sorted and deduped, because the
+  engine reads them into maps keyed by name). `Reproduction.Verify` compares a
+  re-run and refuses with `ErrNotReproduced`, naming each input that moved and
+  an absent digest as pinning nothing. Six refusals by name: `ErrNoTrace`,
+  `ErrUnsealed`, `ErrNoInput`, `ErrDisagrees`, `ErrNoRules`, `ErrNoStatute`.
+  rook's cold read found that names are not identities (renaming an actor
+  throughout a case's ledger re-ran to a byte-identical document); the digests
+  are the fix.
+- **EVERY NAMED RULE CARRIES THE LINES IT FIRED.** `Finding.Definitions` maps
+  each rule the caller named to the definition rows it fired during the
+  finding's own evaluation, read off the one trace, so an explanation can name
+  the rule that is wrong and not only the default row downstream of it.
+- **THE SEALED PREFIX HAS ITS OWN DUMP.** `ledger.DumpSealedPrefix` is `Dump`'s
+  writer cut at the seal, shared code, pinned line for line against the full
+  dump; a fact appended past the seal still reproduces.
+- **Tests.** `reproduce_test.go`: the control (an unchanged re-run verifies),
+  the renamed-actor drive as a cell with its premise asserted first, one cell
+  per moved input naming only that input, the order and multiplicity cells for
+  the rules set, the absent-digest cell, the past-the-seal cell;
+  `TestEveryNamedRuleCarriesTheLinesItFired`; `TestDumpSealedPrefixIsDumpUpToTheSeal`.
+- **Docs.** `docs/findings.md` says what is digested, in which encoding, and
+  why names are not identities; `docs/design.md` gains the definitions
+  paragraph under the evaluation section and the sealed-prefix dump under the
+  ledger section.
+
 ## 0.1.53 — 2026-11-18
 
 **CI compiles with the Go `go.mod` declares, and the toolchain a step chooses is
