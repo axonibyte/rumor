@@ -576,8 +576,23 @@ func TestExplainsSampleInTheDocsIsTheCommandsOwnOutput(t *testing.T) {
 			if len(digest) != 64 || strings.Trim(digest, "0123456789abcdef") != "" {
 				t.Errorf("line %d: %q is not a full sha256 where the doc shows a placeholder", i+1, digest)
 			}
-			if !strings.Contains(sample[i], "<sha256 of statute.rego>") {
+			// THE PLACEHOLDER IS FOUND BY INDEX, not merely present, because
+			// what follows it is compared below and a missing placeholder
+			// would otherwise slice from -1.
+			const placeholder = "<sha256 of statute.rego>"
+			at := strings.Index(sample[i], placeholder)
+			if at < 0 {
 				t.Errorf("line %d: the doc pins a digest instead of marking a placeholder: %q", i+1, sample[i])
+				continue
+			}
+			// AND EVERYTHING PAST THE DIGEST IS COMPARED, which the two
+			// one-sided heads above and the digest's shape leave unpinned: the
+			// trace's event count sits there, and a stale one in the doc read
+			// as current -- cli.md's 112 falsified to 999 passed this arm
+			// (quill, coop r11/98). Pinning it is what makes the sample the
+			// command's own output along the whole line.
+			if docTail, gotTail := sample[i][at+len(placeholder):], strings.TrimPrefix(rest, digest); docTail != gotTail {
+				t.Errorf("line %d: past the digest the doc says %q and the command says %q", i+1, docTail, gotTail)
 			}
 			continue
 		}
