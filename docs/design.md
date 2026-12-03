@@ -826,6 +826,16 @@ the same guards as `Append` and rejects unknown fields, so a dump no writer
 could have produced is refused on the way in rather than trusted because it
 came from a file.
 
+**The sealed prefix has a dump of its own, in the same writer (R11 d1).**
+`DumpSealedPrefix` is `Dump`'s encoder over only the facts at or before the
+seal, and it exists for one reader: a finding's reproduction digests it, so
+that "the same run" means the same sealed prefix in the ledger's own encoding
+and not in a print format that could drift. Facts past the seal cannot reach a
+finding judged at the seal, so a ledger appended past it still reproduces.
+The two writers share one function and a test compares the prefix dump line
+for line with the full dump cut at the seal, so neither can move without the
+other and a fact past the seal cannot leak in.
+
 ### The example cases are not ledgers, and their positions do not carry over
 
 The three packages' cases were authored as flattened input: each carries a
@@ -862,6 +872,21 @@ that produced it, every named sub-rule, and the OPA trace retained whole for
 `rumor explain` (R10). `rumor check` is the same walk over **every** worked
 example under `examples/`, so the claim can be re-run by anyone holding the
 binary.
+
+**Every named rule carries the lines it fired, not only the finding (R11,
+issue 132).** `Finding.Fired` names the definition rows whose body succeeded
+for the finding itself; `Finding.Definitions` does the same for EVERY rule the
+caller named, keyed by rule, read off the same trace. It exists because a
+finding off a `default` row is innocent by construction when the wrong rule is
+upstream of it: ibis built a statute whose `believed` forgot a departure, and
+the explanation could name only the default row, which fired exactly right
+given a wrong input. Naming the rule that is wrong needs that rule's own line.
+It was measured before it was written (coop r11/25): one tracer and one
+evaluation answer `believed`, `truth` and `held_claims` each at its row. An
+absent entry means the rule was not reached by this finding's evaluation,
+which is a fact and not a gap, and nothing new is retained -- one call per
+named rule over the trace the engine already holds, so a derivation stays a
+view of what a run holds and not a second source.
 
 > This said "the three worked examples" until R5.2, and the corpus had been four
 > since the permitted twin landed in v0.1.20 and is five with the toy. A count in
