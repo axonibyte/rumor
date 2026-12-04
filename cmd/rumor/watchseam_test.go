@@ -185,4 +185,18 @@ func TestTheSeamCarriesEveryFieldOfTheDriversFault(t *testing.T) {
 			t.Errorf("%s crossed the seam as %v, want %v", name, got.Interface(), src.Field(i).Interface())
 		}
 	}
+
+	// AND A ZERO FAULT CROSSES ALL-ZERO (wren, coop r11/171). With one
+	// fixture a bool's only non-zero value is true, so `Unplaced: true`
+	// written into pageFault was indistinguishable from carrying it -- that
+	// mutant SURVIVED this arm. The zero fixture makes both states of every
+	// bool, and every other field, observable.
+	zero := reflect.ValueOf(pageFault(webdriver.Fault{}))
+	for i := 0; i < src.NumField(); i++ {
+		name := src.Type().Field(i).Name
+		if f := zero.FieldByName(name); f.IsValid() && !f.IsZero() {
+			t.Errorf("a zero Fault's %s crossed the seam as %v: the seam wrote it rather than carrying it",
+				name, f.Interface())
+		}
+	}
 }
