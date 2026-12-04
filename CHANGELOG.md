@@ -3,6 +3,121 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.1.56 — 2026-12-03
+
+**`rumor explain --json` writes the derivation as data, and `--against DOC`
+refuses a different world** — R11 d3, issue 132, cut off v0.1.55; the branch
+carries d2's release by merge.
+
+- **`--json` IS THE SAME VALUE, NOT A SECOND SHAPE.** `rumor explain --json
+  PROJECT CASE` writes the derivation `rumor explain` prints, as JSON: no
+  JSON-only struct, no second set of tags, no field the Go value lacks, so the
+  schema in `docs/findings.md` describes `explain.Derivation` and cannot drift
+  from it without failing a pinned fixture. Byte-stable for one finding: every
+  order in the value is total and the one map, `holds`, is written in sorted
+  key order. HTML escaping is off, as `internal/ledger`'s `Dump` already
+  decided, so a `<` in a ref stays one.
+- **THE SCHEMA IS HELD TO THE DATA BY AN ARM.** Two fixtures in
+  `internal/explain/testdata` are the command's own output (`toy/stale-count`
+  and the clocked `toy/invitation-honored-late`), and one arm walks every key
+  path in both and requires it in `findings.md`'s table — 101 key paths. It
+  earned its place on the first run: four container paths the table only
+  implied and five observation fields collapsed into one row.
+- **THE REPRODUCTION TUPLE RE-RUNS THE FINDING WITH NOTHING ELSE IN HAND**
+  (rook's condition at r11/2, an arm now): a test reads package, case, seal
+  and statute digest out of the document, re-runs, and checks the trace comes
+  back with the event count and digest the document named. Beside it, no key
+  at any depth of the rendered JSON mentions a trace, with a control proving
+  the walker finds a planted one.
+- **`--against DOC` REFUSES A DIFFERENT WORLD** (rook's R1 at r11/51: the
+  reachability arm proved reachability, not identity — carol renamed to dave
+  re-ran byte-identical). `rumor explain --against DOC PROJECT CASE` reads
+  DOC's reproduction block, re-runs the case, `Verify`s the digests, and
+  refuses at status 1 with nothing on stdout and the moved inputs named on
+  stderr; a matching run prints as it would without the flag. The flag needs a
+  value, may be given once, and a document with no reproduction block is
+  refused for what it is. The package arm is the same drive from the JSON
+  alone: the untouched copy verifies (the control), the renamed one is refused
+  as `ErrNotReproduced` naming `prefix_sha` and `input_sha`, with the premise
+  asserted first that the package, case, seal and trace size still agree, so
+  only a digest can see the change.
+- **The usage line moves to `[--json] [--against DOC]`** and the arms that pin
+  it verbatim move with it, on purpose.
+- **Docs.** `docs/cli.md` gains the two flags and the different-world
+  paragraph; `docs/findings.md` gains the JSON form, its field-by-field table
+  and the `--against` check; `docs/coverage.toml` maps the pinned testdata to
+  `findings.md`. `docs/design.md` and `docs/release.md` are unchanged and the
+  bump says why.
+
+## 0.1.55 — 2026-12-03
+
+**`rumor explain PROJECT CASE` prints a finding's derivation as text** — R11 d2,
+issue 132, cut off v0.1.54; the branch carries d1's release by merge.
+
+- **THE COMMAND EXISTS.** `rumor explain PROJECT CASE` loads one committed case
+  exactly as `rumor check` does — the `.jsonl` through the store, sealed where
+  its `.seal.json` says — and prints the derivation: what the statute held,
+  what contradicted it, and why it held that; exit 0 printed, 1 refused or not
+  loadable, 2 usage. Both arguments are required because nothing in a finding
+  identifies it. `internal/examples.Load` is the layout's one reader for a
+  caller with nothing in hand, so the command and the walk cannot disagree
+  about where a case lives.
+- **THE TEXT NAMES THE RULE THAT IS WRONG, not only the row that fired.** A
+  finding off a `default` row is innocent when the wrong rule is upstream; the
+  render shows each named rule with its own line (d1's `Definitions`), so the
+  reader sees the rule and not only the verdict row downstream of it.
+- **REPRODUCTION PRINTS THE PATH IT RAN, not the package's name** (rook R3): a
+  reader who typed `examples/toy` is shown `examples/toy`; the path is
+  `Run.Dir`, kept out of the JSON document and out of `Verify`, so a document
+  from one box re-runs on another from a different directory and still
+  verifies.
+- **THE DOCS SAMPLE IS THE COMMAND'S OWN OUTPUT ALONG THE WHOLE LINE.** The
+  arm that holds `docs/cli.md`'s sample to the render compared two one-sided
+  heads and the digest's shape on the `REPRODUCTION` line and stopped, so a
+  stale event count in the doc read as current (`112` falsified to `999`
+  passed); it now finds the placeholder by index and compares everything past
+  the digest on both sides, and a doc that pins a digest where the placeholder
+  belongs is its own named failure.
+- **Docs.** `docs/cli.md` gains the `rumor explain` section with its two
+  samples; `docs/design.md` and `docs/findings.md` are unchanged and the bump
+  says why.
+
+## 0.1.54 — 2026-12-02
+
+**A finding's derivation as data, with the reproduction pinned by what the run
+read** — R11 d1, issue 132, six commits on `r11-d1-derivation` off v0.1.53.
+
+- **`internal/explain` IS NEW.** `Build(finding, ledger, check, run)` derives a
+  `Derivation`: the facts the statute looked at, the rules that fired with
+  their lines, the observation, the clock, and a `Reproduction` that names
+  WHERE the run is (package, case, seal) and pins WHAT it read with four sha256
+  digests computed by `Build` from the sources and never handed in: the
+  statute's bytes, the sealed prefix in the ledger's own encoding, the
+  statute's input, and the rules as a set (sorted and deduped, because the
+  engine reads them into maps keyed by name). `Reproduction.Verify` compares a
+  re-run and refuses with `ErrNotReproduced`, naming each input that moved and
+  an absent digest as pinning nothing. Six refusals by name: `ErrNoTrace`,
+  `ErrUnsealed`, `ErrNoInput`, `ErrDisagrees`, `ErrNoRules`, `ErrNoStatute`.
+  rook's cold read found that names are not identities (renaming an actor
+  throughout a case's ledger re-ran to a byte-identical document); the digests
+  are the fix.
+- **EVERY NAMED RULE CARRIES THE LINES IT FIRED.** `Finding.Definitions` maps
+  each rule the caller named to the definition rows it fired during the
+  finding's own evaluation, read off the one trace, so an explanation can name
+  the rule that is wrong and not only the default row downstream of it.
+- **THE SEALED PREFIX HAS ITS OWN DUMP.** `ledger.DumpSealedPrefix` is `Dump`'s
+  writer cut at the seal, shared code, pinned line for line against the full
+  dump; a fact appended past the seal still reproduces.
+- **Tests.** `reproduce_test.go`: the control (an unchanged re-run verifies),
+  the renamed-actor drive as a cell with its premise asserted first, one cell
+  per moved input naming only that input, the order and multiplicity cells for
+  the rules set, the absent-digest cell, the past-the-seal cell;
+  `TestEveryNamedRuleCarriesTheLinesItFired`; `TestDumpSealedPrefixIsDumpUpToTheSeal`.
+- **Docs.** `docs/findings.md` says what is digested, in which encoding, and
+  why names are not identities; `docs/design.md` gains the definitions
+  paragraph under the evaluation section and the sealed-prefix dump under the
+  ledger section.
+
 ## 0.1.53 — 2026-11-18
 
 **CI compiles with the Go `go.mod` declares, and the toolchain a step chooses is
