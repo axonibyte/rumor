@@ -133,6 +133,14 @@ type HeardFault struct {
 	// Late is true when the fault named an EARLIER step's document: heard
 	// after that step's boundary, attributed back to it by realm.
 	Late bool
+	// Ahead is true when the fault named a LATER step's document than the
+	// step it was drained under. The drain index is not monotonic -- a
+	// resume drains under rec.FoundAt, the step that stopped -- so the
+	// predicate admits a realm stamped after the drain step, and that case
+	// gets its own name rather than being called late or on time (wren, coop
+	// r11/160; fable's ruling r11/161). At still names the step the document
+	// belongs to.
+	Ahead bool
 	// Unattributed is true when the fault names a realm NO recorded step
 	// created -- a document the run never recorded, such as one visited
 	// before a step's opening boundary. Such a fault is kept and said to be
@@ -463,7 +471,8 @@ func (s *Sessions) TakeHeard(at int) []HeardFault {
 		case ok:
 			// THE DOCUMENT NAMES ITS STEP, whenever the fault was heard
 			out[i].At, out[i].Actor, out[i].Action = ref.at, ref.actor, ref.action
-			out[i].Late = ref.at != at
+			out[i].Late = ref.at < at
+			out[i].Ahead = ref.at > at
 		default:
 			out[i].At, out[i].Unattributed = at, true
 		}

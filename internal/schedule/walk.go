@@ -2252,6 +2252,11 @@ type Walked struct {
 	// Late is true for a page fault heard after its own step's boundary and
 	// attributed back to that step by the realm of the document that raised it.
 	Late bool
+	// Ahead is true for a page fault that named a LATER step's document than
+	// the step it was drained under -- possible only at a resume's drain,
+	// which is stamped with the step that stopped. At names the document's
+	// step. See HeardFault.Ahead.
+	Ahead bool
 	// Unattributed is true for a page fault whose document no recorded step
 	// created; At is then the step it was HEARD in, which is not a claim that
 	// the step raised it.
@@ -2269,12 +2274,15 @@ func walkedFault(h HeardFault) Walked {
 		words += fmt.Sprintf(" (heard at step %d; no step of this run recorded the document that raised it)", h.At)
 	case h.Late:
 		words += " (heard after this step's boundary; attributed by the document that raised it)"
+	case h.Ahead:
+		words += " (heard at an EARLIER step's resume, before this step's own drain could take it; attributed by the document that raised it)"
 	}
 	return Walked{
 		Finding:      engine.PageFault(h.Actor, action, h.Fault.Kind, words),
 		At:           h.At,
 		Actor:        h.Actor,
 		Late:         h.Late,
+		Ahead:        h.Ahead,
 		Unattributed: h.Unattributed,
 	}
 }

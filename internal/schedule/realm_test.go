@@ -82,7 +82,7 @@ func TestAFaultIsAttributedToTheStepWhoseDocumentRaisedIt(t *testing.T) {
 	}
 
 	throw := by["Error: planted throw"]
-	if throw.At != 1 || throw.Action != "open_invite" || !throw.Late || throw.Unattributed {
+	if throw.At != 1 || throw.Action != "open_invite" || !throw.Late || throw.Ahead || throw.Unattributed {
 		t.Errorf("the throw is %+v: it carries step 1's realm, so it is step 1's (open_invite), late", throw)
 	}
 	resp := by["/x"]
@@ -92,7 +92,7 @@ func TestAFaultIsAttributedToTheStepWhoseDocumentRaisedIt(t *testing.T) {
 	// THE STEP'S OWN REALM IS STAMPED BEFORE ITS FAULTS ARE READ: a fault
 	// naming the document this step created is this step's, and not late
 	onTime := by["on time"]
-	if onTime.At != 2 || onTime.Action != "list_attendees" || onTime.Late || onTime.Unattributed {
+	if onTime.At != 2 || onTime.Action != "list_attendees" || onTime.Late || onTime.Ahead || onTime.Unattributed {
 		t.Errorf("the on-time error is %+v: it carries step 2's own realm", onTime)
 	}
 	stray := by["from before the boundary"]
@@ -129,5 +129,61 @@ func TestAWatchWithoutRealmsIsAttributedByWindow(t *testing.T) {
 	got := s.TakeHeard(5)
 	if len(got) != 1 || got[0].At != 5 || got[0].Late || got[0].Unattributed {
 		t.Fatalf("got %+v, want the fault at its window's step 5", got)
+	}
+}
+
+// TestAFaultNamingALaterStepsDocumentIsAheadAndNotLate is the forward
+// direction (wren, coop r11/160; fable's ruling r11/161). A resume drains
+// under the step that stopped, so a realm stamped by a LATER step can be
+// named in an earlier step's take. The cell before this one pins only the
+// backward case, so `!=` and `<` were indistinguishable to the suite; here
+// the three predicates part:
+//
+//	step 3  carol records R3
+//	step 5  carol records R5
+//	take 3  (a resume's drain) hears one fault from R5 and one from R3
+//
+// R5's is step 5's and AHEAD, not late: `!=` would call it late, `>` would
+// call it late too. R3's is step 3's own and neither.
+//
+// WHAT THIS DOES NOT PROVE: that the walk reaches it. Measured by reading
+// walk.go, it does not today -- pendAt follows the newest step appended
+// while a flow is pending (walk.go:1279), so the resume's drain index is
+// never below a stamped realm. That is reported as its own finding (coop
+// r11); this cell holds the predicate so the case keeps its name if pendAt
+// changes.
+func TestAFaultNamingALaterStepsDocumentIsAheadAndNotLate(t *testing.T) {
+	s := &Sessions{}
+	s.noteHeard("carol", "open_flow", nil, []string{"R3"})
+	if got := s.TakeHeard(3); len(got) != 0 {
+		t.Fatalf("step 3 heard %v and was given nothing", got)
+	}
+	s.noteHeard("carol", "step_five", nil, []string{"R5"})
+	if got := s.TakeHeard(5); len(got) != 0 {
+		t.Fatalf("step 5 heard %v and was given nothing", got)
+	}
+	s.noteHeard("carol", "open_flow", []PageFault{
+		{Kind: "console", Text: "from five", Realm: "R5"},
+		{Kind: "console", Text: "from three", Realm: "R3"},
+	}, nil)
+	got := s.TakeHeard(3)
+	if len(got) != 2 {
+		t.Fatalf("the take is %d fault(s), want 2: %+v", len(got), got)
+	}
+	by := map[string]HeardFault{}
+	for _, h := range got {
+		by[h.Fault.Text] = h
+	}
+	five := by["from five"]
+	if five.At != 5 || five.Action != "step_five" || !five.Ahead || five.Late || five.Unattributed {
+		t.Errorf("R5's fault taken at 3 is %+v: step 5's, AHEAD of the drain, not late", five)
+	}
+	if three := by["from three"]; three.At != 3 || three.Ahead || three.Late || three.Unattributed {
+		t.Errorf("R3's fault taken at 3 is %+v: step 3's own, neither ahead nor late", three)
+	}
+	// and the record says so in words, not only in a flag
+	if wk := walkedFault(five); !wk.Ahead || wk.Late ||
+		!strings.Contains(wk.Finding.Overlay.Detail, "EARLIER step's resume") {
+		t.Errorf("the walked entry is %+v with detail %q", wk, wk.Finding.Overlay.Detail)
 	}
 }
