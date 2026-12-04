@@ -219,6 +219,14 @@ func TestAFaultSentBeforeTheBarrierIsAnsweredCountsInItsStep(t *testing.T) {
 // first whatever before(method) returns.
 func fakeBiDi(t *testing.T, before func(method string) []string, answerClose bool) string {
 	t.Helper()
+	return fakeBiDiAnswering(t, before, nil, answerClose)
+}
+
+// fakeBiDiAnswering is fakeBiDi whose success carries result(method) as its
+// result object -- `{}` where result is nil or answers "" -- so an arm can
+// script what a QUERY returns, script.getRealms above all (coop r11/166).
+func fakeBiDiAnswering(t *testing.T, before func(method string) []string, result func(method string) string, answerClose bool) string {
+	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -241,8 +249,17 @@ func fakeBiDi(t *testing.T, before func(method string) []string, answerClose boo
 		sum := sha1.Sum([]byte(req.Header.Get("Sec-WebSocket-Key") + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
 		_, _ = fmt.Fprintf(nc, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"+
 			"Sec-WebSocket-Accept: %s\r\n\r\n", base64.StdEncoding.EncodeToString(sum[:]))
-		send := func(op byte, p []byte) { // unmasked, under 126 bytes, as every message here is
-			_, _ = nc.Write(append([]byte{0x80 | op, byte(len(p))}, p...))
+		// UNMASKED, AND ANY LENGTH: a getRealms answer naming two realms is
+		// past 125 bytes, the length this once assumed (RFC 6455 5.2, the
+		// client side's own lesson above).
+		send := func(op byte, p []byte) {
+			h := []byte{0x80 | op}
+			if len(p) < 126 {
+				h = append(h, byte(len(p)))
+			} else {
+				h = append(h, 126, byte(len(p)>>8), byte(len(p)))
+			}
+			_, _ = nc.Write(append(h, p...))
 		}
 		for {
 			var h [2]byte
@@ -292,7 +309,13 @@ func fakeBiDi(t *testing.T, before func(method string) []string, answerClose boo
 			for _, ev := range before(cmd.Method) {
 				send(0x1, []byte(ev))
 			}
-			send(0x1, []byte(fmt.Sprintf(`{"type":"success","id":%d,"result":{}}`, cmd.ID)))
+			res := "{}"
+			if result != nil {
+				if r := result(cmd.Method); r != "" {
+					res = r
+				}
+			}
+			send(0x1, []byte(fmt.Sprintf(`{"type":"success","id":%d,"result":%s}`, cmd.ID, res)))
 		}
 	}()
 	return "ws://" + ln.Addr().String() + "/session/s1"
@@ -321,5 +344,105 @@ func TestAWatchWhoseDriverNeverAnswersTheCloseStillCloses(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("Close was still waiting 3s after a 300ms bound")
+	}
+}
+
+// realmScript drives two windows through a fake peer: before[i] is what the
+// browser sends ahead of window i's barrier, realms[i] what window i's
+// getRealms answers. It returns each window's faults and realms.
+func realmScript(t *testing.T, before [][]string, realms [][]string) ([][]Fault, [][]string) {
+	t.Helper()
+	win, asked := -1, -1
+	url := fakeBiDiAnswering(t, func(method string) []string {
+		if method != "session.status" {
+			return nil
+		}
+		win++
+		return before[win]
+	}, func(method string) string {
+		if method != "script.getRealms" {
+			return ""
+		}
+		asked++
+		var items []string
+		for _, r := range realms[asked] {
+			items = append(items, fmt.Sprintf(`{"realm":%q,"type":"window","origin":"null"}`, r))
+		}
+		return `{"realms":[` + strings.Join(items, ",") + `]}`
+	}, true)
+	d := &Driver{sessions: map[string]string{"alice": "s1"}, bidi: map[string]string{"alice": url}}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	w, err := d.WatchFor(ctx, "alice", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = w.Close(ctx) }()
+	var fs [][]Fault
+	var rs [][]string
+	for range before {
+		f, r, err := w.Window(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fs, rs = append(fs, f), append(rs, r)
+	}
+	return fs, rs
+}
+
+func realmCreated(r string) string {
+	return fmt.Sprintf(`{"type":"event","method":"script.realmCreated","params":{"realm":%q,"type":"window","origin":"null"}}`, r)
+}
+
+func consoleFrom(r, text string) string {
+	return fmt.Sprintf(`{"type":"event","method":"log.entryAdded","params":{"level":"error","text":%q,"source":{"realm":%q}}}`, text, r)
+}
+
+// A REALM IS PLACED BY THE BOUNDARY'S QUERY, NOT BY ITS EVENT (fable's ruling,
+// coop r11/166; CI run 857). R1's script.realmCreated LAGS its window's
+// barrier -- the fake sends it ahead of window 2's instead, with the throw R1
+// raised -- while window 1's getRealms already answers R1. Placed by the
+// event's arrival, R1 would be window 2's, and so would the throw: the
+// defect, silently. Placed by the query, R1 is window 1's and window 2 places
+// only its own document.
+func TestALaggingRealmEventIsPlacedByTheBoundarysQuery(t *testing.T) {
+	fs, rs := realmScript(t,
+		[][]string{nil, {realmCreated("R1"), consoleFrom("R1", "late throw")}},
+		[][]string{{"R1"}, {"R2"}})
+	if len(rs[0]) != 1 || rs[0][0] != "R1" {
+		t.Fatalf("window 1 placed %v, want [R1]: its own boundary's query answered it", rs[0])
+	}
+	if len(rs[1]) != 1 || rs[1][0] != "R2" {
+		t.Fatalf("window 2 placed %v, want [R2]: R1's lagging event must not place it again, or here", rs[1])
+	}
+	if len(fs[1]) != 1 || fs[1][0].Realm != "R1" || fs[1][0].Unplaced {
+		t.Fatalf("window 2 heard %+v, want R1's throw, carrying R1 and not unplaced", fs[1])
+	}
+}
+
+// AND A REALM KNOWN ONLY BY ITS EVENT IS UNPLACED BY NAME. Rmid is a page a
+// flow passed through: its event arrives (late, ahead of window 2's barrier)
+// and no boundary's query ever returns it, because it no longer exists. A
+// fault from it is Unplaced -- never stamped to window 2 by arrival. The
+// control is a fault naming R9, a realm nothing announced: that one is NOT
+// unplaced, it is the walk's unattributed case.
+func TestARealmKnownOnlyByALateEventIsUnplaced(t *testing.T) {
+	fs, rs := realmScript(t,
+		[][]string{nil, {realmCreated("Rmid"), consoleFrom("Rmid", "passing page"), consoleFrom("R9", "never announced")}},
+		// window 2's query returns R1 AGAIN, as a real getRealms does for a
+		// document still alive in another context: placed once, never twice
+		[][]string{{"R1"}, {"R1", "R2"}})
+	if len(rs[1]) != 1 || rs[1][0] != "R2" {
+		t.Fatalf("window 2 placed %v, want [R2]: R1 was placed at window 1, and Rmid has an event and no query, so it has no step", rs[1])
+	}
+	by := map[string]Fault{}
+	for _, f := range fs[1] {
+		by[f.Text] = f
+	}
+	if f := by["passing page"]; f.Realm != "Rmid" || !f.Unplaced {
+		t.Errorf("Rmid's fault is %+v, want it UNPLACED", f)
+	}
+	if f := by["never announced"]; f.Realm != "R9" || f.Unplaced {
+		t.Errorf("R9's fault is %+v: no event announced R9, so it is not unplaced", f)
 	}
 }

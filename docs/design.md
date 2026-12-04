@@ -1967,13 +1967,25 @@ a page's uncaught throw was heard in its own step 4 times in 15 idle and 0
 times in 15 under load; `console.error` landed in its own step 15 of 15 both
 ways. A throw is therefore usually heard a step late, and how late depends on
 the box. Every BiDi console entry carries the REALM of its document, new on
-every page load, and the step's closing barrier reports the realms the step
-created (`script.realmCreated`, documents only, never a driver's sandbox). The
-walk records those, and a console fault naming one is that step's, marked
-LATE when it was heard after the step closed. A console fault naming a realm
-no recorded step created -- a document visited before a step's opening
-boundary -- is kept and said to be UNATTRIBUTED, at the step it was heard in,
-and never moved to the nearest step by time. **What remains is the limit for
+every page load, and the step's closing barrier ASKS which documents exist
+(`script.getRealms`, documents only, never a driver's sandbox) and places each
+one the first time a boundary returns it. The walk records those, and a
+console fault naming one is that step's, marked LATE when it was heard after
+the step closed (and AHEAD in the one drain that can run under an earlier
+step, a resume's).
+
+**THE REALMS ARE ASKED FOR AT THE BARRIER, NOT LISTENED FOR** (coop r11/166).
+They were first taken from `script.realmCreated` events, and that event
+passes through chromedriver's BiDi mapper, which can lag the barrier's own
+reply: under load a navigation's realm arrived in the next window, and the
+walk stamped it -- and every fault carrying it -- to the next step without a
+word (CI run 857). A command's answer is the browser's state at the barrier,
+so placement is by query. The event still says a document was created: a
+console fault naming a realm an event announced and no boundary ever returned
+-- a page a multi-page flow passed through -- is kept and said to be
+UNPLACED, at the step it was heard in. One naming a realm the run never heard
+of at all -- a document visited before a step's opening boundary -- is
+UNATTRIBUTED. Neither is ever moved to the nearest step by time. **What remains is the limit for
 a response or a rate fault**, which names no document: those are still
 attributed by the window they arrive in.
 
