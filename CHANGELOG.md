@@ -3,6 +3,46 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.1.57 — 2026-12-04
+
+**`rumor explain` says a pending finding's bound, how much is left, and what
+would settle it, in durations** — R11 d4, issue 132, cut off v0.1.56; the
+branch carries d3's release by merge.
+
+- **`THE BOUND` BLOCK.** For a finding an engine rule held open or ended — a
+  `pending`, a `quiesce_timeout` or a `bug` of kind `stale` — the render names
+  which bound applies and what it means for the reader. Two bound sources, not
+  three (fable's ruling at r11/39 on quill's measurement at r11/38): a declared
+  duration, the statute's own `Eventual.Bound`, with the instant it expires at;
+  or quiesce, where the stage's prober decides and no clock time applies. The
+  engine already distinguishes them in one field, `Until`, with 0 meaning
+  quiesce. The clock is not a third bound but the condition under which a
+  duration is judgeable at all; the unjudgeable case cannot reach a render,
+  because `engine.Judge` refuses a duration bound with no clock fact, so the
+  clock line says WHICH instant made the bound judgeable.
+- **WHAT WOULD SETTLE IT IS SAID ONLY WHERE SOMETHING WAITS.** Measured on the
+  register: a `pending` is held open under both sources, while a
+  `quiesce_timeout` and a `stale` are verdicts and hold nothing, so those two
+  say the run has its answer instead of inviting a re-ask. The re-check rule is
+  quoted from v1's own words, which is the one new vocabulary quote
+  (`declaredQuotes` 70 to 71 in `tests/vocabulary`).
+- **THE BOUND AND CLOCK SPEAK IN DURATIONS, THE RAW VALUE BESIDE** (rook's R4
+  at r11/52: THE BOUND printed raw nanoseconds six lines under a FINDING line
+  that spoke in durations). `expiring at 16m40s into the run (1000000000000)`,
+  `now is 30.000000001s into the run (30000000001)`, `16m9.999999999s
+  (969999999999ns) remain`; CLOCK gains its unit. Two helpers, `instant` and
+  `span`, are the only place the form lives; the integer stays because the
+  JSON carries it. Five mutants killed by name, one of which (CLOCK printed raw
+  again) would have survived before the duration cell asserted the CLOCK line.
+- **TWO DEFECTS IN d2'S RENDER FIXED WHERE THEY BECAME VISIBLE.** A quiesce
+  timeout no longer reads "until the system settles" (a probe that gave up
+  waits for nothing; the bound block says which way it went), and an integral
+  JSON number renders in full rather than in exponent form (`OBSERVED 3e+10`
+  beside a clock printing all eleven digits).
+- **Docs.** `docs/cli.md` gains the `THE BOUND` paragraph and `docs/findings.md`
+  the block's rules and the unjudgeable case; `docs/vocabulary.md` and
+  `docs/testing-methodology.md` are unchanged and the bump says why.
+
 ## 0.1.56 — 2026-12-03
 
 **`rumor explain --json` writes the derivation as data, and `--against DOC`
