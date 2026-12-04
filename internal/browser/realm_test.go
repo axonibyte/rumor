@@ -53,8 +53,10 @@ func window(t *testing.T, ctx context.Context, d *Driver, w *Watch, session, bas
 // clean page, n times: the throw may be HEARD in either window -- that is the
 // measured fact this arm does not pin -- but it always CARRIES the realm the
 // throwing step's window recorded, and never the clean step's. The PREMISE is
-// asserted first: each navigation's realm arrives inside its own window, or
-// there would be nothing to attribute by.
+// asserted first: each navigation's document is PLACED by its own window's
+// boundary -- the getRealms query, not the realmCreated event, which this arm
+// caught lagging the barrier under load (CI run 857, coop r11/166) -- or there
+// would be nothing to attribute by.
 func TestAThrowCarriesTheRealmOfTheStepThatRaisedIt(t *testing.T) {
 	ctx, d, w, session, base := realWatch(t, "", func(rw http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/throw" {
@@ -72,7 +74,7 @@ func TestAThrowCarriesTheRealmOfTheStepThatRaisedIt(t *testing.T) {
 		fa, ra := window(t, ctx, d, w, session, base, "/throw")
 		fb, rb := window(t, ctx, d, w, session, base, "/clean")
 		if len(ra) != 1 || len(rb) != 1 || ra[0] == rb[0] {
-			t.Fatalf("trial %d: each navigation must record exactly one realm of its own, got %v then %v", i, ra, rb)
+			t.Fatalf("trial %d: each navigation's boundary must place exactly one document of its own, got %v then %v", i, ra, rb)
 		}
 		var throw *Fault
 		for _, set := range [][]Fault{fa, fb} {

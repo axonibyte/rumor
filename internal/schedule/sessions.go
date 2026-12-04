@@ -146,6 +146,13 @@ type HeardFault struct {
 	// before a step's opening boundary. Such a fault is kept and said to be
 	// unattributed; it is never moved to the nearest step by time.
 	Unattributed bool
+	// Unplaced is true when the fault names a document the run knows was
+	// created but no step's boundary placed (PageFault.Unplaced): a page a
+	// flow passed through, or one whose creation the boundary never saw. At
+	// is the step it was HEARD in and is not a claim that the step raised it;
+	// it is never stamped to a step by the window it arrived in (coop
+	// r11/166).
+	Unplaced bool
 }
 
 type notedRealm struct {
@@ -282,6 +289,9 @@ type PageFault struct {
 	// Realm is the BiDi realm of the document that raised a console fault,
 	// empty for a response or a rate fault (browser.Fault.Realm).
 	Realm string
+	// Unplaced is true when the run knows Realm's document was created but
+	// no boundary placed it on a step (browser.Fault.Unplaced; coop r11/166).
+	Unplaced bool
 }
 
 // Words is the fault in ITS OWN WORDS -- "console error: <text>", or "response
@@ -473,6 +483,8 @@ func (s *Sessions) TakeHeard(at int) []HeardFault {
 			out[i].At, out[i].Actor, out[i].Action = ref.at, ref.actor, ref.action
 			out[i].Late = ref.at < at
 			out[i].Ahead = ref.at > at
+		case out[i].Fault.Unplaced:
+			out[i].At, out[i].Unplaced = at, true
 		default:
 			out[i].At, out[i].Unattributed = at, true
 		}

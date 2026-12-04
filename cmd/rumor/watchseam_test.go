@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -158,5 +159,30 @@ func TestTheStageHandsTheWalkARefusalAndNoWatchWhenTheDriverCannotListen(t *test
 	}
 	if w != nil {
 		t.Fatalf("the refusal came with a watch (%T): the walk would read it as a quiet page", w)
+	}
+}
+
+// THE SEAM CARRIES EVERY FIELD THE DRIVER'S FAULT HAS (coop r11/166). Each
+// field of browser.Fault is set to a non-zero value and must arrive, under the
+// same name, non-zero on the other side -- read by reflection over the
+// DRIVER's type, so a field added there later fails here until the seam
+// carries it, rather than reaching the walk as its zero value.
+func TestTheSeamCarriesEveryFieldOfTheDriversFault(t *testing.T) {
+	in := webdriver.Fault{Kind: "console", Text: "t", Status: 503, Realm: "R", Unplaced: true}
+	src := reflect.ValueOf(in)
+	out := reflect.ValueOf(pageFault(in))
+	for i := 0; i < src.NumField(); i++ {
+		name := src.Type().Field(i).Name
+		if src.Field(i).IsZero() {
+			t.Fatalf("the arm left browser.Fault.%s zero, so it cannot tell carried from dropped", name)
+		}
+		got := out.FieldByName(name)
+		if !got.IsValid() {
+			t.Errorf("schedule.PageFault has no %s, so the seam cannot carry it", name)
+			continue
+		}
+		if !reflect.DeepEqual(got.Interface(), src.Field(i).Interface()) {
+			t.Errorf("%s crossed the seam as %v, want %v", name, got.Interface(), src.Field(i).Interface())
+		}
 	}
 }

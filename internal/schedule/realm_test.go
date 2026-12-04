@@ -188,3 +188,34 @@ func TestAFaultNamingALaterStepsDocumentIsAheadAndNotLate(t *testing.T) {
 		t.Errorf("the walked entry is %+v with detail %q", wk, wk.Finding.Overlay.Detail)
 	}
 }
+
+// AN UNPLACED FAULT STAYS UNPLACED IN THE RECORD (coop r11/166). The browser
+// marks a fault whose document an event announced and no boundary placed; the
+// walk keeps it at the step it was heard in, says UNPLACED in words, and does
+// not call it unattributed -- the run DID see that document created -- or
+// stamp it to any step by a realm it does not have.
+func TestAnUnplacedFaultIsKeptAndSaidUnplaced(t *testing.T) {
+	s := &Sessions{}
+	s.noteHeard("dave", "first", nil, []string{"R1"})
+	s.TakeHeard(1)
+	s.noteHeard("dave", "second", []PageFault{
+		{Kind: "console", Text: "passing page", Realm: "Rmid", Unplaced: true},
+		{Kind: "console", Text: "never announced", Realm: "R9"},
+	}, []string{"R2"})
+	by := map[string]HeardFault{}
+	for _, h := range s.TakeHeard(2) {
+		by[h.Fault.Text] = h
+	}
+	up := by["passing page"]
+	if !up.Unplaced || up.Unattributed || up.Late || up.Ahead || up.At != 2 {
+		t.Errorf("the unplaced fault is %+v: kept at step 2, where it was heard, and UNPLACED", up)
+	}
+	if ua := by["never announced"]; !ua.Unattributed || ua.Unplaced {
+		t.Errorf("the unannounced fault is %+v: UNATTRIBUTED, not unplaced", ua)
+	}
+	wk := walkedFault(up)
+	if !wk.Unplaced || wk.Unattributed || !strings.Contains(wk.Finding.Overlay.Reason, "UNPLACED") ||
+		!strings.Contains(wk.Finding.Overlay.Detail, "no step's boundary found it") {
+		t.Errorf("the walked entry is %+v, reason %q, detail %q", wk, wk.Finding.Overlay.Reason, wk.Finding.Overlay.Detail)
+	}
+}

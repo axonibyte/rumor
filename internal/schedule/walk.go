@@ -2272,6 +2272,10 @@ type Walked struct {
 	// created; At is then the step it was HEARD in, which is not a claim that
 	// the step raised it.
 	Unattributed bool
+	// Unplaced is true for a page fault whose document the run knows was
+	// created but no step's boundary placed; At is the step it was HEARD in,
+	// as for Unattributed. See HeardFault.Unplaced.
+	Unplaced bool
 }
 
 // walkedFault turns one heard fault into its record entry, attributed the way
@@ -2280,6 +2284,9 @@ type Walked struct {
 func walkedFault(h HeardFault) Walked {
 	action, words := h.Action, h.Fault.Words()
 	switch {
+	case h.Unplaced:
+		action = "UNPLACED"
+		words += fmt.Sprintf(" (heard at step %d; the run saw this document created, and no step's boundary found it to place it on)", h.At)
 	case h.Unattributed:
 		action = "UNATTRIBUTED"
 		words += fmt.Sprintf(" (heard at step %d; no step of this run recorded the document that raised it)", h.At)
@@ -2295,6 +2302,7 @@ func walkedFault(h HeardFault) Walked {
 		Late:         h.Late,
 		Ahead:        h.Ahead,
 		Unattributed: h.Unattributed,
+		Unplaced:     h.Unplaced,
 	}
 }
 
