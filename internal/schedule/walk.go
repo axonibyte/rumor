@@ -1054,10 +1054,13 @@ func Walk(ctx context.Context, p Project, sess *wire.Session, br Browser,
 	// here rather than moved.
 	reAsked := map[string]bool{}
 
-	// THE FLOW THAT STOPPED SHORT, carried across one step boundary and no
-	// further: it is resumed at the top of the next iteration, after the seal
-	// and the clock write, and the second failure of the same wait ends it as a
-	// `ui_timeout`. Declared out here because the walk owns the retry -- see
+	// THE FLOW THAT STOPPED SHORT, carried across a step boundary: it is
+	// resumed at the top of the next iteration, after the seal and the clock
+	// write, and the second failure of the same wait ends it as a
+	// `ui_timeout`. A resume that gets past the wait to a LATER one is
+	// progress and stays pending across another boundary, with a step drawn
+	// in between -- which is why pendAt is keyed to the step that STARTED the
+	// flow (pendingFlow.At) and not to the newest step. Declared out here because the walk owns the retry -- see
 	// pendingFlow for why that is the engine's hand and not the adapter's.
 	var pend pendingFlow
 	// pendAt is where in rec.Steps the stopped step sits, so the resume updates
@@ -1276,7 +1279,15 @@ func Walk(ctx context.Context, p Project, sess *wire.Session, br Browser,
 			rec.Unheard = append(rec.Unheard, u)
 		}
 		rec.Steps = append(rec.Steps, step)
-		if pend.waiting() {
+		// ONLY THE STEP THAT STARTED THE PENDING FLOW MOVES pendAt. It moved on
+		// every step appended while a flow was pending, and a resume that
+		// reaches a LATER wait keeps the flow pending while the loop draws a
+		// step -- so the second failure put the ui_timeout, FoundAt, the
+		// snapshot of the "pending step's actor" and the resume's drained
+		// faults on whatever step happened to be drawn between, often another
+		// actor's (rook, coop r11/162: seed 4 put member_1's timeout on
+		// member_2's step 5 and photographed member_2's page).
+		if pend.waiting() && pend.At == step.N {
 			pendAt = len(rec.Steps) - 1
 		}
 
@@ -2641,6 +2652,11 @@ type pendingFlow struct {
 	Steps []map[string]any
 	// Reached is where to resume: the position the last answer reported.
 	Reached int
+	// At is the N of the step that STARTED this flow, the step its record
+	// belongs to. pendAt is moved only when a step starts a flow -- never to
+	// a step drawn while an older flow stays pending -- and this is how the
+	// loop tells the two apart (rook, coop r11/162; fable's ruling r11/163).
+	At int
 	// THERE IS NO SEND COUNTER HERE, and there was one until the arms were
 	// written. It claimed to be "what makes `second` decidable rather than
 	// assumed" and that stopped being true the moment the decision keyed on the
@@ -3009,7 +3025,7 @@ func perform(ctx context.Context, sess *wire.Session, sessions *Sessions,
 		// THE WAIT IS THE ENGINE'S TO RE-CHECK, so the walk is told where and
 		// the next step's seal is what moves the world before it asks again.
 		step.FlowReached, step.FlowStopped = reached, stopped
-		*pend = pendingFlow{Action: a, Actor: step.Actor, Steps: steps, Reached: reached}
+		*pend = pendingFlow{Action: a, Actor: step.Actor, Steps: steps, Reached: reached, At: step.N}
 		out.Stopped = true
 		return out, nil
 	case wire.StopStep:

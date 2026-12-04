@@ -146,12 +146,13 @@ func TestAWatchWithoutRealmsIsAttributedByWindow(t *testing.T) {
 // R5's is step 5's and AHEAD, not late: `!=` would call it late, `>` would
 // call it late too. R3's is step 3's own and neither.
 //
-// WHAT THIS DOES NOT PROVE: that the walk reaches it. Measured by reading
-// walk.go, it does not today -- pendAt follows the newest step appended
-// while a flow is pending (walk.go:1279), so the resume's drain index is
-// never below a stamped realm. That is reported as its own finding (coop
-// r11); this cell holds the predicate so the case keeps its name if pendAt
-// changes.
+// WHAT THIS DOES NOT PROVE: that the walk reaches it. Before rook/pendat it
+// could not -- pendAt followed the newest step appended while a flow was
+// pending, so the resume's drain index was never below a stamped realm.
+// With pendAt keyed to the step that STARTED the flow (pendingFlow.At), a
+// resume that reaches a later wait drains under that step after a step was
+// drawn, so the case is reachable BY READING whenever the drawn step stamps
+// a realm on the same actor's page; no arm drives a real page to it.
 func TestAFaultNamingALaterStepsDocumentIsAheadAndNotLate(t *testing.T) {
 	s := &Sessions{}
 	s.noteHeard("carol", "open_flow", nil, []string{"R3"})
