@@ -3,6 +3,125 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.1.57 — 2026-12-04
+
+**`rumor explain` says a pending finding's bound, how much is left, and what
+would settle it, in durations** — R11 d4, issue 132, cut off v0.1.56; the
+branch carries d3's release by merge.
+
+- **`THE BOUND` BLOCK.** For a finding an engine rule held open or ended — a
+  `pending`, a `quiesce_timeout` or a `bug` of kind `stale` — the render names
+  which bound applies and what it means for the reader. Two bound sources, not
+  three (fable's ruling at r11/39 on quill's measurement at r11/38): a declared
+  duration, the statute's own `Eventual.Bound`, with the instant it expires at;
+  or quiesce, where the stage's prober decides and no clock time applies. The
+  engine already distinguishes them in one field, `Until`, with 0 meaning
+  quiesce. The clock is not a third bound but the condition under which a
+  duration is judgeable at all; the unjudgeable case cannot reach a render,
+  because `engine.Judge` refuses a duration bound with no clock fact, so the
+  clock line says WHICH instant made the bound judgeable.
+- **WHAT WOULD SETTLE IT IS SAID ONLY WHERE SOMETHING WAITS.** Measured on the
+  register: a `pending` is held open under both sources, while a
+  `quiesce_timeout` and a `stale` are verdicts and hold nothing, so those two
+  say the run has its answer instead of inviting a re-ask. The re-check rule is
+  quoted from v1's own words, which is the one new vocabulary quote
+  (`declaredQuotes` 70 to 71 in `tests/vocabulary`).
+- **THE BOUND AND CLOCK SPEAK IN DURATIONS, THE RAW VALUE BESIDE** (rook's R4
+  at r11/52: THE BOUND printed raw nanoseconds six lines under a FINDING line
+  that spoke in durations). `expiring at 16m40s into the run (1000000000000)`,
+  `now is 30.000000001s into the run (30000000001)`, `16m9.999999999s
+  (969999999999ns) remain`; CLOCK gains its unit. Two helpers, `instant` and
+  `span`, are the only place the form lives; the integer stays because the
+  JSON carries it. Five mutants killed by name, one of which (CLOCK printed raw
+  again) would have survived before the duration cell asserted the CLOCK line.
+- **TWO DEFECTS IN d2'S RENDER FIXED WHERE THEY BECAME VISIBLE.** A quiesce
+  timeout no longer reads "until the system settles" (a probe that gave up
+  waits for nothing; the bound block says which way it went), and an integral
+  JSON number renders in full rather than in exponent form (`OBSERVED 3e+10`
+  beside a clock printing all eleven digits).
+- **Docs.** `docs/cli.md` gains the `THE BOUND` paragraph and `docs/findings.md`
+  the block's rules and the unjudgeable case; `docs/vocabulary.md` and
+  `docs/testing-methodology.md` are unchanged and the bump says why.
+
+## 0.1.56 — 2026-12-03
+
+**`rumor explain --json` writes the derivation as data, and `--against DOC`
+refuses a different world** — R11 d3, issue 132, cut off v0.1.55; the branch
+carries d2's release by merge.
+
+- **`--json` IS THE SAME VALUE, NOT A SECOND SHAPE.** `rumor explain --json
+  PROJECT CASE` writes the derivation `rumor explain` prints, as JSON: no
+  JSON-only struct, no second set of tags, no field the Go value lacks, so the
+  schema in `docs/findings.md` describes `explain.Derivation` and cannot drift
+  from it without failing a pinned fixture. Byte-stable for one finding: every
+  order in the value is total and the one map, `holds`, is written in sorted
+  key order. HTML escaping is off, as `internal/ledger`'s `Dump` already
+  decided, so a `<` in a ref stays one.
+- **THE SCHEMA IS HELD TO THE DATA BY AN ARM.** Two fixtures in
+  `internal/explain/testdata` are the command's own output (`toy/stale-count`
+  and the clocked `toy/invitation-honored-late`), and one arm walks every key
+  path in both and requires it in `findings.md`'s table — 101 key paths. It
+  earned its place on the first run: four container paths the table only
+  implied and five observation fields collapsed into one row.
+- **THE REPRODUCTION TUPLE RE-RUNS THE FINDING WITH NOTHING ELSE IN HAND**
+  (rook's condition at r11/2, an arm now): a test reads package, case, seal
+  and statute digest out of the document, re-runs, and checks the trace comes
+  back with the event count and digest the document named. Beside it, no key
+  at any depth of the rendered JSON mentions a trace, with a control proving
+  the walker finds a planted one.
+- **`--against DOC` REFUSES A DIFFERENT WORLD** (rook's R1 at r11/51: the
+  reachability arm proved reachability, not identity — carol renamed to dave
+  re-ran byte-identical). `rumor explain --against DOC PROJECT CASE` reads
+  DOC's reproduction block, re-runs the case, `Verify`s the digests, and
+  refuses at status 1 with nothing on stdout and the moved inputs named on
+  stderr; a matching run prints as it would without the flag. The flag needs a
+  value, may be given once, and a document with no reproduction block is
+  refused for what it is. The package arm is the same drive from the JSON
+  alone: the untouched copy verifies (the control), the renamed one is refused
+  as `ErrNotReproduced` naming `prefix_sha` and `input_sha`, with the premise
+  asserted first that the package, case, seal and trace size still agree, so
+  only a digest can see the change.
+- **The usage line moves to `[--json] [--against DOC]`** and the arms that pin
+  it verbatim move with it, on purpose.
+- **Docs.** `docs/cli.md` gains the two flags and the different-world
+  paragraph; `docs/findings.md` gains the JSON form, its field-by-field table
+  and the `--against` check; `docs/coverage.toml` maps the pinned testdata to
+  `findings.md`. `docs/design.md` and `docs/release.md` are unchanged and the
+  bump says why.
+
+## 0.1.55 — 2026-12-03
+
+**`rumor explain PROJECT CASE` prints a finding's derivation as text** — R11 d2,
+issue 132, cut off v0.1.54; the branch carries d1's release by merge.
+
+- **THE COMMAND EXISTS.** `rumor explain PROJECT CASE` loads one committed case
+  exactly as `rumor check` does — the `.jsonl` through the store, sealed where
+  its `.seal.json` says — and prints the derivation: what the statute held,
+  what contradicted it, and why it held that; exit 0 printed, 1 refused or not
+  loadable, 2 usage. Both arguments are required because nothing in a finding
+  identifies it. `internal/examples.Load` is the layout's one reader for a
+  caller with nothing in hand, so the command and the walk cannot disagree
+  about where a case lives.
+- **THE TEXT NAMES THE RULE THAT IS WRONG, not only the row that fired.** A
+  finding off a `default` row is innocent when the wrong rule is upstream; the
+  render shows each named rule with its own line (d1's `Definitions`), so the
+  reader sees the rule and not only the verdict row downstream of it.
+- **REPRODUCTION PRINTS THE PATH IT RAN, not the package's name** (rook R3): a
+  reader who typed `examples/toy` is shown `examples/toy`; the path is
+  `Run.Dir`, kept out of the JSON document and out of `Verify`, so a document
+  from one box re-runs on another from a different directory and still
+  verifies.
+- **THE DOCS SAMPLE IS THE COMMAND'S OWN OUTPUT ALONG THE WHOLE LINE.** The
+  arm that holds `docs/cli.md`'s sample to the render compared two one-sided
+  heads and the digest's shape on the `REPRODUCTION` line and stopped, so a
+  stale event count in the doc read as current (`112` falsified to `999`
+  passed); it now finds the placeholder by index and compares everything past
+  the digest on both sides, and a doc that pins a digest where the placeholder
+  belongs is its own named failure.
+- **Docs.** `docs/cli.md` gains the `rumor explain` section with its two
+  samples; `docs/design.md` and `docs/findings.md` are unchanged and the bump
+  says why.
+
 ## 0.1.54 — 2026-12-02
 
 **A finding's derivation as data, with the reproduction pinned by what the run
