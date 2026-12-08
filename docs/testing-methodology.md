@@ -2173,6 +2173,16 @@ finds no element and the flow STOPS — a stop is the page's answer and not a
 bound, so an arm that named a budget there would pass on a driver that was
 merely slow.
 
+**AND THE ARM ASSERTS THE PREMISE BEFORE IT JUDGES THE BUDGET.** The fake
+journals `wedged <path>` the moment it holds the call, and the budget arm reads
+the journal before it reads the error (issue 133: CI run 821 went red at the
+budget with the flow SUCCEEDING, and nothing could say whether the fake had
+held `/element` at all, so a premise that never held read as a budget that did
+not fire). A silent journal is two faults, not one, and they fail by different
+names: with a CLEAN drive it is the fixture's — the premise never held; with a
+FAILED drive it is the instrument's — something ended the call and no hold was
+recorded. Neither message claims "never held" where the arm cannot show it.
+
 **AN ARM'S BUDGET BOUNDS THE STEP IT MEASURES, NOT THE SETUP IN FRONT OF IT.**
 `TestTheActorsTokenReachesNoOutput` went red on the forge at load 6.8 to 9.2
 because its 2s covered two navigates as well as the wait it is about; under
