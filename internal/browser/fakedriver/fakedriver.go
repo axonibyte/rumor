@@ -159,7 +159,13 @@ func serve(mode, journal string, args []string) {
 		//
 		// IT ANSWERS NOTHING, so no page claim can rest on it: the only thing
 		// an arm can learn here is what the driver says when a call ends.
+		//
+		// IT JOURNALS THE WEDGE BEFORE IT HOLDS, so an arm can tell "the budget
+		// fired on a held call" from "the call was never held": rumor#133 was a
+		// red at budget_test.go:62 that read as a budget which did not fire, when
+		// nothing had shown the wedge ever engaged.
 		if mode == "wedge-element" && strings.HasSuffix(r.URL.Path, "/element") {
+			note("wedged " + r.URL.Path)
 			<-r.Context().Done()
 			return
 		}

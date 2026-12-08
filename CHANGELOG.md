@@ -3,6 +3,57 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.1.59 — 2026-12-09
+
+**The budget arm asserts the wedge before it judges the budget, and the fake
+journals the hold** — issue 133, cut off v0.1.58 (this branch carries 0.1.58
+by merge) under the SYSOPS/RESEARCH nitro window.
+
+- **THE FAKE JOURNALS `wedged <path>` BEFORE IT HOLDS.** `internal/browser/
+  fakedriver`'s `wedge-element` mode wrote nothing on the path it held, so the
+  journal could not say whether a hold had happened; the session-level `wedge`
+  mode already wrote `wedged`, and both now share the prefix.
+- **THE ARM READS THE JOURNAL BEFORE THE ERROR.** CI run 821 went red at
+  `budget_test.go:62` with the flow SUCCEEDING, and nothing in the test could
+  say whether the fake had held `/element` at all: the journal was discarded at
+  `:34`, so a fake that served the call normally read as "the budget did not
+  fire". `TestABudgetExpiryNamesWHICHBudget` keeps the journal, asserts a
+  `wedged ` line first, and prints the journal on every failure.
+- **TWO FAULTS, NOT ONE** (wren, coop main/1241). A silent journal with a
+  clean drive is the fixture's fault — the premise never held, which is run
+  821's own condition; a silent journal with a failed drive is the
+  instrument's — something ended the call and no hold was recorded. Each fails
+  by its own name; neither claims "never held" where the arm cannot show it.
+  The control, `TestWithoutTheDelayNoBudgetIsNamed`, is unchanged.
+- **THE DOCS MOVED WITH IT:** `docs/testing-methodology.md` (the premise
+  asserted first, the two names) and `docs/design.md` (the mode journals, then
+  blocks).
+
+## 0.1.58 — 2026-12-09
+
+**The toy requires `has_user` on every action that needs a session, browser
+actions included, and a contract arm holds the rule** — issue 129, cut off
+v0.1.57 under the SYSOPS/RESEARCH nitro window.
+
+- **`join_event_ui` AND `list_attendees` REQUIRE `has_user`.** cmd/toy keys a
+  session by user name and answers `404 no user named` BEFORE it reads the
+  session's context, so a browser action is as unreachable for a userless
+  actor as an api one. The bindings had excused `join_event_ui` by the scope of
+  the r5/92 ruling ("the ruling is about `api`"), which was the ruling's scope
+  and not its mechanism; under the `clicking` profile the walk drew the flow
+  forty times to `create_user`'s one for a viewer the toy would not seat, and
+  two of twelve seeds were could-not-run for it. The reason block at
+  `create_event` now states the mechanism and names `create_user` as the one
+  exception. `list_attendees` moves no walk (`may_list_attendees` already
+  implied a user); it is written so the bindings say what the toy does.
+- **THE ARM THAT FOUND THE SIBLING.** `tests/contract`'s
+  `TestEveryToyActionThatNeedsASessionRequiresHasUser` reads the toy's
+  bindings and fails by name for any `api` or `browser` action without
+  `has_user`; on the previous bindings it named both actions, and it passes
+  with the change. `TestTheToyWalkDrawsItsBrowserActionAndGoesThroughFlow`
+  (clicking, seed 3) still draws `join_event_ui`, now after `create_user` by
+  construction rather than by weight. No seeds.lock row names `clicking`.
+
 ## 0.1.57 — 2026-12-04
 
 **`rumor explain` says a pending finding's bound, how much is left, and what

@@ -1898,11 +1898,13 @@ failure no bound explains passes through naming BOTH facts when the context is
 also done, since the two are true together and neither caused the other.
 
 **A BOUND IS DRIVEN BY A FAKE THAT WAITS FOR THE CALLER TO HANG UP.** The
-protocol fake's `wedge-element` mode blocks on the request's own context, so an
-expiry fires exactly when the budget does rather than after a sleep chosen to
-outlast it; `docs/testing-methodology.md` carries why that shape and not a
-sleep, and why the classifier's arms are a grid over both inputs rather than a
-list.
+protocol fake's `wedge-element` mode journals `wedged <path>` and then blocks on
+the request's own context, so an expiry fires exactly when the budget does
+rather than after a sleep chosen to outlast it, and the arm can read that the
+hold happened before it judges the budget (issue 133);
+`docs/testing-methodology.md` carries why that shape and not a sleep, why the
+premise is asserted first, and why the classifier's arms are a grid over both
+inputs rather than a list.
 
 **THE WATCHDOG HEARS THE PAGE OVER WEBDRIVER BIDI, BECAUSE CLASSIC WEBDRIVER
 CANNOT** (R9.3, fable's ruling at coop r9/164, on the measurement at r9/163).
