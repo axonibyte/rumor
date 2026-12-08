@@ -3,6 +3,31 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.1.58 — 2026-12-09
+
+**The toy requires `has_user` on every action that needs a session, browser
+actions included, and a contract arm holds the rule** — issue 129, cut off
+v0.1.57 under the SYSOPS/RESEARCH nitro window.
+
+- **`join_event_ui` AND `list_attendees` REQUIRE `has_user`.** cmd/toy keys a
+  session by user name and answers `404 no user named` BEFORE it reads the
+  session's context, so a browser action is as unreachable for a userless
+  actor as an api one. The bindings had excused `join_event_ui` by the scope of
+  the r5/92 ruling ("the ruling is about `api`"), which was the ruling's scope
+  and not its mechanism; under the `clicking` profile the walk drew the flow
+  forty times to `create_user`'s one for a viewer the toy would not seat, and
+  two of twelve seeds were could-not-run for it. The reason block at
+  `create_event` now states the mechanism and names `create_user` as the one
+  exception. `list_attendees` moves no walk (`may_list_attendees` already
+  implied a user); it is written so the bindings say what the toy does.
+- **THE ARM THAT FOUND THE SIBLING.** `tests/contract`'s
+  `TestEveryToyActionThatNeedsASessionRequiresHasUser` reads the toy's
+  bindings and fails by name for any `api` or `browser` action without
+  `has_user`; on the previous bindings it named both actions, and it passes
+  with the change. `TestTheToyWalkDrawsItsBrowserActionAndGoesThroughFlow`
+  (clicking, seed 3) still draws `join_event_ui`, now after `create_user` by
+  construction rather than by weight. No seeds.lock row names `clicking`.
+
 ## 0.1.57 — 2026-12-04
 
 **`rumor explain` says a pending finding's bound, how much is left, and what

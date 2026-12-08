@@ -247,3 +247,58 @@ func TestOnlyTheTwinDeclaresAPrecondition(t *testing.T) {
 			"every action must declare one", withRequires)
 	}
 }
+
+// TestEveryToyActionThatNeedsASessionRequiresHasUser is rumor#129's arm. cmd/toy
+// keys a session by user NAME and refuses `404 no user named` BEFORE it reads
+// the session's context (handleSessions), so every action in context `api` OR
+// `browser` is unreachable for an actor with no `user.created` claim of its own.
+// R5.4 wrote `has_user` onto every `api` action but `create_user` and excused
+// the browser one by the ruling's scope; the `clicking` profile then drew
+// `join_event_ui` forty times to `create_user`'s one for a viewer the toy would
+// not seat, and two of twelve seeds were could-not-run for it. The rule is the
+// MECHANISM's, not the context's, and this arm holds it for both contexts.
+//
+// `create_user` is the one exception and it is named here, not excused by
+// shape: its context is `none`, it is what produces the claim, and requiring the
+// claim to make it would be unsatisfiable. An action that joins the toy in
+// either context without `has_user` fails here by name, with the reason.
+func TestEveryToyActionThatNeedsASessionRequiresHasUser(t *testing.T) {
+	rep, err := bindings.Load(filepath.Join(examplesDir, "toy", "bindings.toml"), decl.TOML)
+	if err != nil {
+		t.Fatalf("the toy's bindings: %v", err)
+	}
+	if !rep.OK() {
+		t.Fatalf("the toy's bindings do not parse: %v", rep.Refusals)
+	}
+	seated := 0
+	for _, a := range rep.Bindings.Actions {
+		if a.Context != "api" && a.Context != "browser" {
+			continue
+		}
+		seated++
+		has := false
+		for _, r := range a.Requires {
+			if r == "has_user" {
+				has = true
+			}
+		}
+		if !has {
+			t.Errorf("action %q (context %q) does not require has_user: cmd/toy keys a session by "+
+				"user name before it reads the context, so a walk may draw it for an actor the "+
+				"toy answers 404 and record a could-not-run that is nobody's defect (rumor#129)",
+				a.Name, a.Context)
+		}
+	}
+	// THE ARM MEASURED SOMETHING: the toy has api and browser actions, and a
+	// loop over none of them would pass on an empty set.
+	if seated < 2 {
+		t.Fatalf("%d action(s) in context api or browser, want at least an api one and a browser "+
+			"one: the toy's bindings have moved under this arm", seated)
+	}
+	for _, a := range rep.Bindings.Actions {
+		if a.Name == "create_user" && a.Context != "none" {
+			t.Errorf("create_user is in context %q; the exception this arm allows it rests on its "+
+				"context being `none`", a.Context)
+		}
+	}
+}
