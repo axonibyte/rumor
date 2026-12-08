@@ -3,6 +3,48 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.1.60 — 2026-12-09
+
+**A browser arm decides a missing pair in one place, skips by name off the
+runner that holds the pair and FAILS by name on it; the shrink arm names the
+bound it hit** — rook's shrink-diagnosis head, R11's carried follow-on from
+r11/66, cut off v0.1.59 (this branch carries 0.1.58 and 0.1.59 by merge).
+
+- **THE FLAKE, READ FROM CI'S OWN LOGS** (rook, r11/77): the shrink arm
+  failed three times in runs 774-776 with one cause, POST /session past the
+  driver's 30s bound on a runner holding 227 orphaned chromes, and its
+  message said only "did not reduce 16 steps to 9". It now LEADS with the
+  bound's site ("A BOUND HIT UNDER LOAD: POST /session/{id}/url ran out of
+  THE DRIVER'S OWN REQUEST BOUND of 30s") and the run's own
+  could-not-shrink line; diagnosis only, no verdict moves (fable's ruling,
+  r11/78).
+- **`internal/pair`, THE ONE DECISION** (r11/80): `Missing`, `FromRun`,
+  `Require`, `Verdicts`, `HoldsEnv`. Off the runner a missing pair skips by
+  the product's own verdict (the probe's SKIPPED, FOUND, NOT DRIVABLE line
+  first); where ci.yml exports `RUMOR_TEST_RUNNER_HOLDS_THE_PAIR=1` it FAILS
+  by the same words, so a skip the runner cannot see is never a pass nobody
+  earned. 37 call sites moved: 28 PATH skips in `internal/browser`, 2 in
+  `cmd/rumor`, 7 verdict reads in `tests/run`; `skipWithoutAPair` and the
+  inline loops are gone. Found while driving it: the guard first placed
+  BESIDE the old skip still skipped with the variable set, so the guard now
+  stands in front of every skip.
+- **THE HYGIENE GATE KEYS ON THE PRODUCT'S WORDS AND READS A SKIP TO ITS
+  CLOSE** (quill's refusal at r11/86, rook's answer): `pair.Verdicts()` feeds
+  the gate's needles so the helper and the gate cannot drift, a second arm
+  holds each verdict to a literal in `cmd/rumor`'s non-test source, and the
+  scanner reads a `t.Skip` call to its closing paren (parens inside string,
+  raw-string and rune literals not counted) after a four-line message
+  evaded the three-line read. Both planted evasions fail by name.
+- **NAMED, NOT HIDDEN:** on rook's box `tests/run` went red 2 of 3 at the
+  snapshot arm (seed 40, `/ui/events/e5` past the driver's 30s bound) and 0
+  of 2 on main; the branch changes tests and docs only and `internal/pair`
+  has no non-test importer, so the binary that hit the bound is main's: the
+  r11/77 bound class on that host. Follow-on, not in this head: `snapRunIn`'s
+  message lacks `diagnosis()`, so that red read as a bare exit 2.
+- **THE DOCS MOVED WITH IT:** `docs/testing-methodology.md` ("a skip the
+  runner cannot see is a pass nobody earned") and `docs/coverage.toml`
+  (`internal/pair` mapped to the methodology).
+
 ## 0.1.59 — 2026-12-09
 
 **The budget arm asserts the wedge before it judges the budget, and the fake
