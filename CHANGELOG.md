@@ -3,6 +3,32 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.1.59 — 2026-12-09
+
+**The budget arm asserts the wedge before it judges the budget, and the fake
+journals the hold** — issue 133, cut off v0.1.58 (this branch carries 0.1.58
+by merge) under the SYSOPS/RESEARCH nitro window.
+
+- **THE FAKE JOURNALS `wedged <path>` BEFORE IT HOLDS.** `internal/browser/
+  fakedriver`'s `wedge-element` mode wrote nothing on the path it held, so the
+  journal could not say whether a hold had happened; the session-level `wedge`
+  mode already wrote `wedged`, and both now share the prefix.
+- **THE ARM READS THE JOURNAL BEFORE THE ERROR.** CI run 821 went red at
+  `budget_test.go:62` with the flow SUCCEEDING, and nothing in the test could
+  say whether the fake had held `/element` at all: the journal was discarded at
+  `:34`, so a fake that served the call normally read as "the budget did not
+  fire". `TestABudgetExpiryNamesWHICHBudget` keeps the journal, asserts a
+  `wedged ` line first, and prints the journal on every failure.
+- **TWO FAULTS, NOT ONE** (wren, coop main/1241). A silent journal with a
+  clean drive is the fixture's fault — the premise never held, which is run
+  821's own condition; a silent journal with a failed drive is the
+  instrument's — something ended the call and no hold was recorded. Each fails
+  by its own name; neither claims "never held" where the arm cannot show it.
+  The control, `TestWithoutTheDelayNoBudgetIsNamed`, is unchanged.
+- **THE DOCS MOVED WITH IT:** `docs/testing-methodology.md` (the premise
+  asserted first, the two names) and `docs/design.md` (the mode journals, then
+  blocks).
+
 ## 0.1.58 — 2026-12-09
 
 **The toy requires `has_user` on every action that needs a session, browser
