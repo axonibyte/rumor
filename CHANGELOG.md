@@ -3,6 +3,54 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.1.62 — 2026-12-09
+
+**`examples/wrong-rule`: a statute that is deliberately wrong, so an
+explanation can be held to naming a RULE error** — wren's R11 d5 head, issue
+132, the phase's gate fixture, cut off v0.1.60 with the v0.1.61 head merged
+(cd6df13, no conflict); gate record in coop gate-r11/0 (rook's cold read,
+PASS) and /1 (wren's suite figures).
+
+- **THE WRONG CLAUSE IS ONE, AND IT IS A FALSE POSITIVE.** `held_claims`
+  omits the knowledge guard `c.ref in input.known`, so the statute holds every
+  claim at or before the observation whether this observer was told of it or
+  not, `believed` over-counts, and the finding is `bug` against a SUT that
+  answered correctly. Bindings, ledgers and cases are honest; a fixture that
+  lied twice would leave the explanation's subject in doubt. The clause was
+  picked on attaint's own evidence that the knowledge guard dies FROM THE
+  LEDGER (the twin's m2), where the position guard dies from the cases only.
+- **WHAT THE SHIPPED COMMAND PRINTS** is in `docs/findings.md`, read off the
+  behavior: OBSERVED 1; dana's knowledge one ref; `alice.doc#2` IN THE
+  PREFIX, NOT KNOWN TO DANA; `believed 2 statute.rego:56`. No line says the
+  rule is wrong; the contradiction does. A measured limit stays in the doc:
+  the explanation names the rule that CARRIES the wrong value, not the helper
+  clause that caused it, because helpers stay out of rules.json.
+- **THE COLD READ** (rook, r11/213, statute unopened): rule-vs-server reached
+  from the output and docs/findings.md alone. Counted against, neither
+  blocking: the output names `believed :56` while `held_claims` came only from
+  wren's own line; FINDING :64 reads as the error and is the innocent default
+  row, filed as rumor#143.
+- **MUTANTS, each one change, each killed from the ledger:**
+  m1-finding-always-consistent, m2-control-always, and
+  m3-knowledge-guard-restored, which REPAIRS the planted error rather than
+  weakening a correct clause, so the clause the fixture is about is covered
+  like any other. The corroboration control is the package's own (r4/63), 0
+  refusals over the corpus.
+- **TWELVE DECLARED COUNTS AND THREE DOCUMENTED TALLIES MOVED** with the
+  fixture, each with its reason beside the history: tests/statute, tests/engine,
+  tests/contract, tests/attaint, internal/engine, internal/examples;
+  `docs/cli.md`'s attaint line 5/47/31/42 -> 6/50/34/45, its printed-line
+  figure 98 -> 108, `check` 47/5 -> 50/6.
+- **AND IT BROKE A DRILL BY EXISTING:** tests/attaint's d5-no-control proves a
+  corpus with NO corroboration control is refused; this package's own control
+  left one standing and the drill went to ZERO refusals, green while testing
+  nothing -- the third time (R4.3, R5.2). The overlay is widened, the README
+  extended, and its quoted refusal corrected (it had gone false before this
+  head; nothing gates that string).
+- **GATE** on the merged tree cd6df13 (fable's box): gofmt 0, vet ok, lint 0,
+  docs --check 1550 mapped, go test -p 1 45 ok and 0 FAIL; wren's on the head
+  alone: 45 ok, docs --check 1548, lint unrun there and said so.
+
 ## 0.1.61 — 2026-12-09
 
 **A console fault is attributed to the step whose document raised it, by
