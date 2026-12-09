@@ -3,6 +3,62 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.1.61 — 2026-12-09
+
+**A console fault is attributed to the step whose document raised it, by
+realm, and never to the window it arrived in** — rook's late-throw head, R11's
+carried follow-on from r11/70-73, cut off v0.1.60 (main merged at 5bc3c1c, no
+conflict).
+
+- **THE LATE THROW, MEASURED** (rook, r11/70-73): on real chromium a page's
+  uncaught throw was heard in its own step 4 times in 15 idle and 0 in 15
+  under load, while `console.error` landed in its own step 15 of 15 both ways.
+  A throw is usually heard a step late, and how late depends on the box. Every
+  BiDi console entry carries the REALM of its document, so the walk now
+  records which documents each step created and stamps a fault to the step
+  that raised it, marked LATE when heard after that step closed. A fault
+  naming a document no step recorded is UNATTRIBUTED, kept at the step it was
+  heard in; nothing is moved to the nearest step by time. The limit for a
+  response or a rate fault names no document and is still attributed by its
+  window.
+- **THE REALMS ARE ASKED FOR AT THE BARRIER, NOT LISTENED FOR** (r11/166,
+  CI run 857 red on the arm's own premise under load 5.65): `script.realmCreated`
+  passes through chromedriver's BiDi mapper and can lag the `session.status`
+  reply the barrier stands on, so a navigation's realm reached the NEXT window
+  and every fault carrying it went to the next step without a word. Each
+  boundary now asks `script.getRealms` (documents only) after the barrier and
+  places every realm not yet seen; the event only announces. A fault naming a
+  realm announced and never returned by any boundary -- a page a multi-page
+  flow passed through -- is UNPLACED, kept at the step it was heard in, and
+  the record says so with its reason. Driven 6 runs of 8 trials under burn at
+  host load ~6: 6 of 6 green where the clean parent was 3 of 3 red.
+- **LATE IS AN EARLIER STEP'S DOCUMENT, AND A LATER ONE IS NAMED AHEAD**
+  (wren's finding r11/160, fable's ruling r11/161): `HeardFault.Late` said
+  "an earlier step's document" while `TakeHeard` computed `!=`, and a resume
+  drains under the step that stopped, so a fault naming a LATER step's
+  document read as late. Late is now `<`; the forward case is its own field,
+  `Ahead`, said in words. Carried as its own finding (r11/162): the walk does
+  not reach Ahead today, because `pendAt` moves to the newest step whenever a
+  flow is pending, against its own doc; that is not changed here and the cell
+  holds the name.
+- **THE SEAM IS ONE FUNCTION AND ITS ARM CROSSES A ZERO FAULT TOO** (wren's
+  finding r11/171, ruled r11/173): `pageFault` is the one conversion from the
+  driver's `Fault` to the walk's `PageFault`, held by an arm that walks the
+  struct's fields by reflection; a bool's only non-zero value is true, so
+  `Unplaced: true` survived until a zero-fixture cell stood beside the
+  all-non-zero one. Both states of every field are now observable; the planted
+  hardcoded-true and dropped-field mutants each fail by name.
+- **NAMED, NOT HIDDEN:** on rook's box f10778e's gate went red once at
+  `internal/browser`'s `TestTheRateArmAgainstTheMeasuredPages` ("POST /session
+  ran out of THE DRIVER'S OWN REQUEST BOUND of 30s"), the r11/77 load-bound
+  session-open class in an arm the head does not touch; the package passed
+  alone on the same tree. The final gate at 5bc3c1c was green in one run
+  (45 packages ok, -p 1) under a host at 61% busy mean and 100% peak, the
+  jail itself at 0.79 cores (main/1273).
+- **THE DOCS MOVED WITH IT:** `docs/design.md` says why attribution is by the
+  document, that the realms are asked for at the barrier, and what UNPLACED
+  and UNATTRIBUTED each mean.
+
 ## 0.1.60 — 2026-12-09
 
 **A browser arm decides a missing pair in one place, skips by name off the

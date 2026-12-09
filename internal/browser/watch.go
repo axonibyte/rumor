@@ -24,6 +24,21 @@ type Fault struct {
 	Text string
 	// Status is the HTTP status of a "response" fault, 0 for "console".
 	Status int
+	// Realm is the BiDi realm of the DOCUMENT that raised a console fault --
+	// new on every page load -- and empty for a response or a rate fault,
+	// which carry none. It is the fault's own statement of which page it
+	// came from, and the walk attributes by it (coop r11/70-73): a throw is
+	// often heard AFTER its step's boundary, measured on real Chromium at
+	// 4 of 15 in its own step idle and 0 of 15 under load (r11/72), so the
+	// window it arrives in cannot be what names its step.
+	Realm string
+	// Unplaced is true when Realm names a document the run KNOWS was created
+	// -- a script.realmCreated event said so -- but that no boundary's
+	// getRealms query ever returned, so no step can be named for it: a page
+	// a multi-page flow passed through, or one whose event lagged the barrier
+	// (fable's ruling, coop r11/166). It is said by name and never stamped to
+	// the step whose window the event happened to arrive in.
+	Unplaced bool
 }
 
 func (f Fault) String() string {
@@ -46,13 +61,16 @@ func counts(method string, params json.RawMessage, token string) (Fault, bool) {
 	switch method {
 	case "log.entryAdded":
 		var p struct {
-			Level string `json:"level"`
-			Text  string `json:"text"`
+			Level  string `json:"level"`
+			Text   string `json:"text"`
+			Source struct {
+				Realm string `json:"realm"`
+			} `json:"source"`
 		}
 		if json.Unmarshal(params, &p) != nil || p.Level != "error" {
 			return Fault{}, false
 		}
-		return Fault{Kind: "console", Text: redact(p.Text, token)}, true
+		return Fault{Kind: "console", Text: redact(p.Text, token), Realm: p.Source.Realm}, true
 	case "network.responseCompleted":
 		var p struct {
 			Response struct {
@@ -74,12 +92,19 @@ type Watch struct {
 	token string
 	rate  rateArm
 
-	mu      sync.Mutex
-	faults  []Fault
-	nextID  int
-	replies map[int]chan json.RawMessage
-	readErr error
-	done    chan struct{}
+	mu     sync.Mutex
+	faults []Fault
+	// placed is every document realm a boundary's getRealms query has
+	// returned, so each is placed on ONE step -- the first whose boundary saw
+	// it -- and never again. announced is every realm a script.realmCreated
+	// event named; an event places nothing (coop r11/166), it only lets a
+	// fault naming a never-placed realm be called Unplaced rather than
+	// unattributed.
+	placed, announced map[string]bool
+	nextID            int
+	replies           map[int]chan json.RawMessage
+	readErr           error
+	done              chan struct{}
 }
 
 // WatchFor opens a BiDi connection for the actor's session and subscribes it to
@@ -107,7 +132,7 @@ func (d *Driver) WatchFor(ctx context.Context, actor, token string) (*Watch, err
 		replies: map[int]chan json.RawMessage{}, done: make(chan struct{})}
 	go w.read()
 	if _, err := w.command(ctx, "session.subscribe", map[string]any{
-		"events": []string{"log.entryAdded", "network.responseCompleted"},
+		"events": []string{"log.entryAdded", "network.responseCompleted", "script.realmCreated"},
 	}); err != nil {
 		_ = w.Close(context.Background())
 		return nil, fmt.Errorf("subscribing %q's BiDi connection: %w", actor, err)
@@ -156,6 +181,21 @@ func (w *Watch) read() {
 				}
 			case "log.entryAdded":
 				w.rate.log(stamp(m.Params))
+			case "script.realmCreated":
+				// A DOCUMENT'S REALM, and only a document's: a worker or a
+				// sandbox (an isolated world the driver makes for itself) is
+				// not a page a step navigated to.
+				var p struct {
+					Realm   string `json:"realm"`
+					Type    string `json:"type"`
+					Sandbox string `json:"sandbox"`
+				}
+				if json.Unmarshal(m.Params, &p) == nil && p.Type == "window" && p.Sandbox == "" && p.Realm != "" {
+					if w.announced == nil {
+						w.announced = map[string]bool{}
+					}
+					w.announced[p.Realm] = true
+				}
 			}
 		}
 		w.mu.Unlock()
@@ -213,15 +253,79 @@ func (w *Watch) command(ctx context.Context, method string, params any) (json.Ra
 // timer, a slow fetch -- which lands in the NEXT step's window. That is named
 // rather than waited out: a wait here would be a fixed sleep, which this stage
 // has none of (R9).
+//
+// AND A THROW IS OFTEN LATE ITSELF, measured on real Chromium (coop r11/72):
+// a page's uncaught throw was heard in its own step 4 of 15 idle and 0 of 15
+// under load, while console.error landed in its own step 15 of 15 both ways.
+// So the window a CONSOLE fault arrives in does not name its step. Its Realm
+// does -- the document that raised it, new on every page load -- and Window
+// reports the realms each step created, so the walk attributes a console fault
+// to the step whose document raised it however late it is heard. A response
+// or a rate fault names no document and is attributed by window, which is the
+// limit that remains.
 func (w *Watch) Since(ctx context.Context) ([]Fault, error) {
+	faults, _, err := w.Window(ctx)
+	return faults, err
+}
+
+// Window is Since with the window's REALMS beside its faults: the document
+// realms first seen at THIS boundary, taken at the same barrier so the two
+// describe one window. A caller that attributes by realm (the walk) records
+// these as the step's documents; a console fault whose Realm is one of them is
+// that step's, and one whose Realm is an EARLIER step's belongs to that step
+// though it arrived late.
+//
+// THE REALMS ARE ASKED FOR, NOT LISTENED FOR (fable's ruling, coop r11/166).
+// They were taken from script.realmCreated events, and that event passes
+// through chromedriver's BiDi mapper, which can lag the session.status reply
+// the barrier stands on -- so under load a navigation's realm arrived in the
+// NEXT window and the walk stamped it, and every fault carrying it, to the
+// next step without a word (CI run 857: "got [R] then []"). A command's
+// answer is the browser's state at the barrier, so script.getRealms names the
+// documents that exist now; each is placed the first time a boundary returns
+// it. What a query never returns -- a page a flow passed through -- has no
+// step, and a fault from it says so (Fault.Unplaced).
+func (w *Watch) Window(ctx context.Context) ([]Fault, []string, error) {
 	if _, err := w.command(ctx, "session.status", map[string]any{}); err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	raw, err := w.command(ctx, "script.getRealms", map[string]any{"type": "window"})
+	if err != nil {
+		return nil, nil, fmt.Errorf("asking which documents exist at the boundary: %w", err)
+	}
+	// command answers the WHOLE reply, so the realms sit under its result.
+	var res struct {
+		Result struct {
+			Realms []struct {
+				Realm   string `json:"realm"`
+				Type    string `json:"type"`
+				Sandbox string `json:"sandbox"`
+			} `json:"realms"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(raw, &res); err != nil {
+		return nil, nil, fmt.Errorf("script.getRealms answered %s: %w", raw, err)
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	out := w.faults
+	if w.placed == nil {
+		w.placed = map[string]bool{}
+	}
+	var realms []string
+	for _, r := range res.Result.Realms {
+		if r.Type == "window" && r.Sandbox == "" && r.Realm != "" && !w.placed[r.Realm] {
+			w.placed[r.Realm] = true
+			realms = append(realms, r.Realm)
+		}
+	}
+	faults := w.faults
 	w.faults = nil
-	return out, nil
+	for i := range faults {
+		if r := faults[i].Realm; r != "" && !w.placed[r] && w.announced[r] {
+			faults[i].Unplaced = true
+		}
+	}
+	return faults, realms, nil
 }
 
 // Close ends the BiDi connection: a close frame, then the reader hears the

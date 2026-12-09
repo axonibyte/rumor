@@ -1130,12 +1130,8 @@ func Walk(ctx context.Context, p Project, sess *wire.Session, br Browser,
 				// branch exists: a resume is not a draw and belongs to the step
 				// that STOPPED, which is the step this function's record
 				// updates.
-				for _, h := range sessions.TakeHeard() {
-					rec.Walked = append(rec.Walked, Walked{
-						Finding: engine.PageFault(h.Actor, h.Action, h.Fault.Kind, h.Fault.Words()),
-						At:      rec.FoundAt,
-						Actor:   h.Actor,
-					})
+				for _, h := range sessions.TakeHeard(rec.FoundAt) {
+					rec.Walked = append(rec.Walked, walkedFault(h))
 				}
 				for _, u := range sessions.TakeUnheard() {
 					u.At = rec.FoundAt
@@ -1269,12 +1265,8 @@ func Walk(ctx context.Context, p Project, sess *wire.Session, br Browser,
 		// and the shape get one home -- and `observe` never returns it,
 		// because v9 says no statute is consulted for a fault that is a fact
 		// about the transport and the console.
-		for _, h := range sessions.TakeHeard() {
-			rec.Walked = append(rec.Walked, Walked{
-				Finding: engine.PageFault(h.Actor, h.Action, h.Fault.Kind, h.Fault.Words()),
-				At:      n,
-				Actor:   h.Actor,
-			})
+		for _, h := range sessions.TakeHeard(n) {
+			rec.Walked = append(rec.Walked, walkedFault(h))
 		}
 		// AND THE STEPS WHOSE PAGE COULD NOT BE HEARD, which is a different
 		// fact from a step that heard nothing and is kept separately so no
@@ -2257,6 +2249,50 @@ type Walked struct {
 	// Actor is who the step was taken as, empty where the finding belongs to
 	// no actor.
 	Actor string
+	// Late is true for a page fault heard after its own step's boundary and
+	// attributed back to that step by the realm of the document that raised it.
+	Late bool
+	// Ahead is true for a page fault that named a LATER step's document than
+	// the step it was drained under -- possible only at a resume's drain,
+	// which is stamped with the step that stopped. At names the document's
+	// step. See HeardFault.Ahead.
+	Ahead bool
+	// Unattributed is true for a page fault whose document no recorded step
+	// created; At is then the step it was HEARD in, which is not a claim that
+	// the step raised it.
+	Unattributed bool
+	// Unplaced is true for a page fault whose document the run knows was
+	// created but no step's boundary placed; At is the step it was HEARD in,
+	// as for Unattributed. See HeardFault.Unplaced.
+	Unplaced bool
+}
+
+// walkedFault turns one heard fault into its record entry, attributed the way
+// TakeHeard stamped it (coop r11/73): to the step whose document raised it,
+// late or not, or UNATTRIBUTED -- never to the nearest step by time.
+func walkedFault(h HeardFault) Walked {
+	action, words := h.Action, h.Fault.Words()
+	switch {
+	case h.Unplaced:
+		action = "UNPLACED"
+		words += fmt.Sprintf(" (heard at step %d; the run saw this document created, and no step's boundary found it to place it on)", h.At)
+	case h.Unattributed:
+		action = "UNATTRIBUTED"
+		words += fmt.Sprintf(" (heard at step %d; no step of this run recorded the document that raised it)", h.At)
+	case h.Late:
+		words += " (heard after this step's boundary; attributed by the document that raised it)"
+	case h.Ahead:
+		words += " (heard at an EARLIER step's resume, before this step's own drain could take it; attributed by the document that raised it)"
+	}
+	return Walked{
+		Finding:      engine.PageFault(h.Actor, action, h.Fault.Kind, words),
+		At:           h.At,
+		Actor:        h.Actor,
+		Late:         h.Late,
+		Ahead:        h.Ahead,
+		Unattributed: h.Unattributed,
+		Unplaced:     h.Unplaced,
+	}
 }
 
 // stopsTheWalk says whether a finding value ends the walk.
@@ -2525,11 +2561,11 @@ func resumeFlow(ctx context.Context, sess *wire.Session, sessions *Sessions,
 		// that failed is exactly when the page's own account matters most.
 		if w == nil {
 			sessions.noteUnheard(pend.Actor, a.Name, why)
-		} else if heard, berr := w.Since(ctx); berr != nil {
+		} else if heard, realms, berr := closeWindow(ctx, w); berr != nil {
 			sessions.noteUnheard(pend.Actor, a.Name,
 				fmt.Sprintf("the boundary after the resume did not answer: %v", berr))
 		} else {
-			sessions.noteHeard(pend.Actor, a.Name, heard)
+			sessions.noteHeard(pend.Actor, a.Name, heard, realms)
 		}
 	} else {
 		resp, err = sess.Flow(wire.FlowRequest{
@@ -2823,11 +2859,11 @@ func drive(ctx context.Context, sess *wire.Session, ss *Sessions, actor string,
 			// that away.
 			if w == nil {
 				ss.noteUnheard(actor, a.Name, why)
-			} else if heard, berr := w.Since(ctx); berr != nil {
+			} else if heard, realms, berr := closeWindow(ctx, w); berr != nil {
 				ss.noteUnheard(actor, a.Name,
 					fmt.Sprintf("the boundary after the step did not answer: %v", berr))
 			} else {
-				ss.noteHeard(actor, a.Name, heard)
+				ss.noteHeard(actor, a.Name, heard, realms)
 			}
 			if ferr != nil {
 				return driven{}, fmt.Errorf("driving %s's flow from %d through the browser: %w",
