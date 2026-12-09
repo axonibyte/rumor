@@ -34,19 +34,24 @@ response = { status = 201 }
   source = "actor"
 
 [[action]]
-# `has_user` IS ON EVERY `api` ACTION BUT create_user, and this is the one place
-# the reason is written. cmd/toy keys a session by user NAME, so an actor can
-# act in context `api` only after its own `user.created` claim; guest_1 was
-# refused outright at step 3 of seed 4242 for having no user (quill, coop
-# r5/89), and fable ruled the ledger-expressible form a precondition rather than
-# a fault the walk catches (r5/92). The engine then never asks for a session an
-# actor cannot hold, and the weights make create_user early by construction
-# because nothing else is applicable to a fresh actor.
+# `has_user` IS ON EVERY ACTION THAT NEEDS A SESSION -- context `api` AND
+# context `browser` -- BUT create_user, and this is the one place the reason is
+# written. cmd/toy keys a session by user NAME and refuses `404 no user named`
+# BEFORE it reads the session's context (cmd/toy/main.go, handleSessions), so an
+# actor can act in either context only after its own `user.created` claim;
+# guest_1 was refused outright at step 3 of seed 4242 for having no user (quill,
+# coop r5/89), and fable ruled the ledger-expressible form a precondition rather
+# than a fault the walk catches (r5/92). The engine then never asks for a
+# session an actor cannot hold, and the weights make create_user early by
+# construction because nothing else is applicable to a fresh actor.
 #
 # create_user ITSELF CANNOT CARRY IT: its context is `none`, it is what produces
-# the claim, and requiring the claim to make it would be unsatisfiable. The
-# browser action does not carry it either -- the ruling is about `api`, and
-# `join_event_ui`'s context is `browser`.
+# the claim, and requiring the claim to make it would be unsatisfiable. It is
+# the ONLY exception: an earlier form of this note excused `join_event_ui` by
+# r5/92's scope ("the ruling is about `api`"), which was the ruling's scope and
+# not its mechanism, and the toy 404'd the browser flow for a userless viewer
+# forty draws to one under `clicking` (rumor#129). tests/contract/bindings_test.go
+# holds the rule as an arm.
 name = "create_event"
 context = "api"
 emits = ["event.created"]
@@ -160,10 +165,17 @@ response = { status = 200 }
 # draw answers 403 against the `status = 200` below -- a response mismatch on
 # every other step, which is a finding about this declaration and not about the
 # plant.
+#
+# AND `has_user` BESIDE IT, as on every action the toy seats (the rule at
+# `create_event`; rumor#129's arm in tests/contract/bindings_test.go found this
+# one without it). It moves no walk: `may_list_attendees` holds only for the
+# actor who created an event, and `create_event` already required a user, so the
+# conjunction is what the statute already implied -- written here so the
+# bindings say what the toy does rather than leave it to be inferred.
 [[action]]
 name = "list_attendees"
 context = "api"
-requires = ["may_list_attendees"]
+requires = ["may_list_attendees", "has_user"]
 response = { status = 200 }
 
   # THE EVENT WHOSE LIST IS READ, picked from the handles this actor knows, as
@@ -291,7 +303,13 @@ response = { status = 200 }
 name = "join_event_ui"
 context = "browser"
 emits = ["event.joined"]
-requires = ["may_join"]
+# `has_user` HERE TOO (rumor#129): cmd/toy keys a session by user NAME before it
+# reads the context, so a browser session for a userless actor is refused 404
+# exactly as an api one is. Without this line the `clicking` profile drew this
+# flow for its one `viewer` forty times to `create_user`'s one, and whether the
+# walk ever reached a seatable state was a weight race; two of twelve seeds were
+# could-not-run for it. The reason block at `create_event` carries the rule.
+requires = ["may_join", "has_user"]
 touches = ["store"]
 # THE LAST ACTION IN THIS PROJECT TO DECLARE ITS RESPONSE, and it was the only
 # one left blind after R7.4 made the declaration load-bearing: a refused action
