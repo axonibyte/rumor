@@ -3,8 +3,9 @@ package run_test
 import (
 	"regexp"
 	"strconv"
-	"strings"
 	"testing"
+
+	"forge.axonibyte.com/axonibyte/rumor/internal/pair"
 )
 
 // theFlowCounts reads the summary's two flow figures: how many steps went
@@ -51,12 +52,7 @@ func TestAWalkDrivesADeclaredFlowThroughARealBrowser(t *testing.T) {
 	// one of them already asserts no arm of the licence suite skipped -- and
 	// this remainder is carried rather than fixed here, because the workflow is
 	// every head's and not this one's.
-	for _, miss := range []string{"SKIPPED, no drivable browser", "no browser for this run"} {
-		if strings.Contains(out, miss) || strings.Contains(errb, miss) {
-			t.Skipf("this box has no drivable browser, so the walk fell back to the adapter: %s",
-				miss)
-		}
-	}
+	pair.Require(t, out, errb)
 	// 0 OR 3, BY docs/cli.md'S OWN TABLE: 0 is a clean walk and 3 is "a bug was
 	// found", which is this tool's PRODUCT and not a failure. Since `clicking`
 	// began claiming `page_count` this seed reaches the toy's planted stale

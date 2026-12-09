@@ -249,6 +249,15 @@ path = "internal/proof/*.go"
 docs = ["docs/testing-methodology.md"]
 
 [[entry]]
+# The one place a browser arm decides this box lacks the pair (coop r11/80):
+# a skip off the runner that holds it, a failure on it. In `internal/` for
+# internal/proof's reason -- its callers span the tree -- and mapped to the
+# testing methodology for the same one: what transfers is the rule that a
+# skip a runner can hide is a pass nobody earned.
+path = "internal/pair/*.go"
+docs = ["docs/testing-methodology.md"]
+
+[[entry]]
 path = "tests/licences/*.go"
 docs = ["docs/testing-methodology.md", "docs/release.md"]
 

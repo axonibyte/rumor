@@ -30,8 +30,17 @@ import (
 // chosen to be longer than it. rook's 0-of-8 and my 1-of-24 on the last race are
 // why this is built this way: a fault that reproduces every time is the
 // acceptance, and a rate neither box can bound is not.
+//
+// THE PREMISE IS ASSERTED, NOT ASSUMED (rumor#133). CI run 821 went red at the
+// `ferr == nil` arm below with the flow SUCCEEDING, and nothing said whether the
+// fake had held /element at all: a fake that served the call normally read as
+// "the budget did not fire", which is a finding against the budget, when the
+// only fact was that the premise had not held. The fake journals `wedged
+// /element` the moment it holds the call, so this arm reads that line BEFORE it
+// judges the budget, and a run where the wedge never engaged fails by that
+// name, with the journal printed, instead of as a budget that did not fire.
 func TestABudgetExpiryNamesWHICHBudget(t *testing.T) {
-	d, _ := startFake(t, "wedge-element", true)
+	d, journal := startFake(t, "wedge-element", true)
 	defer func() { _ = d.Close(context.Background()) }()
 
 	// A LISTENER, because a flow navigates before it clicks and the address is
@@ -58,8 +67,29 @@ func TestABudgetExpiryNamesWHICHBudget(t *testing.T) {
 		)})
 	took := time.Since(began)
 
+	// THE WEDGE FIRST. Without this line in the journal the budget was never
+	// shown to be tested, whatever ferr says, and the failure has to name that.
+	// TWO FAULTS, NOT ONE (wren, coop main/1241): a silent journal with a CLEAN
+	// drive is run 821's own condition, a premise that never held -- the fixture's
+	// fault. A silent journal with a FAILED drive is a call that ended without
+	// the fake recording a hold: the instrument did not record what happened,
+	// or the deadline fell before the request reached the fake -- and saying
+	// "never held" there would assert what this arm cannot support.
+	lines := journalLines(t, journal)
+	if wedged := linesWith(lines, "wedged "); len(wedged) == 0 {
+		if ferr == nil {
+			t.Fatalf("the fake never wedged /element and the drive succeeded, so the budget was "+
+				"never put to the test: the premise did not hold, which is a fixture fault and "+
+				"not a budget that failed to fire -- the fake's journal reads %q", lines)
+		}
+		t.Fatalf("the drive failed after %s (%v) but the fake's journal records no wedge, so "+
+			"whatever ended the call, this instrument did not record a held /element: an "+
+			"instrument fault, not a reading of the budget -- the journal reads %q",
+			took.Round(time.Millisecond), ferr, lines)
+	}
 	if ferr == nil {
-		t.Fatal("a call held past the flow's budget was reported as a drive")
+		t.Fatalf("a call held past the flow's budget was reported as a drive; the fake's "+
+			"journal reads %q", lines)
 	}
 	for _, says := range []string{"THE FLOW'S BUDGET", "/element", "the deadline this flow was driven with"} {
 		if !strings.Contains(ferr.Error(), says) {

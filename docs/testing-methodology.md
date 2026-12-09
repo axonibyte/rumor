@@ -2173,6 +2173,16 @@ finds no element and the flow STOPS — a stop is the page's answer and not a
 bound, so an arm that named a budget there would pass on a driver that was
 merely slow.
 
+**AND THE ARM ASSERTS THE PREMISE BEFORE IT JUDGES THE BUDGET.** The fake
+journals `wedged <path>` the moment it holds the call, and the budget arm reads
+the journal before it reads the error (issue 133: CI run 821 went red at the
+budget with the flow SUCCEEDING, and nothing could say whether the fake had
+held `/element` at all, so a premise that never held read as a budget that did
+not fire). A silent journal is two faults, not one, and they fail by different
+names: with a CLEAN drive it is the fixture's — the premise never held; with a
+FAILED drive it is the instrument's — something ended the call and no hold was
+recorded. Neither message claims "never held" where the arm cannot show it.
+
 **AN ARM'S BUDGET BOUNDS THE STEP IT MEASURES, NOT THE SETUP IN FRONT OF IT.**
 `TestTheActorsTokenReachesNoOutput` went red on the forge at load 6.8 to 9.2
 because its 2s covered two navigates as well as the wait it is about; under
@@ -2278,6 +2288,20 @@ recorder that drives the helper's cells returns from `Fatalf` like any other
 method, so the line printed anyway -- found only because the helper is exercised
 through a fake of its own parameter type. An arm that passed it nothing but a
 live `*testing.T` would have agreed with the draft.
+
+**A SKIP THE RUNNER CANNOT SEE IS A PASS NOBODY EARNED.** A browser arm that
+finds no drivable pair skips, because a missing precondition is not a failed
+claim. But ci.yml runs without `-v`, so on the runner that carries the pair a
+skipped arm leaves its package `ok` and nobody reads the difference. On
+2026-11-16 that runner held 227 orphaned chromes, its driver would not open a
+session, and three runs of the shrink arm failed on it -- an arm that had
+skipped instead would have gone green. So `internal/pair` holds the one
+decision: off the runner a missing pair skips by its reason; where ci.yml
+exports `RUMOR_TEST_RUNNER_HOLDS_THE_PAIR` it FAILS by the same words. A
+hygiene arm refuses a pair-shaped skip anywhere else. The guard was first
+built for one arm, after the helper it replaced, and a fake driver that never
+answers showed the old helper still skipping that arm with the declaration
+set -- a guard placed beside a skip rather than in front of it guards nothing.
 
 **A DOCUMENT'S CLAIM ABOUT ITSELF IS A CLAIM, AND THIS TREE CHECKED ONLY ITS
 CLAIMS ABOUT OTHER THINGS.** `tests/vocabulary` was built on the rule that a

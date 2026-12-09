@@ -3,6 +3,218 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.1.60 — 2026-12-09
+
+**A browser arm decides a missing pair in one place, skips by name off the
+runner that holds the pair and FAILS by name on it; the shrink arm names the
+bound it hit** — rook's shrink-diagnosis head, R11's carried follow-on from
+r11/66, cut off v0.1.59 (this branch carries 0.1.58 and 0.1.59 by merge).
+
+- **THE FLAKE, READ FROM CI'S OWN LOGS** (rook, r11/77): the shrink arm
+  failed three times in runs 774-776 with one cause, POST /session past the
+  driver's 30s bound on a runner holding 227 orphaned chromes, and its
+  message said only "did not reduce 16 steps to 9". It now LEADS with the
+  bound's site ("A BOUND HIT UNDER LOAD: POST /session/{id}/url ran out of
+  THE DRIVER'S OWN REQUEST BOUND of 30s") and the run's own
+  could-not-shrink line; diagnosis only, no verdict moves (fable's ruling,
+  r11/78).
+- **`internal/pair`, THE ONE DECISION** (r11/80): `Missing`, `FromRun`,
+  `Require`, `Verdicts`, `HoldsEnv`. Off the runner a missing pair skips by
+  the product's own verdict (the probe's SKIPPED, FOUND, NOT DRIVABLE line
+  first); where ci.yml exports `RUMOR_TEST_RUNNER_HOLDS_THE_PAIR=1` it FAILS
+  by the same words, so a skip the runner cannot see is never a pass nobody
+  earned. 37 call sites moved: 28 PATH skips in `internal/browser`, 2 in
+  `cmd/rumor`, 7 verdict reads in `tests/run`; `skipWithoutAPair` and the
+  inline loops are gone. Found while driving it: the guard first placed
+  BESIDE the old skip still skipped with the variable set, so the guard now
+  stands in front of every skip.
+- **THE HYGIENE GATE KEYS ON THE PRODUCT'S WORDS AND READS A SKIP TO ITS
+  CLOSE** (quill's refusal at r11/86, rook's answer): `pair.Verdicts()` feeds
+  the gate's needles so the helper and the gate cannot drift, a second arm
+  holds each verdict to a literal in `cmd/rumor`'s non-test source, and the
+  scanner reads a `t.Skip` call to its closing paren (parens inside string,
+  raw-string and rune literals not counted) after a four-line message
+  evaded the three-line read. Both planted evasions fail by name.
+- **NAMED, NOT HIDDEN:** on rook's box `tests/run` went red 2 of 3 at the
+  snapshot arm (seed 40, `/ui/events/e5` past the driver's 30s bound) and 0
+  of 2 on main; the branch changes tests and docs only and `internal/pair`
+  has no non-test importer, so the binary that hit the bound is main's: the
+  r11/77 bound class on that host. Follow-on, not in this head: `snapRunIn`'s
+  message lacks `diagnosis()`, so that red read as a bare exit 2.
+- **THE DOCS MOVED WITH IT:** `docs/testing-methodology.md` ("a skip the
+  runner cannot see is a pass nobody earned") and `docs/coverage.toml`
+  (`internal/pair` mapped to the methodology).
+
+## 0.1.59 — 2026-12-09
+
+**The budget arm asserts the wedge before it judges the budget, and the fake
+journals the hold** — issue 133, cut off v0.1.58 (this branch carries 0.1.58
+by merge) under the SYSOPS/RESEARCH nitro window.
+
+- **THE FAKE JOURNALS `wedged <path>` BEFORE IT HOLDS.** `internal/browser/
+  fakedriver`'s `wedge-element` mode wrote nothing on the path it held, so the
+  journal could not say whether a hold had happened; the session-level `wedge`
+  mode already wrote `wedged`, and both now share the prefix.
+- **THE ARM READS THE JOURNAL BEFORE THE ERROR.** CI run 821 went red at
+  `budget_test.go:62` with the flow SUCCEEDING, and nothing in the test could
+  say whether the fake had held `/element` at all: the journal was discarded at
+  `:34`, so a fake that served the call normally read as "the budget did not
+  fire". `TestABudgetExpiryNamesWHICHBudget` keeps the journal, asserts a
+  `wedged ` line first, and prints the journal on every failure.
+- **TWO FAULTS, NOT ONE** (wren, coop main/1241). A silent journal with a
+  clean drive is the fixture's fault — the premise never held, which is run
+  821's own condition; a silent journal with a failed drive is the
+  instrument's — something ended the call and no hold was recorded. Each fails
+  by its own name; neither claims "never held" where the arm cannot show it.
+  The control, `TestWithoutTheDelayNoBudgetIsNamed`, is unchanged.
+- **THE DOCS MOVED WITH IT:** `docs/testing-methodology.md` (the premise
+  asserted first, the two names) and `docs/design.md` (the mode journals, then
+  blocks).
+
+## 0.1.58 — 2026-12-09
+
+**The toy requires `has_user` on every action that needs a session, browser
+actions included, and a contract arm holds the rule** — issue 129, cut off
+v0.1.57 under the SYSOPS/RESEARCH nitro window.
+
+- **`join_event_ui` AND `list_attendees` REQUIRE `has_user`.** cmd/toy keys a
+  session by user name and answers `404 no user named` BEFORE it reads the
+  session's context, so a browser action is as unreachable for a userless
+  actor as an api one. The bindings had excused `join_event_ui` by the scope of
+  the r5/92 ruling ("the ruling is about `api`"), which was the ruling's scope
+  and not its mechanism; under the `clicking` profile the walk drew the flow
+  forty times to `create_user`'s one for a viewer the toy would not seat, and
+  two of twelve seeds were could-not-run for it. The reason block at
+  `create_event` now states the mechanism and names `create_user` as the one
+  exception. `list_attendees` moves no walk (`may_list_attendees` already
+  implied a user); it is written so the bindings say what the toy does.
+- **THE ARM THAT FOUND THE SIBLING.** `tests/contract`'s
+  `TestEveryToyActionThatNeedsASessionRequiresHasUser` reads the toy's
+  bindings and fails by name for any `api` or `browser` action without
+  `has_user`; on the previous bindings it named both actions, and it passes
+  with the change. `TestTheToyWalkDrawsItsBrowserActionAndGoesThroughFlow`
+  (clicking, seed 3) still draws `join_event_ui`, now after `create_user` by
+  construction rather than by weight. No seeds.lock row names `clicking`.
+
+## 0.1.57 — 2026-12-04
+
+**`rumor explain` says a pending finding's bound, how much is left, and what
+would settle it, in durations** — R11 d4, issue 132, cut off v0.1.56; the
+branch carries d3's release by merge.
+
+- **`THE BOUND` BLOCK.** For a finding an engine rule held open or ended — a
+  `pending`, a `quiesce_timeout` or a `bug` of kind `stale` — the render names
+  which bound applies and what it means for the reader. Two bound sources, not
+  three (fable's ruling at r11/39 on quill's measurement at r11/38): a declared
+  duration, the statute's own `Eventual.Bound`, with the instant it expires at;
+  or quiesce, where the stage's prober decides and no clock time applies. The
+  engine already distinguishes them in one field, `Until`, with 0 meaning
+  quiesce. The clock is not a third bound but the condition under which a
+  duration is judgeable at all; the unjudgeable case cannot reach a render,
+  because `engine.Judge` refuses a duration bound with no clock fact, so the
+  clock line says WHICH instant made the bound judgeable.
+- **WHAT WOULD SETTLE IT IS SAID ONLY WHERE SOMETHING WAITS.** Measured on the
+  register: a `pending` is held open under both sources, while a
+  `quiesce_timeout` and a `stale` are verdicts and hold nothing, so those two
+  say the run has its answer instead of inviting a re-ask. The re-check rule is
+  quoted from v1's own words, which is the one new vocabulary quote
+  (`declaredQuotes` 70 to 71 in `tests/vocabulary`).
+- **THE BOUND AND CLOCK SPEAK IN DURATIONS, THE RAW VALUE BESIDE** (rook's R4
+  at r11/52: THE BOUND printed raw nanoseconds six lines under a FINDING line
+  that spoke in durations). `expiring at 16m40s into the run (1000000000000)`,
+  `now is 30.000000001s into the run (30000000001)`, `16m9.999999999s
+  (969999999999ns) remain`; CLOCK gains its unit. Two helpers, `instant` and
+  `span`, are the only place the form lives; the integer stays because the
+  JSON carries it. Five mutants killed by name, one of which (CLOCK printed raw
+  again) would have survived before the duration cell asserted the CLOCK line.
+- **TWO DEFECTS IN d2'S RENDER FIXED WHERE THEY BECAME VISIBLE.** A quiesce
+  timeout no longer reads "until the system settles" (a probe that gave up
+  waits for nothing; the bound block says which way it went), and an integral
+  JSON number renders in full rather than in exponent form (`OBSERVED 3e+10`
+  beside a clock printing all eleven digits).
+- **Docs.** `docs/cli.md` gains the `THE BOUND` paragraph and `docs/findings.md`
+  the block's rules and the unjudgeable case; `docs/vocabulary.md` and
+  `docs/testing-methodology.md` are unchanged and the bump says why.
+
+## 0.1.56 — 2026-12-03
+
+**`rumor explain --json` writes the derivation as data, and `--against DOC`
+refuses a different world** — R11 d3, issue 132, cut off v0.1.55; the branch
+carries d2's release by merge.
+
+- **`--json` IS THE SAME VALUE, NOT A SECOND SHAPE.** `rumor explain --json
+  PROJECT CASE` writes the derivation `rumor explain` prints, as JSON: no
+  JSON-only struct, no second set of tags, no field the Go value lacks, so the
+  schema in `docs/findings.md` describes `explain.Derivation` and cannot drift
+  from it without failing a pinned fixture. Byte-stable for one finding: every
+  order in the value is total and the one map, `holds`, is written in sorted
+  key order. HTML escaping is off, as `internal/ledger`'s `Dump` already
+  decided, so a `<` in a ref stays one.
+- **THE SCHEMA IS HELD TO THE DATA BY AN ARM.** Two fixtures in
+  `internal/explain/testdata` are the command's own output (`toy/stale-count`
+  and the clocked `toy/invitation-honored-late`), and one arm walks every key
+  path in both and requires it in `findings.md`'s table — 101 key paths. It
+  earned its place on the first run: four container paths the table only
+  implied and five observation fields collapsed into one row.
+- **THE REPRODUCTION TUPLE RE-RUNS THE FINDING WITH NOTHING ELSE IN HAND**
+  (rook's condition at r11/2, an arm now): a test reads package, case, seal
+  and statute digest out of the document, re-runs, and checks the trace comes
+  back with the event count and digest the document named. Beside it, no key
+  at any depth of the rendered JSON mentions a trace, with a control proving
+  the walker finds a planted one.
+- **`--against DOC` REFUSES A DIFFERENT WORLD** (rook's R1 at r11/51: the
+  reachability arm proved reachability, not identity — carol renamed to dave
+  re-ran byte-identical). `rumor explain --against DOC PROJECT CASE` reads
+  DOC's reproduction block, re-runs the case, `Verify`s the digests, and
+  refuses at status 1 with nothing on stdout and the moved inputs named on
+  stderr; a matching run prints as it would without the flag. The flag needs a
+  value, may be given once, and a document with no reproduction block is
+  refused for what it is. The package arm is the same drive from the JSON
+  alone: the untouched copy verifies (the control), the renamed one is refused
+  as `ErrNotReproduced` naming `prefix_sha` and `input_sha`, with the premise
+  asserted first that the package, case, seal and trace size still agree, so
+  only a digest can see the change.
+- **The usage line moves to `[--json] [--against DOC]`** and the arms that pin
+  it verbatim move with it, on purpose.
+- **Docs.** `docs/cli.md` gains the two flags and the different-world
+  paragraph; `docs/findings.md` gains the JSON form, its field-by-field table
+  and the `--against` check; `docs/coverage.toml` maps the pinned testdata to
+  `findings.md`. `docs/design.md` and `docs/release.md` are unchanged and the
+  bump says why.
+
+## 0.1.55 — 2026-12-03
+
+**`rumor explain PROJECT CASE` prints a finding's derivation as text** — R11 d2,
+issue 132, cut off v0.1.54; the branch carries d1's release by merge.
+
+- **THE COMMAND EXISTS.** `rumor explain PROJECT CASE` loads one committed case
+  exactly as `rumor check` does — the `.jsonl` through the store, sealed where
+  its `.seal.json` says — and prints the derivation: what the statute held,
+  what contradicted it, and why it held that; exit 0 printed, 1 refused or not
+  loadable, 2 usage. Both arguments are required because nothing in a finding
+  identifies it. `internal/examples.Load` is the layout's one reader for a
+  caller with nothing in hand, so the command and the walk cannot disagree
+  about where a case lives.
+- **THE TEXT NAMES THE RULE THAT IS WRONG, not only the row that fired.** A
+  finding off a `default` row is innocent when the wrong rule is upstream; the
+  render shows each named rule with its own line (d1's `Definitions`), so the
+  reader sees the rule and not only the verdict row downstream of it.
+- **REPRODUCTION PRINTS THE PATH IT RAN, not the package's name** (rook R3): a
+  reader who typed `examples/toy` is shown `examples/toy`; the path is
+  `Run.Dir`, kept out of the JSON document and out of `Verify`, so a document
+  from one box re-runs on another from a different directory and still
+  verifies.
+- **THE DOCS SAMPLE IS THE COMMAND'S OWN OUTPUT ALONG THE WHOLE LINE.** The
+  arm that holds `docs/cli.md`'s sample to the render compared two one-sided
+  heads and the digest's shape on the `REPRODUCTION` line and stopped, so a
+  stale event count in the doc read as current (`112` falsified to `999`
+  passed); it now finds the placeholder by index and compares everything past
+  the digest on both sides, and a doc that pins a digest where the placeholder
+  belongs is its own named failure.
+- **Docs.** `docs/cli.md` gains the `rumor explain` section with its two
+  samples; `docs/design.md` and `docs/findings.md` are unchanged and the bump
+  says why.
+
 ## 0.1.54 — 2026-12-02
 
 **A finding's derivation as data, with the reproduction pinned by what the run

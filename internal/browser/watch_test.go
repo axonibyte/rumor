@@ -15,6 +15,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"forge.axonibyte.com/axonibyte/rumor/internal/pair"
 )
 
 // THE FILTER, WITHOUT A BROWSER. What counts as a fault is decided by level and
@@ -82,11 +84,11 @@ func realWatch(t *testing.T, token string, h http.HandlerFunc) (context.Context,
 	t.Helper()
 	driver, found := realDriver(t)
 	if !found {
-		t.Skip("no chromedriver on PATH: a console needs a page")
+		pair.Missing(t, "no chromedriver on PATH: a console needs a page")
 	}
 	browserBin, bfound := realBrowser(t)
 	if !bfound {
-		t.Skip("no chromium on PATH")
+		pair.Missing(t, "no chromium on PATH")
 	}
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
