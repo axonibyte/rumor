@@ -59,7 +59,11 @@ const statutePackage = "data.rumor.statute"
 // identically whether every case agreed or none ran, so the sizes are asserted
 // before any verdict is reported. They match tests/statute's own declarations.
 const (
-	wantPackages = 5
+	// 5 -> 6 FOR R11 d5's examples/wrong-rule (issue 132), the one statute in
+	// the corpus that is deliberately wrong. It is loaded and accepted here
+	// like any other: a wrong CLAUSE is still a well-formed statute, and the
+	// print() control below applies to it unchanged.
+	wantPackages = 6
 	// 34 -> 37 AND 38 -> 39 AT R8.4, and the two move together because the
 	// statute gained a rule: examples/toy's page clause arrived with its own
 	// mutant (m16, the clause without `deleted`) and with the two cases that tell
@@ -74,8 +78,13 @@ const (
 	// 45 -> 47 WITH D4c's INSTANT READING: the reset as nanoseconds, which
 	// `[deadline].instants` names so a walk can land on it -- one case for
 	// an instant reported and one for an application reporting none.
-	wantCases   = 47
-	wantMutants = 42
+	// 47 -> 50 AND 42 -> 45 FOR examples/wrong-rule (R11 d5, issue 132): three
+	// cases -- the untold claim the wrong clause mis-holds, the all-told case
+	// where it is inert, and the package's own corroboration control -- and
+	// three mutants, one of which REPAIRS the planted error rather than
+	// weakening a correct clause.
+	wantCases   = 50
+	wantMutants = 45
 )
 
 type observation struct {

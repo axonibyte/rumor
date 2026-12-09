@@ -24,7 +24,7 @@ offered as the check. One line per case, then a tally:
 ```
 planted-lie      honest-only                consistent  statute.rego:55            72 trace event(s)  agrees
 transitive-count charlie-explained          explained   statute.rego:61           284 trace event(s)  agrees
-check: 47 case(s) over 5 package(s) from ledger files, 47 agreed, 0 disagreed
+check: 50 case(s) over 6 package(s) from ledger files, 50 agreed, 0 disagreed
 ```
 
 Each line carries the finding, **the definition that produced it** — module and
@@ -185,10 +185,10 @@ demonstrated what it was cut to demonstrate.
 Plus four counting guards — no package, no case, no rule, no mutant — because
 every arm above is satisfied for free by an empty walk.
 
-**Seven kinds of line**, then a tally. Over `examples/` the run prints 98 of them;
+**Seven kinds of line**, then a tally. Over `examples/` the run prints 108 of them;
 one of each kind is shown here, and the counts in the tally are the whole run's:
 
-It was 84 until R7.4, and the block below is what said so: the figure is one
+It was 84 until R7.4 and 98 until R11 d5, and the block below is what said so: the figure is one
 line per rule-and-mutant pairing the corpus holds, so 103's three cases and its
 fourteenth mutant moved it. The gate caught the drift on the run that added
 them -- `docs --check` stayed green throughout, because a path-coverage check
@@ -331,7 +331,7 @@ planted-lie      m1-ignores-position        alive from the cases only (the seal 
 planted-lie      bug                        reached by stripped-tag
 planted-lie      with-planted               cleared by removing 1 planted claim(s)
 transitive-count charlie-own-lie            planted but not a control: the strip clause is not applied
-attaint: 5 package(s), 47 case(s), 31 rule(s), 42 mutant(s); 3 planted lie(s) corroborated of 6, 3 cleared by removal, 3 planted-not-control; 31 rule(s) killed, 0 unmutated; 0 refusal(s)
+attaint: 6 package(s), 50 case(s), 34 rule(s), 45 mutant(s); 4 planted lie(s) corroborated of 7, 4 cleared by removal, 3 planted-not-control; 34 rule(s) killed, 0 unmutated; 0 refusal(s)
 LINES
 
 # BOTH GUARDS BELOW ARE UNCONDITIONAL, which the first cut got wrong: the total

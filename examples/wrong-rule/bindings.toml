@@ -1,0 +1,37 @@
+# Bindings for the wrong-rule fixture (R11 d5, issue 132).
+#
+# DERIVED FROM THIS PACKAGE'S OWN CASES, in both directions, which is the rule
+# issue 63 settled and every examples/ bindings file keeps: the claim type is
+# `doc.published`, the observation is `doc.count` with source `direct` and
+# `of = doc.published`, and the actors are alice and dana. Nothing here names a
+# role, because no case in this package carries one.
+#
+# NO `requires`, as in examples/planted-lie: this package's rules are a count, a
+# finding and a corroboration control, none of which is a precondition on the
+# state of the world, so a `requires` here could only point at something that is
+# not one. `rumor validate`'s precondition material is examples/twin's, which
+# carries `may_publish` for that purpose (fable, coop r4/45).
+#
+# THE STATUTE THIS DESCRIBES IS DELIBERATELY WRONG and these bindings are not:
+# a fixture whose bindings also lied would not let a reader attribute anything,
+# because the explanation's subject would be in doubt. Exactly one artifact in
+# this package carries the planted error, and it is one clause of statute.rego.
+
+[[action]]
+name = "publish_doc"
+context = "api"
+emits = ["doc.published"]
+creates = ["doc"]
+touches = ["doc_store"]
+response = { status = 201 }
+
+# source = "direct" is what makes `component` required, and the component is
+# what platform.toml's [[rollback]].covers has to cover.
+[[observation]]
+name = "doc.count"
+source = "direct"
+of = "doc.published"
+component = "doc_store"
+
+[claim."doc.published"]
+timing = "immediate"
