@@ -3,6 +3,63 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.1.64 — 2026-12-10
+
+**Capture per UI action, masked in the screenshot and the DOM, with what each
+step heard and every `ui` observation beside its expectation** — R12 d1 (the
+epic's R11 Visual diagnosis, rumor#142), ratchet's head as d1a and d1b,
+landed as ONE bump because d1a alone carries a defect d1b fixes (rook, coop
+r12.1/38). Cleared by quill at 1cf1938 (coop r12.1/42) after a full gate on
+their box, 45 packages ok, with mutants driven by quill themself. Cut off
+d7a's 2bf8f1f; v0.1.63's branch is merged under it (6bea855), so this run
+lands fourth in the stack, after 0.1.61, 0.1.62 and 0.1.63.
+
+- **A RECORDER CAPTURES EVERY DRIVEN STEP** (d1a). `browser.Recorder`,
+  handed to the driver with `Record`, captures each step a flow performs --
+  never a resume's skipped steps -- before and after: action, actor, the
+  caller's position and clock, the step, the acted selector, the wait (`null`,
+  said "none", for a step that waits for nothing, never an invented
+  duration), and a before and an after frame. The flow's answer on the wire
+  is unchanged.
+- **THE MASK.** The screenshot is taken with the page untouched, and opaque
+  boxes are painted over the PNG in Go: every password field and declared
+  `[redaction].sensitive` selector, in the top document, every frame and
+  every open shadow root, at the device pixel ratio, every edge rounded
+  outward, partly off-screen elements clamped. The rectangles come from one
+  geometry-only script, the narrow exception beside r9/173 in design.md. The
+  DOM snapshot runs no script: the page source and the open shadow roots the
+  driver hands back -- what the token check reads -- are masked in Go, and a
+  match it cannot find refuses the snapshot rather than leaving a hole.
+  MEASURED: chromedriver hands back a password input's user-agent shadow
+  root carrying the live value, typed text included; it is never serialised.
+  Capture's token check stands first and unchanged.
+- **NOTHING IS QUIET.** Each frame says, per selector and context, what
+  matched; `unmatched` (accepted, matched nothing, which can be honest) apart
+  from `invalid` (refused by the browser: that declaration masked nothing);
+  its residue; a call past its bound as a hang, with a `.hang.txt` beside it,
+  never retried; and every console error held out of the step because it
+  arrived mid-capture.
+- **WHAT A STEP HEARD** (d1b). With the actor's watch open, every console
+  error and every non-2xx response -- wider than the watchdog, whose finding
+  rule stays 5xx. Late traffic joins the step before it. `null` is unheard,
+  `[]` heard and quiet, a populated list heard with faults.
+- **A `ui` OBSERVATION IS ITS OWN STEP**, kind `observe`, with its frames and
+  what it read (`null` for an absent element). `ReadObserved` answers a
+  handle and `Recorder.Expect` pairs the engine's expected value with it by
+  identity, refusing an unknown handle or a second pairing by name.
+- **THE DEFECT d1b FIXES, and why d1a does not ship alone.** d1a's bracket,
+  which keeps faults the capture's own reads provoke out of a step, dropped
+  EVERYTHING heard mid-capture -- a page's own 5xx landing then would have
+  been lost, and a run could exit 0 over it. A capture makes no request, so
+  responses are never held out now; only console errors are, and they are
+  said on the frame.
+- **AND ONE THE MERGE FOUND** (6bea855): late-throw made `Since` place
+  document realms, so a capture bracketing itself with it would have placed a
+  navigation's new document and hidden it from the walk's next boundary. The
+  bracket uses `drain`, which places none; `TestACapturePlacesNoRealm` holds
+  it.
+- The hygiene pair-guard pin moves 37 -> 39 for the capture arms' two guards.
+
 ## 0.1.63 — 2026-12-10
 
 **`[redaction].sensitive`: the selectors a report must never show, typed at
