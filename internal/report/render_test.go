@@ -258,7 +258,7 @@ func findingReport(t *testing.T) string {
 			Derivation: &explain.Derivation{Verdict: explain.Verdict{Says: "3",
 				Rules: []explain.RuleLine{{Module: "statute.seats", Row: 17, Default: true}}}}},
 		{Rule: "badge", Actor: "erin", Position: 6, Verdict: true, Observed: false,
-			AfterFrames: []ActorFrame{{Actor: "erin", Step: 7, Frame: browser.Frame{PNG: "0007-after.png"}}}},
+			AfterFrames: []ActorFrame{{Actor: "erin", Step: 7, Frame: browser.Frame{PNG: "0007-after.png", HTML: "0007-after.html"}}}},
 	}
 	r.Timings = []TimingRow{{Actor: "dana", Nth: 1, Action: "TIMING-ACTION-41"}}
 	return renderString(t, r, dir)
@@ -280,7 +280,7 @@ func TestAFindingRendersWithItsStatuteAndLinks(t *testing.T) {
 		"verdict <b>3</b>; observed <b>4</b>",
 		"not derived: the run handed in no ledger for this finding",
 		`alt="erin after step 7"`,
-		"erin</span>, after step 7: full capture",
+		"erin</span>, after step 7: full capture -- <a href=\"frames/0007-after.html\">DOM snapshot</a>",
 		`<a href="#pos-4">position 4</a>`,
 		`<a href="#finding-0">finding 0</a>`,
 		"<tr><th>version</th><td>not recorded by this run</td></tr>",
@@ -312,13 +312,19 @@ func TestAPositionAnchorIsUnique(t *testing.T) {
 func TestEveryBlockOfThePageReadsItsValue(t *testing.T) {
 	dir := t.TempDir()
 	writePNG(t, dir, "0001-after.png", 400, 200)
+	writePNG(t, dir, "0001-before.png", 400, 200)
 	in := fixture()
+	// the BEFORE half of the frame pair, a step's selector, and an exchange
+	// the wire could not record cleanly (quill, coop r12.3/19)
+	in.Steps[0].Before.PNG = "0001-before.png"
+	in.Steps[0].Selector = "#seat-button"
+	in.API[0].Value.Error = "WIRE-ERROR-29"
 	in.Steps[0].UIObservations = []browser.UIObservation{{Element: "#seat-total", Observed: 3, Expected: 4}}
 	in.Meta.Venire = &[]string{"alice", "dana"}
 	in.Meta.Platform = str("PLATFORM-TOML-63")
 	in.Meta.Bindings = str("BINDINGS-58")
 	r := must(Build(in))
-	r.Cover.NotRecorded = []string{"NOTREC-SOURCE"}
+	r.Cover.NotRecorded = []string{"NOTREC-SOURCE", "NOTREC-OTHER"}
 	r.Cover.RedactionFailures = []SelectorFailure{{Selector: "#ssn-field", Frames: 2}}
 	r.Cover.Hung = []HungFrame{{Actor: "dana", Step: 1, Frame: "after", Hang: "HANG-REASON"}}
 	r.Cover.HeldConsole = 3
@@ -331,13 +337,17 @@ func TestEveryBlockOfThePageReadsItsValue(t *testing.T) {
 	for block, want := range map[string]string{
 		"stages":             "<tr><th>stages</th><td>api, browser</td></tr>",
 		"reproduction":       "VERDICT-REPRO -- LATENCY-NOTE<br>lost: cap alice at 4<br>gained: vis bob at 9<br>moved: cap carol from 4 to 5",
-		"not recorded":       "<tr><th>not recorded by this run</th><td>NOTREC-SOURCE</td></tr>",
+		"not recorded":       "<tr><th>not recorded by this run</th><td>NOTREC-SOURCE, NOTREC-OTHER</td></tr>",
 		"redaction failures": "#ssn-field was invalid on 2 frame(s) and masked nothing there",
 		"hung":               "dana step 1 after: HANG-REASON",
 		"held console":       "<tr><th>console errors held mid-capture</th><td>3, which may be",
 		"api redaction":      "<tr><th>api bodies</th><td>api bodies are scrubbed of the token only",
 		"clock":              `<div class="banner">the clock advanced to 60</div>`,
 		"api":                "request: publish_doc",
+		"api error":          "<br>error: WIRE-ERROR-29</div>",
+		"selector":           "(navigate) on <code>#seat-button</code></div>",
+		"before image":       `alt="before"><figcaption>before: full capture`,
+		"before snapshot":    `before: full capture -- <a href="frames/0001-before.html">DOM snapshot</a></figcaption>`,
 		"direct":             "<td>doc.count</td><td>doc.published</td><td>1</td>",
 		"ui observation":     "#seat-total: observed 3, expected 4",
 		"actors":             `">dana</h3><p><a href="#entry-`,
