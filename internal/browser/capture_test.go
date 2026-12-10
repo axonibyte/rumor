@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"image"
 	"image/png"
 	"net/http"
 	"net/http/httptest"
@@ -323,6 +324,16 @@ func TestASelectorThatMatchesNothingIsReportedNotRefused(t *testing.T) {
 	if !absent || !bad {
 		t.Errorf("the match report is %+v", r.Steps[0].After.Matches)
 	}
+	// AND THE TWO ARE APART AT THE TOP (rook, coop r12.1/29): a refused
+	// selector masked nothing anywhere, which is never honest, while an
+	// unmatched one can be.
+	f := r.Steps[0].After
+	if len(f.Unmatched) != 1 || f.Unmatched[0] != "#absent" {
+		t.Errorf("Unmatched is %q, want only the accepted selector that matched nothing", f.Unmatched)
+	}
+	if len(f.Invalid) != 1 || f.Invalid[0] != "[[bad" {
+		t.Errorf("Invalid is %q, want only the selector the browser refused", f.Invalid)
+	}
 }
 
 // A CAPTURE CALL THAT DOES NOT ANSWER IN TIME IS RECORDED AS A HANG, with a
@@ -500,5 +511,26 @@ func TestTheMaskFailsClosedOnMarkupItCannotFind(t *testing.T) {
 	got, err = applyMask(text, []maskHit{{outer: `<p id="a"><b>SECRET</b></p>`, stand: `[masked]`}}, "the top document")
 	if err == nil || !strings.Contains(err.Error(), "refused rather than written with a hole") || got != "" {
 		t.Errorf("markup not in the text was not refused: %q, %v", got, err)
+	}
+}
+
+// THE MASK'S EDGES ROUND OUTWARD (quill, coop r12.1/27): a fractional box
+// expands to every device pixel it touches, at scale 1 and 2, and the clip
+// keeps it inside the image. No browser: the pixel arm's resolution is
+// between one and two pixels, so a one-pixel shrink is pinned here instead.
+func TestTheMaskRoundsOutward(t *testing.T) {
+	bounds := image.Rect(0, 0, 100, 100)
+	for _, row := range []struct {
+		b    box
+		dpr  float64
+		want image.Rectangle
+	}{
+		{box{0.4, 0.6, 10.2, 20.5}, 1, image.Rect(0, 0, 11, 21)},
+		{box{0.4, 0.6, 10.2, 20.5}, 2, image.Rect(0, 1, 21, 41)},
+		{box{90.5, 90.5, 120.1, 99.9}, 1, image.Rect(90, 90, 100, 100)},
+	} {
+		if got := pxRect(row.b, row.dpr, bounds); got != row.want {
+			t.Errorf("box %+v at scale %v is %v, want %v", row.b, row.dpr, got, row.want)
+		}
 	}
 }

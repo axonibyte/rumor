@@ -84,9 +84,12 @@ screenshots are asked for, a PNG. Both carry the mask.
   it.
 
 **What each frame says, so nothing is quiet.** Per selector and per browsing
-context, how many elements it matched; every selector that matched nothing
-anywhere, or that the browser could not parse, listed by name (reported, not
-refused -- matching is a fact about the live page); the residue its masking
+context, how many elements it matched; every accepted selector that matched
+nothing anywhere, listed by name as `unmatched` (reported, not refused --
+matching is a fact about the live page, and an element may simply not be on
+it); apart from those, every selector the browser REFUSED to parse, listed as
+`invalid`, because that declaration masked nothing on any page and whatever it
+named is exposed; the residue its masking
 could not reach (a closed shadow root, canvas and image pixels, and no frame's
 document in the DOM snapshot); and any capture call that did not answer
 within its bound, recorded as a hang with a `.hang.txt` beside the frame and

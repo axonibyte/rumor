@@ -76,9 +76,15 @@ type Frame struct {
 	// Scale is the device pixels per CSS pixel the screenshot was taken at,
 	// which the mask's coordinates were multiplied by; 0 with no screenshot.
 	Scale float64 `json:"scale,omitempty"`
-	// Unmatched is every declared selector that matched nothing anywhere in
-	// this frame, or that the browser could not parse: said, not left as a 0.
+	// Unmatched is every declared selector the browser accepted that matched
+	// nothing anywhere in this frame: said, not left as a 0. It can be honest
+	// -- the element is not on this page.
 	Unmatched []string `json:"unmatched"`
+	// Invalid is every declared selector the browser REFUSED to parse. It is
+	// apart from Unmatched because it is never honest: that declaration masked
+	// nothing on any page, so whatever it named is exposed (rook, coop
+	// r12.1/29).
+	Invalid []string `json:"invalid"`
 	// Residue is what this frame's masking could not reach, always said.
 	Residue string `json:"residue"`
 	// Error is a capture call that failed for any other reason. The flow's
@@ -307,7 +313,7 @@ func (d *Driver) frame(ctx context.Context, r *Recorder, actor, session, token, 
 		f.HTML = ""
 		return f
 	}
-	f.Unmatched = unmatched(sels, f.Matches)
+	f.Unmatched, f.Invalid = unmatched(sels, f.Matches), invalid(sels, f.Matches)
 	if !r.Screenshots {
 		f.Note = "screenshot not asked for"
 		return f
@@ -371,7 +377,7 @@ func (d *Driver) frame(ctx context.Context, r *Recorder, actor, session, token, 
 		return f
 	}
 	f.Matches = append(f.Matches, framed...)
-	f.Unmatched = unmatched(sels, f.Matches)
+	f.Unmatched, f.Invalid = unmatched(sels, f.Matches), invalid(sels, f.Matches)
 	var shot struct {
 		Value string `json:"value"`
 	}
@@ -436,10 +442,7 @@ func paint(raw []byte, hide []box, mark *box, dpr float64) ([]byte, error) {
 	}
 	img := image.NewRGBA(src.Bounds())
 	draw.Draw(img, img.Bounds(), src, src.Bounds().Min, draw.Src)
-	px := func(b box) image.Rectangle {
-		return image.Rect(int(math.Floor(b.x0*dpr)), int(math.Floor(b.y0*dpr)),
-			int(math.Ceil(b.x1*dpr)), int(math.Ceil(b.y1*dpr))).Intersect(img.Bounds())
-	}
+	px := func(b box) image.Rectangle { return pxRect(b, dpr, img.Bounds()) }
 	if mark != nil {
 		m := px(*mark)
 		const w = 3
@@ -464,6 +467,16 @@ func paint(raw []byte, hide []box, mark *box, dpr float64) ([]byte, error) {
 		return nil, err
 	}
 	return buf.Bytes(), nil
+}
+
+// pxRect is a box in device pixels, clipped to the image. ITS EDGES ROUND
+// OUTWARD -- the minimum floors and the maximum ceils -- because a mask that
+// rounds inward leaves a sliver of what it covers, and nothing else holds that
+// direction (quill, coop r12.1/27): Round or a plain int() would read as a
+// tidy-up and quietly turn over-masking into under-masking. A cell pins it.
+func pxRect(b box, dpr float64, bounds image.Rectangle) image.Rectangle {
+	return image.Rect(int(math.Floor(b.x0*dpr)), int(math.Floor(b.y0*dpr)),
+		int(math.Ceil(b.x1*dpr)), int(math.Ceil(b.y1*dpr))).Intersect(bounds)
 }
 
 // inEveryContext runs fn in the current browsing context and then in every
@@ -514,23 +527,39 @@ func (d *Driver) inEveryContext(ctx context.Context, session string, depth int, 
 	return nil
 }
 
-// unmatched is every declared selector that matched nothing in any context,
-// said as a list so a reader is told it rather than left to notice a zero.
+// unmatched is every declared selector the browser accepted that matched
+// nothing in any context; invalid is every one it refused to parse. Each is
+// said as a list, so a reader is told it rather than left to notice a zero.
 func unmatched(sels []string, ms []Match) []string {
 	out := []string{}
 	for _, s := range sels {
-		n, bad := 0, false
-		for _, m := range ms {
-			if m.Selector == s {
-				n += m.Count
-				bad = bad || m.Invalid != ""
-			}
-		}
-		if n == 0 || bad {
+		n, bad := tally(s, ms)
+		if n == 0 && !bad {
 			out = append(out, s)
 		}
 	}
 	return out
+}
+
+func invalid(sels []string, ms []Match) []string {
+	out := []string{}
+	for _, s := range sels {
+		if _, bad := tally(s, ms); bad {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func tally(sel string, ms []Match) (int, bool) {
+	n, bad := 0, false
+	for _, m := range ms {
+		if m.Selector == sel {
+			n += m.Count
+			bad = bad || m.Invalid != ""
+		}
+	}
+	return n, bad
 }
 
 // matches reads a script's [counts, invalid] answer into one Match per
