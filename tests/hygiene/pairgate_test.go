@@ -91,7 +91,9 @@ func TestNoArmSkipsForAMissingPairOnItsOwn(t *testing.T) {
 	// and guards the pair once, +1 on d4d-2's 46.
 	// 48 at R12 d7b: tests/run/redaction_test.go drives the redaction fixture's
 	// diagnosis through a real browser and guards the pair once, +1.
-	const want = 48
+	// 50 on the phase defect branch, re-cut onto v0.1.83: cmd/toy/capacity_test.go's
+	// live arm guards both halves of the pair, +2 on main's 48.
+	const want = 50
 	if sites != want {
 		t.Fatalf("%d browser arm(s) call internal/pair, want %d: an arm was added or removed "+
 			"without this figure, or lost its guard", sites, want)
