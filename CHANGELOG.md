@@ -3,6 +3,68 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.1.63 — 2026-12-10
+
+**`[redaction].sensitive`: the selectors a report must never show, typed at
+the parse** — R12 d7a (the epic's R11 Visual diagnosis, rumor#142), fable's
+head under rule 3 after plumb went silent, cut off v0.1.60 with the v0.1.62
+head merged (1a413a0, no conflict; the branch carries 0.1.61 and 0.1.62 by
+merge, so this run lands third in the stack). Cleared by quill at 2bf8f1f
+(coop r12.7/18-19) after a full gate on their box and six mutants killed by
+name; the rewrap after the clear is comment only.
+
+- **THE FIELD.** A `[redaction]` table in bindings.toml whose `sensitive`
+  array names the CSS selectors of the page elements whose contents are
+  sensitive -- a card number, a secret the toy plants. Password fields are
+  masked by their type; this is for what a type cannot say. Declared ONCE for
+  the project, `[refusal].message`'s reason one table over: what is sensitive
+  is a property of the pages, not of one action that reaches them. The sixth
+  reserved table and the fifth to take the split `[quiesce]` made at R6.2:
+  `Redaction` carries the table whole, `RedactionSensitive` is the typed half,
+  a bare table declares nothing (contents, not presence), siblings are carried.
+- **DECLARED BEFORE THE READER EXISTS** (rook's ruling, coop breakout-r12/1):
+  d1's capture lands after this field so it masks real declarations rather
+  than a field that does not exist, the shape R7.1 took for the clock fact's
+  unit. Nothing in the walk reads it; no example declares it yet (the toy's
+  planted secret is d7b's fixture).
+- **WHAT IS REFUSED, AT THE PARSE AND BY NAME:** decl's own words for a scalar
+  and a non-string element at its index, and this package's for the one shape
+  decl cannot see -- an empty or whitespace selector, which matches nothing
+  and masks nothing. The whitespace read is new to the file and said so
+  (quill, r12.7/3). **THE CARRIED SELECTOR IS THE TRIMMED ONE** (rook's
+  ruling, r12.7/14, on quill's measurement at /13): CSS ignores edge
+  whitespace, whether chromedriver's css strategy does is a live fact, and
+  trimming here keeps that fact from ever reaching d1.
+- **WHAT IS NOT REFUSED, DELIBERATELY:** a selector declared twice -- the
+  duplicates this schema refuses are lookup keys, and a selector is not a key;
+  masking twice is masking once (quill, r12.7/3; the first commit's duplicate
+  refusal was dropped). And whether a selector MATCHES a page -- a live fact,
+  the capture's to say frame by frame -- so no validate ARM is added and the
+  arm count does not move: `rumor validate` refuses a malformed table by the
+  parser's words and a well-formed one validates with every arm accounted.
+- **THE ASYMMETRY WITH `[deadline].instants` IS HELD BY A CELL** (rook, r12.7/4;
+  quill, /5): an empty selector is refused (a mask that masks nothing is a hole
+  in a report, which is safety) while an empty instant is accepted (an instant
+  nothing reads is only inert). Both assertions in one function named for the
+  property, so harmonizing either way fails by name; both harmonizations
+  driven and killed.
+- **ARMS AND MUTANTS:** internal/bindings' cell (carried in order and trimmed,
+  the sibling key, four refused shapes, the duplicate carried) and the
+  bare-table test extended; tests/validate's six cells on copies of the twin
+  (empty, non-string, scalar, duplicate, well-formed, bare), each accounting
+  for every arm; tests/hygiene's PROOF-site count 236 -> 238 with its reason.
+  Six mutants, each one change, each killed by name: the empty check dropped,
+  a dedupe added, the table left out of the reserved loop, instants made to
+  refuse empty, selectors made to accept empty, the raw selector carried.
+- **THE DOCS MOVED WITH IT:** `docs/contract.md` gains the key-table row, the
+  reserved-table row and the Revisions row (v2, decl only, no bump: the wire
+  does not move and an adapter cannot tell this row from the one before it);
+  `docs/diagnose.md`'s Redaction section is written, including what d1 still
+  owes (the mask in both the screenshot and the DOM, the token check standing).
+- **GATE** on the merged tree 1a413a0 (fable's box, -p 1): gofmt 0, vet ok,
+  lint 0, docs --check 1550 mapped, go test 45 ok and 0 FAIL; quill's on
+  2bf8f1f: 48 packages ok, rc 0.
+
 ## 0.1.62 — 2026-12-09
 
 **`examples/wrong-rule`: a statute that is deliberately wrong, so an
