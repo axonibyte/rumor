@@ -62,6 +62,15 @@ func Render(w io.Writer, r *Report, framesDir string) error {
 	for i, f := range r.Findings {
 		findingAt[f.Position] = append(findingAt[f.Position], i)
 	}
+	// anchor marks the FIRST timeline entry at each position a finding sits
+	// at, so id="pos-N" is emitted once (quill, coop r12.3/10 O4).
+	anchor := map[int]bool{}
+	seen := map[int]bool{}
+	for i, e := range r.Timeline {
+		if len(findingAt[e.Position]) > 0 && !seen[e.Position] {
+			anchor[i], seen[e.Position] = true, true
+		}
+	}
 	var embedErr error
 	funcs := template.FuncMap{
 		"colour": func(actor string) template.CSS {
@@ -78,6 +87,7 @@ func Render(w io.Writer, r *Report, framesDir string) error {
 			return im
 		},
 		"findingsAt": func(pos int) []int { return findingAt[pos] },
+		"anchor":     func(i int) bool { return anchor[i] },
 		"unheard":    func(s *browser.StepCapture) bool { return s.NetworkFaults == nil },
 		"show":       func(v any) string { return fmt.Sprint(v) },
 		"recorded": func(s *string) string {
@@ -126,8 +136,16 @@ func embed(f browser.Frame, framesDir string) (pageImage, error) {
 	b := src.Bounds()
 	out := raw
 	im.Label = "full capture"
-	if b.Dx() > MaxImageWidth {
-		small := shrink(src, MaxImageWidth)
+	// THE BOUND IS IN CSS PIXELS, not device pixels (quill, coop r12.3/8): a
+	// hidpi capture at Scale 2 is twice as wide in the PNG as on the page, and a
+	// viewport frame is never reduced however dense its display. A reduced
+	// frame keeps the same density: MaxImageWidth CSS pixels at its Scale.
+	scale := f.Scale
+	if scale <= 0 {
+		scale = 1
+	}
+	if float64(b.Dx())/scale > MaxImageWidth {
+		small := shrink(src, int(MaxImageWidth*scale))
 		var enc bytes.Buffer
 		if err := png.Encode(&enc, small); err != nil {
 			return im, err
@@ -236,7 +254,7 @@ pre{white-space:pre-wrap;background:#f7f7f7;padding:.5em}
 </div>{{end}}
 
 <h2 id="timeline">Timeline</h2>
-{{range $i, $e := .Timeline}}<div class="row" id="entry-{{$i}}">{{if not (findingsAt $e.Position)}}{{else}}<span id="pos-{{$e.Position}}"></span>{{end}}
+{{range $i, $e := .Timeline}}<div class="row" id="entry-{{$i}}">{{if anchor $i}}<span id="pos-{{$e.Position}}"></span>{{end}}
 <span class="tag">{{$e.Position}}</span> <span class="tag">{{$e.Kind}}</span> <span class="actor" style="color:{{colour $e.Actor}}">{{$e.Actor}}</span>
 {{range findingsAt $e.Position}} <a href="#finding-{{.}}">finding {{.}}</a>{{end}}
 {{with $e.Advance}}<div class="banner">the clock advanced to {{.To}}</div>{{end}}

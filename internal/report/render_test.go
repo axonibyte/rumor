@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"forge.axonibyte.com/axonibyte/rumor/internal/browser"
+	"forge.axonibyte.com/axonibyte/rumor/internal/explain"
 	"forge.axonibyte.com/axonibyte/rumor/internal/ledger"
 )
 
@@ -173,8 +174,10 @@ func TestASnapshotIsLinkedNeverRendered(t *testing.T) {
 	if strings.Contains(page, "SNAPSHOT-TEXT-77") || strings.Contains(page, "p{font-size:0}") {
 		t.Fatalf("the captured page's markup reached the report")
 	}
-	if !strings.Contains(page, `href="frames/0001-after.html"`) {
-		t.Errorf("the DOM snapshot is not linked")
+	// The appendix's frame index ALSO links every snapshot file, so the arm
+	// reads the caption's own link, not any href (quill, coop r12.3/10 O3).
+	if !strings.Contains(page, `-- <a href="frames/0001-after.html">DOM snapshot</a></figcaption>`) {
+		t.Errorf("the frame's caption does not link its DOM snapshot")
 	}
 }
 
@@ -199,5 +202,85 @@ func TestThePageKeepsUnheardQuietAndPlantedApart(t *testing.T) {
 	}
 	if EstimatePages(r) < 1+len(r.Findings) {
 		t.Errorf("the page estimate %d is below one page per finding plus a cover", EstimatePages(r))
+	}
+}
+
+// A HIDPI VIEWPORT FRAME IS NOT REDUCED (quill, coop r12.3/8 O1): the bound is
+// in CSS pixels, so a 1000-CSS-pixel viewport captured at Scale 2 -- 2000 PNG
+// pixels -- embeds whole, while a 1500-CSS-pixel full page at Scale 2 is
+// reduced to MaxImageWidth CSS pixels at the same density.
+func TestAHidpiViewportFrameIsNotReduced(t *testing.T) {
+	dir := t.TempDir()
+	writePNG(t, dir, "hidpi-view.png", 2000, 400)
+	writePNG(t, dir, "hidpi-full.png", 3000, 600)
+	in := fixture()
+	in.Steps = []browser.StepCapture{
+		{Actor: "dana", Position: 4, Step: 1, Kind: "navigate", After: browser.Frame{PNG: "hidpi-view.png", Scale: 2}},
+		{Actor: "dana", Position: 5, Step: 2, Kind: "navigate", After: browser.Frame{PNG: "hidpi-full.png", Scale: 2}},
+	}
+	page := renderString(t, must(Build(in)), dir)
+	sizes := decodedSizes(t, page)
+	view, full := false, false
+	for _, s := range sizes {
+		view = view || s == [2]int{2000, 400}
+		full = full || s == [2]int{2 * MaxImageWidth, 512}
+	}
+	if !view {
+		t.Errorf("a 1000-CSS-pixel viewport at Scale 2 was reduced: %v", sizes)
+	}
+	if !full {
+		t.Errorf("a 1500-CSS-pixel page at Scale 2 was not reduced to %d device pixels: %v", 2*MaxImageWidth, sizes)
+	}
+	if strings.Contains(page, "reduced from 2000x400") {
+		t.Errorf("the hidpi viewport frame is captioned as reduced")
+	}
+}
+
+// findingReport is a rendered model with a finding whose derivation fell to a
+// statute's DEFAULT row, two timeline entries at its position, an unrecorded
+// version and a timing row: the findings block's fields, reached for real.
+func findingReport(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	in := fixture()
+	in.Meta.Version = nil // this run did not record its version
+	in.Steps = []browser.StepCapture{
+		{Actor: "dana", Position: 4, Step: 1, Kind: "navigate"},
+		{Actor: "dana", Position: 4, Step: 2, Kind: "navigate"},
+	}
+	r := must(Build(in))
+	r.Findings = []Finding{{Rule: "seat-count", Actor: "dana", Position: 4, Verdict: 3, Observed: 4,
+		Derivation: &explain.Derivation{Verdict: explain.Verdict{Says: "3",
+			Rules: []explain.RuleLine{{Module: "statute.seats", Row: 17, Default: true}}}}}}
+	r.Timings = []TimingRow{{Actor: "dana", Nth: 1, Action: "TIMING-ACTION-41"}}
+	return renderString(t, r, dir)
+}
+
+// THE FINDINGS BLOCK IS ARMED (quill, coop r12.3/9 O2): the rule, the default
+// row named as one, the link from the finding to its position and back, an
+// unrecorded value read as such, and d6's timing rows.
+func TestAFindingRendersWithItsStatuteAndLinks(t *testing.T) {
+	page := findingReport(t)
+	for _, want := range []string{
+		`<div class="finding" id="finding-0">`,
+		"seat-count",
+		"statute.seats:17 (default row: no clause matched)",
+		`<a href="#pos-4">position 4</a>`,
+		`<a href="#finding-0">finding 0</a>`,
+		"<tr><th>version</th><td>not recorded by this run</td></tr>",
+		"TIMING-ACTION-41",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page lacks %q", want)
+		}
+	}
+}
+
+// AN ANCHOR IS EMITTED ONCE (quill, coop r12.3/10 O4): a position holding a
+// finding and several timeline entries gets one id, on its first entry.
+func TestAPositionAnchorIsUnique(t *testing.T) {
+	page := findingReport(t)
+	if n := strings.Count(page, `id="pos-4"`); n != 1 {
+		t.Fatalf(`id="pos-4" appears %d times, want 1`, n)
 	}
 }

@@ -84,9 +84,10 @@ through `html/template` and is escaped. The page follows the epic's order:
      selectors that matched nothing, and the frame index.
 
 **A frame is shown as legible as it was captured.** A viewport capture is
-embedded at its own resolution and never reduced; only a frame wider than
-1280 pixels -- a full-page capture -- is scaled, to that width, and its caption
-says so and names the full file under `frames/`. A frame with no file shows
+embedded at its own resolution and never reduced, on a hidpi display too:
+the bound is 1280 CSS pixels, not device pixels. Only a frame wider than that
+-- a full-page capture -- is scaled, to that width at its own pixel density,
+and its caption says so and names the full file under `frames/`. A frame with no file shows
 why where the picture would be. **A DOM snapshot is linked and never
 rendered**, so no captured page's markup or styles can reach the report's own
 layout. Two renders of one report are byte-identical.
