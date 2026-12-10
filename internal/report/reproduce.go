@@ -178,6 +178,14 @@ type TimingRow struct {
 	Kind     string              `json:"kind"`
 	Original *browser.StepTiming `json:"original"`
 	Replay   *browser.StepTiming `json:"replay"`
+
+	// OriginalDrove and ReplayDrove say whether that run drove this step at
+	// all. A nil side means two OPPOSITE things without them: a step the run
+	// never drove, and a step it drove whose timing is unmeasured
+	// (StepCapture.Timing: nil means unmeasured, never zero time). quill,
+	// coop r12.3/26-27.
+	OriginalDrove bool `json:"original_drove"`
+	ReplayDrove   bool `json:"replay_drove"`
 }
 
 // SideBySide pairs the original run's captured steps with the replay's.
@@ -204,9 +212,10 @@ func SideBySide(original, replay []browser.StepCapture) []TimingRow {
 	rows := []TimingRow{}
 	for _, k := range oOrder {
 		o := oAt[k]
-		row := TimingRow{Actor: k.actor, Nth: k.nth, Action: o.Action, Kind: o.Kind, Original: o.Timing}
+		row := TimingRow{Actor: k.actor, Nth: k.nth, Action: o.Action, Kind: o.Kind,
+			Original: o.Timing, OriginalDrove: true}
 		if r, ok := rAt[k]; ok {
-			row.Replay = r.Timing
+			row.Replay, row.ReplayDrove = r.Timing, true
 		}
 		rows = append(rows, row)
 	}
@@ -215,7 +224,8 @@ func SideBySide(original, replay []browser.StepCapture) []TimingRow {
 			continue
 		}
 		r := rAt[k]
-		rows = append(rows, TimingRow{Actor: k.actor, Nth: k.nth, Action: r.Action, Kind: r.Kind, Replay: r.Timing})
+		rows = append(rows, TimingRow{Actor: k.actor, Nth: k.nth, Action: r.Action, Kind: r.Kind,
+			Replay: r.Timing, ReplayDrove: true})
 	}
 	return rows
 }

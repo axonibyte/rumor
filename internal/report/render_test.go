@@ -355,10 +355,13 @@ func TestEveryBlockOfThePageReadsItsValue(t *testing.T) {
 	capture := 3 * time.Millisecond
 	r.Timings = []TimingRow{
 		{Actor: "dana", Nth: 1, Action: "look", Kind: "navigate",
-			Original: &browser.StepTiming{Action: 12 * time.Millisecond, Capture: &capture},
-			Replay:   &browser.StepTiming{Action: 14 * time.Millisecond}},
+			Original:      &browser.StepTiming{Action: 12 * time.Millisecond, Capture: &capture},
+			Replay:        &browser.StepTiming{Action: 14 * time.Millisecond},
+			OriginalDrove: true, ReplayDrove: true},
 		{Actor: "dana", Nth: 2, Action: "count", Kind: "read",
-			Original: &browser.StepTiming{Action: 5 * time.Millisecond}},
+			Original: &browser.StepTiming{Action: 5 * time.Millisecond}, OriginalDrove: true},
+		// driven by both runs, timed by neither: unmeasured, NOT "not driven"
+		{Actor: "dana", Nth: 3, Action: "wait", Kind: "wait", OriginalDrove: true, ReplayDrove: true},
 	}
 	page := renderString(t, r, dir)
 	wholeLines(t, r, page)
@@ -424,6 +427,7 @@ func wholeLines(t *testing.T, r *Report, page string) {
 		// d6's timings, all three states of a side
 		`<tr><td>dana</td><td>1</td><td>look</td><td>navigate</td><td>action 12ms, capture 3ms</td><td>action 14ms, capture off</td></tr>`,
 		`<tr><td>dana</td><td>2</td><td>count</td><td>read</td><td>action 5ms, capture off</td><td>not driven in this run</td></tr>`,
+		`<tr><td>dana</td><td>3</td><td>wait</td><td>wait</td><td>driven, not timed</td><td>driven, not timed</td></tr>`,
 	} {
 		if !regexp.MustCompile(re).MatchString(page) {
 			t.Errorf("the page lacks the whole line %s", re)

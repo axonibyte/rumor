@@ -193,11 +193,16 @@ func shrink(src image.Image, w int) *image.RGBA {
 // timing is one side of a d6 timing row in words. fmt's default printed a
 // struct dump -- "&{14ms <nil>}" -- with the capture-off state as "<nil>";
 // d6's distinction between "took no time" and "took no frame" (quill, coop
-// r12.6/3) is said here as "capture off". A nil side is a step that run never
-// drove (SideBySide's rows only one run has).
-func timing(t *browser.StepTiming) string {
-	if t == nil {
+// r12.6/3) is said here as "capture off". A side whose run never drove the
+// step -- SideBySide's rows only one run has -- reads "not driven in this
+// run"; a nil side of a step the run DID drive is unmeasured and reads so,
+// never as "not driven" (quill, coop r12.3/26-27).
+func timing(t *browser.StepTiming, drove bool) string {
+	if !drove {
 		return "not driven in this run"
+	}
+	if t == nil {
+		return "driven, not timed"
 	}
 	if t.Capture == nil {
 		return fmt.Sprintf("action %s, capture off", t.Action)
@@ -288,7 +293,7 @@ pre{white-space:pre-wrap;background:#f7f7f7;padding:.5em}
 
 {{if .Timings}}<h2 id="timings">Per-action timing, original beside replay</h2>
 <table><tr><th>actor</th><th>#</th><th>action</th><th>kind</th><th>original</th><th>replay</th></tr>
-{{range .Timings}}<tr><td>{{.Actor}}</td><td>{{.Nth}}</td><td>{{.Action}}</td><td>{{.Kind}}</td><td>{{timing .Original}}</td><td>{{timing .Replay}}</td></tr>{{end}}</table>{{end}}
+{{range .Timings}}<tr><td>{{.Actor}}</td><td>{{.Nth}}</td><td>{{.Action}}</td><td>{{.Kind}}</td><td>{{timing .Original .OriginalDrove}}</td><td>{{timing .Replay .ReplayDrove}}</td></tr>{{end}}</table>{{end}}
 
 <h2 id="appendix">Appendix</h2>
 <h3>venire</h3><p>{{with .Appendix.Venire}}{{range $i, $v := .}}{{if $i}}, {{end}}{{$v}}{{end}}{{else}}not recorded by this run{{end}}</p>

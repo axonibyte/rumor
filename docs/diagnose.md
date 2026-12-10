@@ -122,7 +122,10 @@ still timed step by step, its `capture_ns` is `null` rather than zero, and
 each of its frames says `not captured: this run's capture was off` and
 writes no file. The report sets the two runs' timings side by side, a step
 matched by actor and by its place among that actor's steps; a step only one
-run drove has a `null` on the other side.
+run drove has a `null` on the other side. A `null` side alone is therefore
+ambiguous -- not driven, or driven and unmeasured -- so each row also carries
+`original_drove` and `replay_drove`, and the page reads the two apart: "not
+driven in this run" beside "driven, not timed".
 
 **The latency fixture is a page built to diverge under capture and only under
 capture** (`internal/browser/capture_test.go`, `fleetingPage`): its `#go` form

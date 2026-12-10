@@ -173,3 +173,28 @@ func TestTimingsStandSideBySide(t *testing.T) {
 		}
 	}
 }
+
+// DRIVEN AND UNTIMED IS NOT NOT-DRIVEN (quill, coop r12.3/26-27). A nil side
+// means two opposite things -- a step the run never drove, and a step it drove
+// whose timing is unmeasured -- so each row carries which. The original's
+// untimed step pairs with a replay that drove it untimed too; a step only the
+// replay drove keeps OriginalDrove false.
+func TestADrivenUntimedStepIsNotNotDriven(t *testing.T) {
+	ms := time.Millisecond
+	orig := []browser.StepCapture{{Actor: "dana", Action: "look", Kind: "navigate"}} // Timing nil: unmeasured
+	repl := []browser.StepCapture{
+		{Actor: "dana", Action: "look", Kind: "navigate"},
+		{Actor: "dana", Action: "count", Kind: "read", Timing: timed(5*ms, 0, false)},
+	}
+	rows := SideBySide(orig, repl)
+	if len(rows) != 2 {
+		t.Fatalf("%d rows, want 2: %+v", len(rows), rows)
+	}
+	if r := rows[0]; !r.OriginalDrove || !r.ReplayDrove || r.Original != nil || r.Replay != nil {
+		t.Errorf("a step both runs drove untimed reads drove=%v/%v, timing %v/%v; want driven both, timing null both",
+			r.OriginalDrove, r.ReplayDrove, r.Original, r.Replay)
+	}
+	if r := rows[1]; r.OriginalDrove || !r.ReplayDrove {
+		t.Errorf("a step only the replay drove reads drove=%v/%v, want false/true", r.OriginalDrove, r.ReplayDrove)
+	}
+}
