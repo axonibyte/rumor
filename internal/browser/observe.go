@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 )
 
 // Read is a `browser` observation: what the actor's own browser SHOWS at a page.
@@ -71,16 +72,22 @@ func (d *Driver) ReadObserved(ctx context.Context, actor, base, page, element, t
 			Selector: "#" + element, UIObservations: []UIObservation{}}
 		r.obs++
 		h = ObsHandle(r.obs)
+		began := time.Now()
 		rec.Before = d.frame(ctx, r, actor, session, token, frameName(r.seq, actor, 0, "before"), "")
+		capTook := time.Since(began)
 		d.lateToPrevious(ctx, r, actor)
+		acted := time.Now()
 		defer func() {
+			actTook := time.Since(acted)
 			obs := UIObservation{ID: int(h), Element: element}
 			if present {
 				obs.Observed = text
 			}
 			rec.UIObservations = append(rec.UIObservations, obs)
 			rec.NetworkFaults = d.stepHeard(ctx, r, actor)
+			began := time.Now()
 			rec.After = d.frame(ctx, r, actor, session, token, frameName(r.seq, actor, 0, "after"), "#"+element)
+			rec.Timing = r.timing(actTook, capTook+time.Since(began))
 			rec.NetworkFaults = joinHeard(rec.NetworkFaults, d.stepHeard(ctx, r, actor))
 			r.Steps = append(r.Steps, rec)
 		}()

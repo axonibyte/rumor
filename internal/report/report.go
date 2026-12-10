@@ -71,9 +71,9 @@ type Cover struct {
 	Profile string   `json:"profile"`
 	Mode    string   `json:"mode"` // "shrunk" or "full"
 
-	// Reproduction is d6's, and null until d6 fills it: null reads "not
-	// checked", never "reproduced".
-	Reproduction *string `json:"reproduction"`
+	// Reproduction is d6's (Compare), and null until a replay fills it: null
+	// reads "not checked", never "reproduced".
+	Reproduction *Reproduction `json:"reproduction"`
 
 	// NotRecorded names each input this run did not produce, so its absence
 	// is said on the cover rather than read off an empty section.

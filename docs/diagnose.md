@@ -63,7 +63,38 @@ Not yet written.
 
 ## The reproduction check
 
-Not yet written.
+**A report says whether a replay of its run found the same findings, and
+when it did not, whether capture latency can be the reason** (R12 d6,
+`internal/report/reproduce.go`). A capture takes two frames around every step
+it records -- measured at roughly 0.55 to 0.65 seconds a step on one development box,
+against tens of milliseconds for the step itself -- so a page whose state
+moves on a timer can read differently under capture than without it. The
+cover states the comparison in one of three verdicts:
+
+* **exactly** -- the same findings, by rule, actor and position;
+* **different** -- the sets differ; the report lists what was LOST (found
+  only in the original), GAINED (found only in the replay) and MOVED (the
+  same rule on the same actor at another position, both positions given). A
+  moved finding is the same finding observed at another moment, so it is
+  never shown as one lost and one gained;
+* **none** -- the replay found nothing.
+
+When the verdict is not exactly, the cover names capture latency as the
+likely variable ONLY if at least one of the two runs captured. When neither
+did, it says latency is ruled out, never guessed.
+
+**Every recorded step is timed, its action apart from its capture.** A
+`StepCapture` carries `timing`: `action_ns` is the step's own call, and
+`capture_ns` is its before frame plus its after frame. A `null` timing means
+unmeasured. A run recorded with its capture off (`Recorder.NoFrames`) is
+still timed step by step, its `capture_ns` is `null` rather than zero, and
+each of its frames says `not captured: this run's capture was off` and
+writes no file. The report sets the two runs' timings side by side, a step
+matched by actor and by its place among that actor's steps; a step only one
+run drove has a `null` on the other side.
+
+The replay itself is run by the command line (d4); until then the comparison
+and the timings are what this package provides.
 
 ## Redaction
 

@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -872,5 +873,105 @@ func TestACapturePlacesNoRealm(t *testing.T) {
 	}
 	if len(realms) == 0 {
 		t.Errorf("the walk's boundary after a captured navigation reports no new document: the capture placed it")
+	}
+}
+
+// A CAPTURED STEP IS TIMED, ITS ACTION APART FROM ITS FRAMES (R12 d6): both
+// figures present, and the action holds the wait but no frame -- so a wait
+// step's action is at least the wait it measured and is under the capture,
+// which on any box takes two frames of rendering, encoding and masking. An
+// observe step is timed too.
+func TestACapturedStepIsTimedActionApartFromCapture(t *testing.T) {
+	ctx, d, base := capSession(t)
+	// WARM FIRST, so opening the actor's session is not inside the flow timed
+	// below and the wall clock holds the steps alone.
+	if _, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("warm", nav("/form"))); err != nil {
+		t.Fatal(err)
+	}
+	r := &Recorder{Dir: t.TempDir(), Screenshots: true}
+	d.Record(r)
+	began := time.Now()
+	if _, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("timed", nav("/form"),
+		map[string]any{"step": "wait", "until": "status"})); err != nil {
+		t.Fatal(err)
+	}
+	wall := time.Since(began)
+	if _, _, _, _, err := d.ReadObserved(ctx, "alice", base, "/form", "status", capTok); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Steps) != 3 {
+		t.Fatalf("captured %d steps, want 3", len(r.Steps))
+	}
+	for _, s := range r.Steps {
+		if s.Timing == nil || s.Timing.Capture == nil || s.Timing.Action <= 0 || *s.Timing.Capture <= 0 {
+			t.Fatalf("step %d (%s) is not timed whole: %+v", s.Step, s.Kind, s.Timing)
+		}
+	}
+	// THE TIMINGS ACCOUNT FOR THE FLOW: each step's action plus its capture,
+	// summed, is most of the wall clock around the call. A capture that left
+	// a frame out would leave about half of it unaccounted for; what is left
+	// outside any step is the driver's bookkeeping between them.
+	var summed time.Duration
+	for _, s := range r.Steps[:2] {
+		summed += s.Timing.Action + *s.Timing.Capture
+	}
+	if summed < wall*3/4 || summed > wall {
+		t.Errorf("the two steps' timings sum to %v against a flow of %v", summed, wall)
+	}
+	w := r.Steps[1]
+	if w.Wait == nil || w.Timing.Action < w.Wait.Duration {
+		t.Errorf("the wait step's action %v does not hold its wait %+v", w.Timing.Action, w.Wait)
+	}
+	// Outside its wait, a wait step's action is the driver's own bookkeeping,
+	// microseconds; ONE frame is half the capture. So what the action holds
+	// beyond the wait staying under a quarter of the capture rules out a frame
+	// inside it, on a fast box or a loaded one, without a figure tuned to this
+	// one.
+	if extra := w.Timing.Action - w.Wait.Duration; extra >= *w.Timing.Capture/4 {
+		t.Errorf("the wait step's action holds %v beyond its wait, against a capture of %v: a frame is being "+
+			"timed as the action", extra, *w.Timing.Capture)
+	}
+	raw, _ := json.Marshal(w)
+	if !regexp.MustCompile(`"timing":\{"action_ns":[1-9][0-9]*,"capture_ns":[1-9][0-9]*\}`).Match(raw) {
+		t.Errorf("the step's timing serialises as %s", raw)
+	}
+}
+
+// A RUN WITH ITS CAPTURE OFF IS STILL TIMED, AND SAYS IT TOOK NO FRAME: the
+// capture is null rather than zero, every frame carries the note, and nothing
+// is written. Both halves are asserted, the null in the json AND no file on
+// disk, because a frame that wrote a file and dropped its name would read off
+// the struct alone as not captured.
+func TestARunWithCaptureOffIsTimedAndTakesNoFrame(t *testing.T) {
+	ctx, d, base := capSession(t)
+	dir := t.TempDir()
+	r := &Recorder{Dir: dir, Screenshots: true, NoFrames: true}
+	d.Record(r)
+	if _, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("untimed", nav("/form"),
+		map[string]any{"step": "wait", "until": "status"})); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, _, err := d.ReadObserved(ctx, "alice", base, "/form", "status", capTok); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Steps) != 3 {
+		t.Fatalf("recorded %d steps with capture off, want 3", len(r.Steps))
+	}
+	for _, s := range r.Steps {
+		if s.Timing == nil || s.Timing.Action <= 0 || s.Timing.Capture != nil {
+			t.Errorf("step %d (%s) with capture off is timed %+v", s.Step, s.Kind, s.Timing)
+		}
+		for _, f := range []Frame{s.Before, s.After} {
+			if f.Note != "not captured: this run's capture was off" || f.HTML != "" || f.PNG != "" {
+				t.Errorf("step %d (%s) frame with capture off reads %+v", s.Step, s.Kind, f)
+			}
+		}
+		raw, _ := json.Marshal(s.Timing)
+		if !bytes.Contains(raw, []byte(`"capture_ns":null`)) {
+			t.Errorf("a capture that was off serialises as %s", raw)
+		}
+	}
+	if ents, _ := os.ReadDir(dir); len(ents) != 0 {
+		t.Errorf("capture off wrote %d file(s), first %s", len(ents), ents[0].Name())
 	}
 }

@@ -123,9 +123,12 @@ type StepCapture struct {
 	// frame outlines it; empty for a navigate.
 	Selector string `json:"selector,omitempty"`
 	// Wait is nil for a step that waits for nothing.
-	Wait   *Wait `json:"wait"`
-	Before Frame `json:"before"`
-	After  Frame `json:"after"`
+	Wait *Wait `json:"wait"`
+	// Timing is how long the step's action and its capture took (R12 d6).
+	// NIL MEANS UNMEASURED, never zero time.
+	Timing *StepTiming `json:"timing"`
+	Before Frame       `json:"before"`
+	After  Frame       `json:"after"`
 	// NetworkFaults is every console error and non-2xx response heard during
 	// the step, its capture windows excluded. NIL MEANS UNHEARD -- the actor
 	// had no Watch -- and an empty list means heard and quiet, so a reader is
@@ -172,6 +175,30 @@ func (s StepCapture) WaitSays() string {
 	return fmt.Sprintf("%q %s after %s", s.Wait.Until, met, s.Wait.Duration.Round(time.Millisecond))
 }
 
+// StepTiming is one step's time, the action apart from its capture, so a
+// replay's steps can be read beside the original's (R12 d6, rumor#142).
+type StepTiming struct {
+	// Action is the step's own call alone: the navigate, the fill, the click,
+	// the wait, the read. No frame is inside it.
+	Action time.Duration `json:"action_ns"`
+	// Capture is the before frame plus the after frame. NIL MEANS THE RUN'S
+	// CAPTURE WAS OFF (Recorder.NoFrames), so "took no time" and "took no
+	// frame" never read alike (quill, coop r12.6/3).
+	Capture *time.Duration `json:"capture_ns"`
+}
+
+// FramesOffNote is what a frame says when the run's capture was off.
+const FramesOffNote = "not captured: this run's capture was off"
+
+// timing answers a step's timing as this recorder measured it.
+func (r *Recorder) timing(action, capture time.Duration) *StepTiming {
+	t := &StepTiming{Action: action}
+	if !r.NoFrames {
+		t.Capture = &capture
+	}
+	return t
+}
+
 // Recorder is what a caller hands the driver to have every driven step
 // captured. It observes and changes nothing the flow answers.
 type Recorder struct {
@@ -183,6 +210,10 @@ type Recorder struct {
 	// Screenshots asks for PNGs. Capture's own rule still governs each one: a
 	// page carrying the token anywhere a check can reach gets none.
 	Screenshots bool
+	// NoFrames records every step and its timing and takes NO frame: a run
+	// with its capture off, timed so a replay can be read beside it (R12 d6).
+	// Each frame then carries FramesOffNote alone.
+	NoFrames bool
 	// Bound overrides CaptureBound; zero means CaptureBound.
 	Bound time.Duration
 	// boundFor, in tests, bounds one named call differently, so a hang can be
@@ -309,6 +340,9 @@ func (b box) clip(c box) (box, bool) {
 // in the frame, because a capture observes and must not change what a flow
 // answers.
 func (d *Driver) frame(ctx context.Context, r *Recorder, actor, session, token, name, outline string) (f Frame) {
+	if r.NoFrames {
+		return Frame{Note: FramesOffNote}
+	}
 	f = Frame{HTML: name + ".html", Residue: DOMResidue}
 	// A FAULT THIS CAPTURE PROVOKES IS NOT THE STEP'S (quill C1, rook's ruling
 	// at coop r12.1/10-12): the step's faults so far are kept aside, the

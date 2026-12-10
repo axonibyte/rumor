@@ -157,16 +157,20 @@ func (d *Driver) Flow(ctx context.Context, actor, base, token string,
 		// place, and what the flow answers is untouched (R12 d1).
 		capturing := d.recorder != nil && i >= req.From
 		var rec StepCapture
+		var capTook time.Duration
 		if capturing {
 			r := d.recorder
 			r.seq++
 			rec = StepCapture{Action: req.Action, Actor: actor, Position: r.position, Clock: r.clock,
 				Step: i + 1, Kind: kind, Selector: stepSelector(st),
 				UIObservations: []UIObservation{}}
+			began := time.Now()
 			rec.Before = d.frame(ctx, r, actor, session, token, frameName(r.seq, actor, i+1, "before"), rec.Selector)
+			capTook = time.Since(began)
 			d.lateToPrevious(ctx, r, actor)
 		}
 		var waited *Wait
+		acted := time.Now()
 		resp, detail, ferr, stop := func() (wire.FlowResponse, string, error, bool) {
 			switch kind {
 			case bindings.StepNavigate:
@@ -250,11 +254,14 @@ func (d *Driver) Flow(ctx context.Context, actor, base, token string,
 			}
 			return wire.FlowResponse{}, "", nil, false
 		}()
+		actTook := time.Since(acted)
 		if capturing {
 			r := d.recorder
 			rec.Wait = waited
 			rec.NetworkFaults = d.stepHeard(ctx, r, actor)
+			began := time.Now()
 			rec.After = d.frame(ctx, r, actor, session, token, frameName(r.seq, actor, i+1, "after"), "")
+			rec.Timing = r.timing(actTook, capTook+time.Since(began))
 			rec.NetworkFaults = joinHeard(rec.NetworkFaults, d.stepHeard(ctx, r, actor))
 			r.Steps = append(r.Steps, rec)
 		}
