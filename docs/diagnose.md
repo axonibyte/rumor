@@ -34,8 +34,12 @@ sensitive = ["#card-number", ".ssn", "[data-secret]"]
 **The shape is refused at the parse, by name and at the key's own path:** a
 scalar where the array was wanted, a non-string element at its index, an empty
 or whitespace-only selector (it matches nothing and masks nothing, so the
-project meant something else), and a selector declared twice. A bare
-`[redaction]` declares nothing to mask and is not a fault. `rumor validate`
+project meant something else). A selector declared twice is not a fault: a
+selector is not a lookup key, and masking twice is masking once. A bare
+`[redaction]` declares nothing to mask and is not a fault. The empty-selector
+refusal is deliberately not mirrored on `[deadline].instants`, where an empty
+name is only inert; a mask that masks nothing is a hole in a report, and one
+test holds both sides of that difference so neither can be harmonized away. `rumor validate`
 refuses a malformed table as it refuses any malformed bindings and validates a
 well-formed one with every arm accounted; no arm judges whether a selector
 MATCHES anything, because that is a fact about a live page.

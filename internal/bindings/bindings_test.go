@@ -531,17 +531,18 @@ func TestABareReservedTableIsPRESENTAndAnAbsentOneIsNIL(t *testing.T) {
 // R12 d7a (the epic's R11 Visual diagnosis). `[redaction].sensitive` is the
 // fifth typed key in a reserved table, and it takes `[refusal].message`'s shape
 // exactly: carried in order, a bare table declares nothing, a sibling key is
-// carried, and the SHAPE is refused at the key's own path. Two shapes are this
-// package's to refuse because decl cannot see them -- an empty selector and a
-// selector declared twice -- and each cell below drives one. Whether a selector
-// MATCHES a page is judged nowhere here, by design: the page is live.
+// carried, and the SHAPE is refused at the key's own path. One shape is this
+// package's to refuse because decl cannot see it -- an empty selector -- and a
+// selector declared twice is deliberately NOT refused (quill, coop r12.7/3).
+// Whether a selector MATCHES a page is judged nowhere here, by design: the page
+// is live.
 //
 // MUTANTS, each one change, each killed by the cell named: the empty check
-// dropped -> "an empty selector" and "a whitespace selector"; the duplicate
-// check dropped -> "declared twice"; the table left out of the reserved loop
-// -> "carried in order" (nothing parsed) and the bare-table test above. A
-// refused parse yields no bindings at all, so nothing is asserted about what
-// a refused list would have carried.
+// dropped -> "an empty selector" and "a whitespace selector"; a dedupe added
+// -> "declared twice" (carried as declared, three entries); the table left out
+// of the reserved loop -> "carried in order" (nothing parsed) and the
+// bare-table test above. A refused parse yields no bindings at all, so nothing
+// is asserted about what a refused list would have carried.
 func TestSensitiveSelectorsAreCarriedTypedAndTheTwoShapesDeclCannotSeeAreRefused(t *testing.T) {
 	doc := wellFormed()
 	doc["redaction"] = map[string]any{"sensitive": []any{"#card-number", ".ssn", "[data-secret]"}}
@@ -572,7 +573,6 @@ func TestSensitiveSelectorsAreCarriedTypedAndTheTwoShapesDeclCannotSeeAreRefused
 		{"a non-string element", []any{"#card-number", int64(3)}, "redaction.sensitive[1]", "wanted a string"},
 		{"an empty selector", []any{"#card-number", ""}, "redaction.sensitive[1]", "an empty selector matches nothing"},
 		{"a whitespace selector", []any{"   "}, "redaction.sensitive[0]", "an empty selector matches nothing"},
-		{"declared twice", []any{"#card-number", ".ssn", "#card-number"}, "redaction.sensitive[2]", "declared twice"},
 	} {
 		doc = wellFormed()
 		doc["redaction"] = map[string]any{"sensitive": tc.value}
@@ -584,6 +584,49 @@ func TestSensitiveSelectorsAreCarriedTypedAndTheTwoShapesDeclCannotSeeAreRefused
 		if !names(rep.Refusals, tc.path, tc.fragment) {
 			t.Errorf("%s: no refusal at %s saying %q; got %v", tc.what, tc.path, tc.fragment, rep.Refusals)
 		}
+	}
+
+	// A SELECTOR DECLARED TWICE IS ACCEPTED AND CARRIED TWICE (quill, coop
+	// r12.7/3): the duplicates this file refuses are lookup keys, where the
+	// second would silently win; a selector is not a key and masking twice is
+	// masking once, so there is nothing to refuse and nothing to dedupe here.
+	doc = wellFormed()
+	doc["redaction"] = map[string]any{"sensitive": []any{"#card-number", ".ssn", "#card-number"}}
+	if rep = Parse(doc); !rep.OK() || len(rep.Bindings.RedactionSensitive) != 3 {
+		t.Errorf("a selector declared twice: refused %v or deduped %#v, want accepted and carried as declared",
+			rep.Refusals, rep.Bindings.RedactionSensitive)
+	}
+}
+
+// TestTheAsymmetryBetweenSelectorsAndInstantsIsDeliberate holds both sides of
+// one decision in one function, so that harmonizing the two siblings EITHER
+// WAY fails by name (rook's remedy, coop r12.7/4; quill's two details, /5:
+// both assertions in one function, named for the property and not the field).
+//
+// `[redaction].sensitive` REFUSES an empty selector: a mask that masks nothing
+// is a hole in a report that no reader can see from the report, which is
+// SAFETY. `[deadline].instants` ACCEPTS an empty name: an instant nothing can
+// read is only inert, and the pairing of a name against the declared
+// observations is validate's arm 19 to refuse, not this parser's. Same shape
+// of field, same block of code, different faults -- and the difference is the
+// point, not an oversight to tidy.
+//
+// MUTANTS, each one change, each killed here by name: the empty check added
+// to `instants` (harmonized toward refusing) -> "an empty instant is only
+// inert" fails; the empty check dropped from `sensitive` (harmonized toward
+// accepting) -> "an empty selector is a safety hole" fails.
+func TestTheAsymmetryBetweenSelectorsAndInstantsIsDeliberate(t *testing.T) {
+	doc := wellFormed()
+	doc["redaction"] = map[string]any{"sensitive": []any{""}}
+	if rep := Parse(doc); rep.OK() || !names(rep.Refusals, "redaction.sensitive[0]", "masks nothing") {
+		t.Errorf("an empty selector is a safety hole and must be refused at its index; got OK=%v %v", rep.OK(), rep.Refusals)
+	}
+	doc = wellFormed()
+	doc["deadline"] = map[string]any{"instants": []any{""}}
+	rep := Parse(doc)
+	if !rep.OK() || len(rep.Bindings.DeadlineInstants) != 1 {
+		t.Errorf("an empty instant is only inert and is accepted at the parse (its pairing is arm 19's); got OK=%v %v %#v",
+			rep.OK(), rep.Refusals, rep.Bindings.DeadlineInstants)
 	}
 }
 

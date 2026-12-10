@@ -315,8 +315,9 @@ type Bindings struct {
 	DeadlineInstants []string
 	Seeding          map[string]any
 	// Redaction stays the RESERVED MAP for anything the table carries beyond
-	// the selectors, the fifth table to take the split [quiesce] made at R6.2.
-	// RedactionSensitive is the typed half, which is what R12 d7a adds.
+	// the selectors: the sixth reserved table and the fifth to take the split
+	// [quiesce] made at R6.2 (seeding is carried whole). RedactionSensitive is
+	// the typed half, which is what R12 d7a adds.
 	Redaction map[string]any
 	// RedactionSensitive is THE SELECTORS A REPORT MUST NEVER SHOW: CSS
 	// selectors naming the page elements whose contents are sensitive -- a
@@ -334,10 +335,11 @@ type Bindings struct {
 	// than a field that does not exist. Nothing in the walk reads it.
 	//
 	// THE SHAPE IS REFUSED HERE AND THE MATCH IS JUDGED NOWHERE: an empty or
-	// whitespace selector and a selector declared twice are refused at the
-	// key's own path beside decl's own refusals of a scalar and a non-string
-	// element; whether a selector matches anything is a fact about a live page
-	// and is the capture's to say, frame by frame.
+	// whitespace selector is refused at its own index beside decl's own
+	// refusals of a scalar and a non-string element; a selector declared
+	// twice is carried, because a selector is not a lookup key and masking
+	// twice is masking once; whether a selector matches anything is a fact
+	// about a live page and is the capture's to say, frame by frame.
 	RedactionSensitive []string
 
 	// Uses is the project's ASK: the faults, volume targets and upgrades it
@@ -916,27 +918,39 @@ func Parse(doc map[string]any) Report {
 				// OPTIONAL AT THE PARSE and a bare table declares nothing to
 				// mask, the reserved-table convention (contents, not presence;
 				// coop rumor/1359). `decl.Strings` refuses a scalar and a
-				// non-string element at the key's own path; the two shapes
-				// decl cannot see are refused here, each at its own index: an
-				// EMPTY selector, because "" and "   " match nothing and mask
-				// nothing, so a project writing one meant something else; and
-				// a selector DECLARED TWICE, because the second is a copy that
-				// can drift from the first and masks nothing the first does
-				// not. A selector that matches no page is NOT a fault here: the
-				// page is live and the capture is the reader that has it.
-				seen := map[string]bool{}
+				// non-string element at the key's own path; ONE shape decl
+				// cannot see is refused here, at its own index: an EMPTY
+				// selector, because "" and "   " match nothing and mask
+				// nothing, so a project writing one meant something else.
+				//
+				// THE WHITESPACE READ IS NEW TO THIS FILE (quill, coop
+				// r12.7/3): nothing else here trims, because every other
+				// string is a NAME looked up somewhere and a name with a
+				// space in it fails its lookup by itself. A selector is
+				// looked up on a live page by a browser that trims nothing,
+				// so "   " would be sent and would match nothing, silently.
+				//
+				// AND THE SIBLING IS DIFFERENT ON PURPOSE: `[deadline].instants`
+				// accepts an empty name, because an instant nothing reads is
+				// only inert; a selector that masks nothing is a hole in a
+				// report, which is SAFETY. The asymmetry is held by a cell
+				// that asserts both sides in one place (bindings_test.go,
+				// TestTheAsymmetryBetweenSelectorsAndInstantsIsDeliberate), so
+				// harmonizing either way fails by name.
+				//
+				// A SELECTOR DECLARED TWICE IS NOT REFUSED (quill, r12.7/3):
+				// the duplicates this file refuses are LOOKUP KEYS, where the
+				// second would silently win; a selector is not a key and
+				// masking twice is masking once. Both entries are carried as
+				// declared. A selector that matches no page is not a fault
+				// here either: the page is live and the capture has it.
 				var kept []string
 				for i, sel := range t.Strings("sensitive", false) {
-					key := fmt.Sprintf("sensitive[%d]", i)
 					if strings.TrimSpace(sel) == "" {
-						t.Refuse(key, "an empty selector matches nothing and masks nothing; name the element or drop the entry")
+						t.Refuse(fmt.Sprintf("sensitive[%d]", i),
+							"an empty selector matches nothing and masks nothing; name the element or drop the entry")
 						continue
 					}
-					if seen[sel] {
-						t.Refuse(key, fmt.Sprintf("%q declared twice: a selector masks once, and the second entry is a copy that can drift", sel))
-						continue
-					}
-					seen[sel] = true
 					kept = append(kept, sel)
 				}
 				b.RedactionSensitive = kept

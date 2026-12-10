@@ -1972,8 +1972,8 @@ func TestArm19Cell8PairsOnlyTheBrowserContext(t *testing.T) {
 // R12 d7a's half of `rumor validate`: `[redaction].sensitive` is TYPED at the
 // parse (docs/contract.md, Bindings schema), so a malformed table is refused as
 // any malformed bindings file is -- by the parser's own words, at the key's own
-// path -- and a well-formed one validates with every arm accounted. NO ARM IS
-// ADDED, deliberately: whether a selector matches anything is a fact about a
+// path -- and a well-formed one validates with every arm accounted; a selector
+// declared twice is not a fault (quill, coop r12.7/3). NO ARM IS ADDED, deliberately: whether a selector matches anything is a fact about a
 // live page, which no static arm can read; the capture that has the page is the
 // reader (d1), and the fixture that proves a planted secret reaches no report
 // is d7b's in attaint.
@@ -1986,7 +1986,7 @@ func TestAMalformedSensitiveSelectorIsRefusedByNameAndAWellFormedOneValidates(t 
 		{"an empty selector", "\n[redaction]\nsensitive = [\"#card-number\", \"\"]\n", "redaction.sensitive[1]", 1},
 		{"a non-string element", "\n[redaction]\nsensitive = [\"#card-number\", 3]\n", "redaction.sensitive[1]", 1},
 		{"a scalar where the array was wanted", "\n[redaction]\nsensitive = \"#card-number\"\n", "redaction.sensitive", 1},
-		{"a selector declared twice", "\n[redaction]\nsensitive = [\"#card-number\", \".ssn\", \"#card-number\"]\n", "redaction.sensitive[2]", 1},
+		{"a selector declared twice (not a key: accepted)", "\n[redaction]\nsensitive = [\"#card-number\", \".ssn\", \"#card-number\"]\n", "", 0},
 		{"a well-formed declaration", "\n[redaction]\nsensitive = [\"#card-number\", \".ssn\", \"[data-secret]\"]\n", "", 0},
 		{"a bare table", "\n[redaction]\n", "", 0},
 	}
