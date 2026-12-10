@@ -3,6 +3,43 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.1.68 — 2026-12-10
+
+**The diagnosis report as a page: one self-contained HTML file, every block of
+it read** -- R12 d3 (rumor#142), cleared by quill at 4f9126b (coop r12.3/32-33)
+after six rounds. Cut off v0.1.67's d6 (835e45a) and carrying v0.1.67
+(1a2b446) by merge, so it lands after 0.1.67 (PR 151).
+
+- **ONE FILE, NOTHING OUTSIDE IT.** `report.Render` writes `report.html` from
+  the report model in the epic's layout order -- cover, findings, timeline,
+  per-actor sections, appendix -- through `html/template`, so every string
+  from the run is escaped; no script, styles inline, frames as data URIs,
+  print rules beside screen rules. A DOM snapshot is LINKED, never rendered,
+  so no captured page's markup or CSS reaches the report's layout.
+- **A FRAME IS AS LEGIBLE AS IT WAS CAPTURED.** A viewport capture embeds at
+  its own resolution, hidpi included: the bound is 1280 CSS pixels, read
+  through the frame's Scale (quill, coop r12.3/8). Only a wider frame -- a
+  full page -- is reduced, at its own density, and its caption says so and
+  names the full file. A frame with no file says why where it would be.
+- **TIMINGS IN WORDS.** d6's side-by-side rows read "action 12ms, capture
+  3ms", "capture off", "driven, not timed" or "not driven in this run", with
+  the step's kind; `TimingRow` carries `original_drove` and `replay_drove`,
+  because a null side alone meant two opposite things (quill, coop
+  r12.3/26-27; the defect was in d6's SideBySide, fixed here). A derivation's
+  default row reads "no clause matched".
+- **THE MODEL GROWS WHAT THE APPENDIX NAMES**: the venire, platform.toml and
+  the binding versions, null reading "not recorded by this run", and
+  `Report.Timings`. `EstimatePages` is d4's warning figure.
+- **THE TEMPLATE WAS CLOSED IN THREE LAYERS, over six review rounds**, each
+  layer seeing what the one before it could not. BLOCKS: every
+  `if`/`with`/`range` deleted in turn, nested ones included -- 51 of 51
+  killed. LEAVES: every other action deleted in turn, since a block sweep
+  cannot see a field lost inside a block that survives -- 95 of 97, the two
+  alive being the colour attributes quill exempted. WHOLE LINES: the arms
+  read content lines in full rather than a value as a prefix, which is what
+  closed the leaf layer. Each sweep was re-driven on quill's own tools at the
+  cleared head, 0 broken.
+
 ## 0.1.67 — 2026-12-10
 
 **The reproduction check's first half: a replay compared to its run, every
