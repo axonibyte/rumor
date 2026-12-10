@@ -1,0 +1,30 @@
+{
+  "why": "THE WRONG CLAUSE INERT, which is the half that stops this fixture reading as 'the statute is broken everywhere'. dana was told of every claim the ledger carries, so holding claims the observer was not told of removes nothing and the missing guard changes no answer: believed is one, the SUT answered one, consistent. A fixture whose every case is a bug cannot show that the wrong clause only bites when something is untold.",
+  "expect": {
+    "believed": 1,
+    "finding": "consistent",
+    "rests_on_planted": false
+  },
+  "input": {
+    "observation": {
+      "actor": "dana",
+      "position": 2,
+      "of": "doc.published",
+      "query": "doc.count",
+      "source": "direct",
+      "value": 1
+    },
+    "known": [
+      "alice.doc#1"
+    ],
+    "claims": [
+      {
+        "ref": "alice.doc#1",
+        "actor": "alice",
+        "type": "doc.published",
+        "position": 1,
+        "handle": "alice.doc#1"
+      }
+    ]
+  }
+}

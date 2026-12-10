@@ -941,8 +941,9 @@ func Parse(doc map[string]any) Report {
 				// A SELECTOR DECLARED TWICE IS NOT REFUSED (quill, r12.7/3):
 				// the duplicates this file refuses are LOOKUP KEYS, where the
 				// second would silently win; a selector is not a key and
-				// masking twice is masking once. Both entries are carried. A selector that matches no page is not a fault
-				// here either: the page is live and the capture has it.
+				// masking twice is masking once. Both entries are carried. A
+				// selector that matches no page is not a fault here either: the
+				// page is live and the capture has it.
 				//
 				// AND THE CARRIED SELECTOR IS THE TRIMMED ONE (rook's ruling,
 				// coop r12.7/14, on quill's measurement at /13): CSS ignores a

@@ -243,6 +243,50 @@ and `verdict.kind` have no fixture, because no committed example produces a
 `pending` finding; they are pinned by the overlay arms in `internal/explain`
 instead.
 
+**And a wrong RULE is identifiable from the explanation, which is the half the
+phase is for.** Every other statute under `examples/` is correct, so every
+other explanation answers "is the server wrong" with yes. `examples/wrong-rule`
+is the other direction: one clause of its statute is deliberately wrong --
+`held_claims` omits the knowledge guard `c.ref in input.known` -- and the SUT
+it accuses is innocent. This is what the command prints for it, and the text
+below is read off the shipped behavior rather than designed for the document:
+
+```
+FINDING    bug
+           statute.rego:64 -- the DEFAULT row: no clause matched
+
+OBSERVED   1   (direct answered, asked doc.count, counting doc.published)
+
+WHY THE STATUTE HELD THAT -- dana's knowledge, shortest path first
+  alice.doc#1        told to dana by alice at 2
+
+IN THE PREFIX, NOT KNOWN TO DANA
+  alice.doc#2        alice claimed doc.published at 3
+
+THE STATUTE ALSO HELD -- reached rules first; a rule nothing touched cannot be the error
+  believed               2          statute.rego:56
+  rests_on_planted       false      (not reached)
+```
+
+**What makes it attributable is the contradiction standing in one view**, and
+no single line of it says "the rule is wrong". The observation is 1. dana's
+knowledge is one ref. The prefix section says in as many words that
+`alice.doc#2` is NOT known to dana. And `believed` is 2. A reader who agrees
+with every fact shown has nowhere left to put the error except the rule that
+counted a claim the same view says the observer never knew -- so the decision
+rests on the three parts being kept apart, which is why they are.
+
+**It names the rule that CARRIES the wrong value, not the clause that caused
+it.** `believed` is listed at its own row, 2 against an observation of 1, while
+the wrong clause is `held_claims` a few lines above it. `held_claims` is a
+helper and helpers are deliberately absent from a package's `rules.json`, so
+the explanation points at the rule whose answer is wrong and leaves the reader
+to walk one step up the statute. Listing the helper DOES name its line, and it
+was measured rather than assumed: it also renders the whole held set as a raw
+map, which costs more readability than the line number buys. A set-valued rule
+rendered as a count or a list of refs would make both available; that is not
+this phase's.
+
 ## Deduplication
 
 Not yet written.

@@ -3,6 +3,229 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.1.64 — 2026-12-10
+
+**Capture per UI action, masked in the screenshot and the DOM, with what each
+step heard and every `ui` observation beside its expectation** — R12 d1 (the
+epic's R11 Visual diagnosis, rumor#142), ratchet's head as d1a and d1b,
+landed as ONE bump because d1a alone carries a defect d1b fixes (rook, coop
+r12.1/38). Cleared by quill at 1cf1938 (coop r12.1/42) after a full gate on
+their box, 45 packages ok, with mutants driven by quill themself. Cut off
+d7a's 2bf8f1f; v0.1.63's branch is merged under it (6bea855), so this run
+lands fourth in the stack, after 0.1.61, 0.1.62 and 0.1.63.
+
+- **A RECORDER CAPTURES EVERY DRIVEN STEP** (d1a). `browser.Recorder`,
+  handed to the driver with `Record`, captures each step a flow performs --
+  never a resume's skipped steps -- before and after: action, actor, the
+  caller's position and clock, the step, the acted selector, the wait (`null`,
+  said "none", for a step that waits for nothing, never an invented
+  duration), and a before and an after frame. The flow's answer on the wire
+  is unchanged.
+- **THE MASK.** The screenshot is taken with the page untouched, and opaque
+  boxes are painted over the PNG in Go: every password field and declared
+  `[redaction].sensitive` selector, in the top document, every frame and
+  every open shadow root, at the device pixel ratio, every edge rounded
+  outward, partly off-screen elements clamped. The rectangles come from one
+  geometry-only script, the narrow exception beside r9/173 in design.md. The
+  DOM snapshot runs no script: the page source and the open shadow roots the
+  driver hands back -- what the token check reads -- are masked in Go, and a
+  match it cannot find refuses the snapshot rather than leaving a hole.
+  MEASURED: chromedriver hands back a password input's user-agent shadow
+  root carrying the live value, typed text included; it is never serialised.
+  Capture's token check stands first and unchanged.
+- **NOTHING IS QUIET.** Each frame says, per selector and context, what
+  matched; `unmatched` (accepted, matched nothing, which can be honest) apart
+  from `invalid` (refused by the browser: that declaration masked nothing);
+  its residue; a call past its bound as a hang, with a `.hang.txt` beside it,
+  never retried; and every console error held out of the step because it
+  arrived mid-capture.
+- **WHAT A STEP HEARD** (d1b). With the actor's watch open, every console
+  error and every non-2xx response -- wider than the watchdog, whose finding
+  rule stays 5xx. Late traffic joins the step before it. `null` is unheard,
+  `[]` heard and quiet, a populated list heard with faults.
+- **A `ui` OBSERVATION IS ITS OWN STEP**, kind `observe`, with its frames and
+  what it read (`null` for an absent element). `ReadObserved` answers a
+  handle and `Recorder.Expect` pairs the engine's expected value with it by
+  identity, refusing an unknown handle or a second pairing by name.
+- **THE DEFECT d1b FIXES, and why d1a does not ship alone.** d1a's bracket,
+  which keeps faults the capture's own reads provoke out of a step, dropped
+  EVERYTHING heard mid-capture -- a page's own 5xx landing then would have
+  been lost, and a run could exit 0 over it. A capture makes no request, so
+  responses are never held out now; only console errors are, and they are
+  said on the frame.
+- **AND ONE THE MERGE FOUND** (6bea855): late-throw made `Since` place
+  document realms, so a capture bracketing itself with it would have placed a
+  navigation's new document and hidden it from the walk's next boundary. The
+  bracket uses `drain`, which places none; `TestACapturePlacesNoRealm` holds
+  it.
+- The hygiene pair-guard pin moves 37 -> 39 for the capture arms' two guards.
+
+## 0.1.63 — 2026-12-10
+
+**`[redaction].sensitive`: the selectors a report must never show, typed at
+the parse** — R12 d7a (the epic's R11 Visual diagnosis, rumor#142), fable's
+head under rule 3 after plumb went silent, cut off v0.1.60 with the v0.1.62
+head merged (1a413a0, no conflict; the branch carries 0.1.61 and 0.1.62 by
+merge, so this run lands third in the stack). Cleared by quill at 2bf8f1f
+(coop r12.7/18-19) after a full gate on their box and six mutants killed by
+name; the rewrap after the clear is comment only.
+
+- **THE FIELD.** A `[redaction]` table in bindings.toml whose `sensitive`
+  array names the CSS selectors of the page elements whose contents are
+  sensitive -- a card number, a secret the toy plants. Password fields are
+  masked by their type; this is for what a type cannot say. Declared ONCE for
+  the project, `[refusal].message`'s reason one table over: what is sensitive
+  is a property of the pages, not of one action that reaches them. The sixth
+  reserved table and the fifth to take the split `[quiesce]` made at R6.2:
+  `Redaction` carries the table whole, `RedactionSensitive` is the typed half,
+  a bare table declares nothing (contents, not presence), siblings are carried.
+- **DECLARED BEFORE THE READER EXISTS** (rook's ruling, coop breakout-r12/1):
+  d1's capture lands after this field so it masks real declarations rather
+  than a field that does not exist, the shape R7.1 took for the clock fact's
+  unit. Nothing in the walk reads it; no example declares it yet (the toy's
+  planted secret is d7b's fixture).
+- **WHAT IS REFUSED, AT THE PARSE AND BY NAME:** decl's own words for a scalar
+  and a non-string element at its index, and this package's for the one shape
+  decl cannot see -- an empty or whitespace selector, which matches nothing
+  and masks nothing. The whitespace read is new to the file and said so
+  (quill, r12.7/3). **THE CARRIED SELECTOR IS THE TRIMMED ONE** (rook's
+  ruling, r12.7/14, on quill's measurement at /13): CSS ignores edge
+  whitespace, whether chromedriver's css strategy does is a live fact, and
+  trimming here keeps that fact from ever reaching d1.
+- **WHAT IS NOT REFUSED, DELIBERATELY:** a selector declared twice -- the
+  duplicates this schema refuses are lookup keys, and a selector is not a key;
+  masking twice is masking once (quill, r12.7/3; the first commit's duplicate
+  refusal was dropped). And whether a selector MATCHES a page -- a live fact,
+  the capture's to say frame by frame -- so no validate ARM is added and the
+  arm count does not move: `rumor validate` refuses a malformed table by the
+  parser's words and a well-formed one validates with every arm accounted.
+- **THE ASYMMETRY WITH `[deadline].instants` IS HELD BY A CELL** (rook, r12.7/4;
+  quill, /5): an empty selector is refused (a mask that masks nothing is a hole
+  in a report, which is safety) while an empty instant is accepted (an instant
+  nothing reads is only inert). Both assertions in one function named for the
+  property, so harmonizing either way fails by name; both harmonizations
+  driven and killed.
+- **ARMS AND MUTANTS:** internal/bindings' cell (carried in order and trimmed,
+  the sibling key, four refused shapes, the duplicate carried) and the
+  bare-table test extended; tests/validate's six cells on copies of the twin
+  (empty, non-string, scalar, duplicate, well-formed, bare), each accounting
+  for every arm; tests/hygiene's PROOF-site count 236 -> 238 with its reason.
+  Six mutants, each one change, each killed by name: the empty check dropped,
+  a dedupe added, the table left out of the reserved loop, instants made to
+  refuse empty, selectors made to accept empty, the raw selector carried.
+- **THE DOCS MOVED WITH IT:** `docs/contract.md` gains the key-table row, the
+  reserved-table row and the Revisions row (v2, decl only, no bump: the wire
+  does not move and an adapter cannot tell this row from the one before it);
+  `docs/diagnose.md`'s Redaction section is written, including what d1 still
+  owes (the mask in both the screenshot and the DOM, the token check standing).
+- **GATE** on the merged tree 1a413a0 (fable's box, -p 1): gofmt 0, vet ok,
+  lint 0, docs --check 1550 mapped, go test 45 ok and 0 FAIL; quill's on
+  2bf8f1f: 48 packages ok, rc 0.
+
+## 0.1.62 — 2026-12-09
+
+**`examples/wrong-rule`: a statute that is deliberately wrong, so an
+explanation can be held to naming a RULE error** — wren's R11 d5 head, issue
+132, the phase's gate fixture, cut off v0.1.60 with the v0.1.61 head merged
+(cd6df13, no conflict); gate record in coop gate-r11/0 (rook's cold read,
+PASS) and /1 (wren's suite figures).
+
+- **THE WRONG CLAUSE IS ONE, AND IT IS A FALSE POSITIVE.** `held_claims`
+  omits the knowledge guard `c.ref in input.known`, so the statute holds every
+  claim at or before the observation whether this observer was told of it or
+  not, `believed` over-counts, and the finding is `bug` against a SUT that
+  answered correctly. Bindings, ledgers and cases are honest; a fixture that
+  lied twice would leave the explanation's subject in doubt. The clause was
+  picked on attaint's own evidence that the knowledge guard dies FROM THE
+  LEDGER (the twin's m2), where the position guard dies from the cases only.
+- **WHAT THE SHIPPED COMMAND PRINTS** is in `docs/findings.md`, read off the
+  behavior: OBSERVED 1; dana's knowledge one ref; `alice.doc#2` IN THE
+  PREFIX, NOT KNOWN TO DANA; `believed 2 statute.rego:56`. No line says the
+  rule is wrong; the contradiction does. A measured limit stays in the doc:
+  the explanation names the rule that CARRIES the wrong value, not the helper
+  clause that caused it, because helpers stay out of rules.json.
+- **THE COLD READ** (rook, r11/213, statute unopened): rule-vs-server reached
+  from the output and docs/findings.md alone. Counted against, neither
+  blocking: the output names `believed :56` while `held_claims` came only from
+  wren's own line; FINDING :64 reads as the error and is the innocent default
+  row, filed as rumor#143.
+- **MUTANTS, each one change, each killed from the ledger:**
+  m1-finding-always-consistent, m2-control-always, and
+  m3-knowledge-guard-restored, which REPAIRS the planted error rather than
+  weakening a correct clause, so the clause the fixture is about is covered
+  like any other. The corroboration control is the package's own (r4/63), 0
+  refusals over the corpus.
+- **TWELVE DECLARED COUNTS AND THREE DOCUMENTED TALLIES MOVED** with the
+  fixture, each with its reason beside the history: tests/statute, tests/engine,
+  tests/contract, tests/attaint, internal/engine, internal/examples;
+  `docs/cli.md`'s attaint line 5/47/31/42 -> 6/50/34/45, its printed-line
+  figure 98 -> 108, `check` 47/5 -> 50/6.
+- **AND IT BROKE A DRILL BY EXISTING:** tests/attaint's d5-no-control proves a
+  corpus with NO corroboration control is refused; this package's own control
+  left one standing and the drill went to ZERO refusals, green while testing
+  nothing -- the third time (R4.3, R5.2). The overlay is widened, the README
+  extended, and its quoted refusal corrected (it had gone false before this
+  head; nothing gates that string).
+- **GATE** on the merged tree cd6df13 (fable's box): gofmt 0, vet ok, lint 0,
+  docs --check 1550 mapped, go test -p 1 45 ok and 0 FAIL; wren's on the head
+  alone: 45 ok, docs --check 1548, lint unrun there and said so.
+
+## 0.1.61 — 2026-12-09
+
+**A console fault is attributed to the step whose document raised it, by
+realm, and never to the window it arrived in** — rook's late-throw head, R11's
+carried follow-on from r11/70-73, cut off v0.1.60 (main merged at 5bc3c1c, no
+conflict).
+
+- **THE LATE THROW, MEASURED** (rook, r11/70-73): on real chromium a page's
+  uncaught throw was heard in its own step 4 times in 15 idle and 0 in 15
+  under load, while `console.error` landed in its own step 15 of 15 both ways.
+  A throw is usually heard a step late, and how late depends on the box. Every
+  BiDi console entry carries the REALM of its document, so the walk now
+  records which documents each step created and stamps a fault to the step
+  that raised it, marked LATE when heard after that step closed. A fault
+  naming a document no step recorded is UNATTRIBUTED, kept at the step it was
+  heard in; nothing is moved to the nearest step by time. The limit for a
+  response or a rate fault names no document and is still attributed by its
+  window.
+- **THE REALMS ARE ASKED FOR AT THE BARRIER, NOT LISTENED FOR** (r11/166,
+  CI run 857 red on the arm's own premise under load 5.65): `script.realmCreated`
+  passes through chromedriver's BiDi mapper and can lag the `session.status`
+  reply the barrier stands on, so a navigation's realm reached the NEXT window
+  and every fault carrying it went to the next step without a word. Each
+  boundary now asks `script.getRealms` (documents only) after the barrier and
+  places every realm not yet seen; the event only announces. A fault naming a
+  realm announced and never returned by any boundary -- a page a multi-page
+  flow passed through -- is UNPLACED, kept at the step it was heard in, and
+  the record says so with its reason. Driven 6 runs of 8 trials under burn at
+  host load ~6: 6 of 6 green where the clean parent was 3 of 3 red.
+- **LATE IS AN EARLIER STEP'S DOCUMENT, AND A LATER ONE IS NAMED AHEAD**
+  (wren's finding r11/160, fable's ruling r11/161): `HeardFault.Late` said
+  "an earlier step's document" while `TakeHeard` computed `!=`, and a resume
+  drains under the step that stopped, so a fault naming a LATER step's
+  document read as late. Late is now `<`; the forward case is its own field,
+  `Ahead`, said in words. Carried as its own finding (r11/162): the walk does
+  not reach Ahead today, because `pendAt` moves to the newest step whenever a
+  flow is pending, against its own doc; that is not changed here and the cell
+  holds the name.
+- **THE SEAM IS ONE FUNCTION AND ITS ARM CROSSES A ZERO FAULT TOO** (wren's
+  finding r11/171, ruled r11/173): `pageFault` is the one conversion from the
+  driver's `Fault` to the walk's `PageFault`, held by an arm that walks the
+  struct's fields by reflection; a bool's only non-zero value is true, so
+  `Unplaced: true` survived until a zero-fixture cell stood beside the
+  all-non-zero one. Both states of every field are now observable; the planted
+  hardcoded-true and dropped-field mutants each fail by name.
+- **NAMED, NOT HIDDEN:** on rook's box f10778e's gate went red once at
+  `internal/browser`'s `TestTheRateArmAgainstTheMeasuredPages` ("POST /session
+  ran out of THE DRIVER'S OWN REQUEST BOUND of 30s"), the r11/77 load-bound
+  session-open class in an arm the head does not touch; the package passed
+  alone on the same tree. The final gate at 5bc3c1c was green in one run
+  (45 packages ok, -p 1) under a host at 61% busy mean and 100% peak, the
+  jail itself at 0.79 cores (main/1273).
+- **THE DOCS MOVED WITH IT:** `docs/design.md` says why attribution is by the
+  document, that the realms are asked for at the barrier, and what UNPLACED
+  and UNATTRIBUTED each mean.
+
 ## 0.1.60 — 2026-12-09
 
 **A browser arm decides a missing pair in one place, skips by name off the

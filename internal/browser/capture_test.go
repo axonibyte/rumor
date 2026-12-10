@@ -836,3 +836,41 @@ func TestAPages5xxIsNeverLostToACapture(t *testing.T) {
 		t.Errorf("no captured step names the page's 500: %+v", r.Steps)
 	}
 }
+
+// A CAPTURE PLACES NO REALM: the document a captured navigation loads is still
+// reported by the walk's own next boundary (Window), so late-throw's
+// attribution of a console fault to the step whose document raised it holds
+// with capture on. A bracket built on Since -- which places realms -- would
+// consume the new document inside the capture and the walk would never hear
+// of it.
+func TestACapturePlacesNoRealm(t *testing.T) {
+	ctx, d, base := capSession(t)
+	w, err := d.WatchFor(ctx, "alice", capTok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := w.Close(context.Background()); err != nil {
+			t.Errorf("closing the watch: %v", err)
+		}
+	}()
+	if _, _, err := w.Window(ctx); err != nil { // the walk's boundary before the step
+		t.Fatal(err)
+	}
+	r := &Recorder{Dir: t.TempDir(), Sensitive: []string{"#ssn"}, Screenshots: true}
+	d.Record(r)
+	defer d.Record(nil)
+	if _, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("look", nav("/form"))); err != nil {
+		t.Fatal(err)
+	}
+	if r.Steps[0].After.Masked == 0 {
+		t.Fatalf("the capture laid no mask, so its bracket may not have run: %+v", r.Steps[0].After)
+	}
+	_, realms, err := w.Window(ctx) // the walk's boundary after the step
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(realms) == 0 {
+		t.Errorf("the walk's boundary after a captured navigation reports no new document: the capture placed it")
+	}
+}
