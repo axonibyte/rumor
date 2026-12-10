@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sync"
+	"time"
 
 	"forge.axonibyte.com/axonibyte/rumor/internal/websocket"
 )
@@ -112,6 +113,10 @@ func (d *Driver) WatchFor(ctx context.Context, actor, token string) (*Watch, err
 		_ = w.Close(context.Background())
 		return nil, fmt.Errorf("subscribing %q's BiDi connection: %w", actor, err)
 	}
+	if d.watches == nil {
+		d.watches = map[string]*Watch{}
+	}
+	d.watches[actor] = w
 	return w, nil
 }
 
@@ -240,4 +245,27 @@ func (w *Watch) Close(ctx context.Context) error {
 		}
 	}
 	return err
+}
+
+// bracket keeps a capture's window out of the step's faults: it takes the
+// faults so far (Since's barrier makes that exact), and the function it
+// answers drains the capture's window, drops it, and puts the kept ones back
+// in front of anything still to come. A fault the capture provokes that
+// arrives AFTER that second barrier -- a timer its read set off -- is the
+// residue, and lands in the step like any late fault does.
+func (w *Watch) bracket(ctx context.Context, bound time.Duration) func() {
+	c, cancel := context.WithTimeout(ctx, bound)
+	kept, err := w.Since(c)
+	cancel()
+	if err != nil {
+		return func() {}
+	}
+	return func() {
+		c, cancel := context.WithTimeout(ctx, bound)
+		defer cancel()
+		_, _ = w.Since(c)
+		w.mu.Lock()
+		w.faults = append(kept, w.faults...)
+		w.mu.Unlock()
+	}
 }

@@ -151,6 +151,19 @@ type Driver struct {
 	// no second answer. A world that dies mid-run fails at the browser instead,
 	// which is a true report of a different thing.
 	worlds map[string]error
+
+	// recorder, when set (Record), captures every step a flow performs. Nil
+	// is the default and captures nothing (R12 d1).
+	recorder *Recorder
+
+	// watches is each actor's open Watch, so a capture can bracket the faults
+	// its own reads provoke out of the step's (R12 d1a, quill's C1).
+	watches map[string]*Watch
+
+	// browserArgs are extra browser arguments, appended to every session's.
+	// Only the capture arms set it, to drive a device scale factor other than
+	// 1; a session already opened keeps the arguments it was opened with.
+	browserArgs []string
 }
 
 // whyCallEnded names WHICH budget ended a call, because the transport's own
@@ -458,6 +471,7 @@ func (d *Driver) capabilities() map[string]any {
 	if d.headless {
 		args = append(args, "--headless=new")
 	}
+	args = append(args, d.browserArgs...)
 	opts["args"] = args
 	return map[string]any{
 		"capabilities": map[string]any{

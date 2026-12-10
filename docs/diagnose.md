@@ -46,12 +46,50 @@ refuses a malformed table as it refuses any malformed bindings and validates a
 well-formed one with every arm accounted; no arm judges whether a selector
 MATCHES anything, because that is a fact about a live page.
 
-**What this section does not yet say, by design:** how the mask is applied.
-The capture that reads these selectors is d1's (capture per UI action, with
-masking), which lands after the field so that it masks real declarations
-rather than one that does not exist. Two things are already fixed for it: a
-declared selector is masked in BOTH the screenshot and the DOM snapshot of
-every frame, and the token check `internal/browser.Capture` applies today
-stands whatever this table says -- a declaration here can only narrow what a
-report shows, never widen it. The fixture that proves a planted secret
-reaches no report artifact is d7b's, in `attaint`.
+**How the mask is applied (R12 d1a, `internal/browser/capture.go`).** Every
+step a replay performs is captured before and after: a DOM snapshot and, when
+screenshots are asked for, a PNG. Both carry the mask.
+
+- **The DOM snapshot** is the material the token check already reads -- the
+  page source, then every open shadow root's content as WebDriver hands it --
+  masked in Go with no script in the page: every password field and every
+  declared selector's match is found with WebDriver's own Find Elements, its
+  markup read as the `outerHTML` property, and replaced where it appears by a
+  stand-in that keeps the element's `id`, `class`, `name` and `type` and
+  reads `[masked]`. Then the actor's token is redacted as before. A shadow
+  root inside a masked element is part of what is masked and is not
+  serialised: chromedriver hands back a password input's own user-agent
+  shadow root, and it carries the field's LIVE value, typed text included.
+  If a match's markup cannot be found where it should be, the snapshot is
+  refused by name rather than written with a hole in it. No frame's document
+  is in the snapshot, so nothing there can leak through it, and nothing there
+  can be read from it either.
+- **The screenshot** is taken with the page UNTOUCHED, and the mask is painted
+  over the image afterwards: the capture reads the viewport rectangle of every
+  match in the top document, in every frame (translated by the frame's
+  position and clipped to it) and in every open shadow root, multiplies by the
+  device pixel ratio, rounds outward, and fills each one opaque. An element
+  partly off-screen is clamped, not skipped. The acted element is outlined.
+  Because nothing is drawn into the page, a capture that stalls part-way
+  leaves nothing behind in it. The rectangles are read by a geometry-only
+  script, the one script the capture runs (`docs/design.md` says why that is
+  allowed and what it costs).
+- **A console error the capture's own reads provoke is not the step's.** The
+  step's faults so far are set aside, the capture's window is drained and
+  dropped, and they are put back -- so a page whose getter logs when read
+  cannot hand the step a fault our read caused.
+- **Capture's token check stands first**, unchanged: a page carrying the
+  actor's token anywhere a check can reach keeps no screenshot at all, mask or
+  no mask. A declaration here can only narrow what a report shows, never widen
+  it.
+
+**What each frame says, so nothing is quiet.** Per selector and per browsing
+context, how many elements it matched; every selector that matched nothing
+anywhere, or that the browser could not parse, listed by name (reported, not
+refused -- matching is a fact about the live page); the residue its masking
+could not reach (a closed shadow root, canvas and image pixels, and no frame's
+document in the DOM snapshot); and any capture call that did not answer
+within its bound, recorded as a hang with a `.hang.txt` beside the frame and
+never retried. A capture never changes what the flow answers. The fixture
+that proves a planted secret reaches no report artifact end to end is d7b's,
+in `attaint`.

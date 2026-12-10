@@ -152,83 +152,111 @@ func (d *Driver) Flow(ctx context.Context, actor, base, token string,
 				}
 			}
 		}
-		switch kind {
-		case bindings.StepNavigate:
-			// READ ALREADY: readSteps has refused an empty `to` and an
-			// unresolved placeholder, so what is left here is the navigation.
-			path, _ = st["to"].(string)
-			// A RESUME RE-NAVIGATES rather than only remembering the string,
-			// which is where a browser differs from the adapter: the adapter's
-			// `path` is a prefix it will POST to later, and a browser's is a
-			// page that must actually be open for the next click to land on it.
-			// Re-opening a page is not re-sending the step the walk already
-			// performed -- the step is the navigation, and its effect is the
-			// page, which a resumed session may no longer be showing.
-			if err := d.navigate(ctx, session, base, path, token); err != nil {
-				return wire.FlowResponse{}, "", fmt.Errorf("step %d of %q: %w", i+1, req.Action, err)
+		// THE STEP IS A CLOSURE SO A CAPTURE SEES EVERY EXIT FROM IT -- a step
+		// that stops, refuses or fails is the one a report most needs -- from one
+		// place, and what the flow answers is untouched (R12 d1).
+		capturing := d.recorder != nil && i >= req.From
+		var rec StepCapture
+		if capturing {
+			r := d.recorder
+			r.seq++
+			rec = StepCapture{Action: req.Action, Actor: actor, Position: r.position, Clock: r.clock,
+				Step: i + 1, Kind: kind, Selector: stepSelector(st),
+				NetworkFaults: []NetworkFault{}, UIObservations: []UIObservation{}}
+			rec.Before = d.frame(ctx, r, actor, session, token, frameName(r.seq, actor, i+1, "before"), rec.Selector)
+		}
+		var waited *Wait
+		resp, detail, ferr, stop := func() (wire.FlowResponse, string, error, bool) {
+			switch kind {
+			case bindings.StepNavigate:
+				// READ ALREADY: readSteps has refused an empty `to` and an
+				// unresolved placeholder, so what is left here is the navigation.
+				path, _ = st["to"].(string)
+				// A RESUME RE-NAVIGATES rather than only remembering the string,
+				// which is where a browser differs from the adapter: the adapter's
+				// `path` is a prefix it will POST to later, and a browser's is a
+				// page that must actually be open for the next click to land on it.
+				// Re-opening a page is not re-sending the step the walk already
+				// performed -- the step is the navigation, and its effect is the
+				// page, which a resumed session may no longer be showing.
+				if err := d.navigate(ctx, session, base, path, token); err != nil {
+					return wire.FlowResponse{}, "", fmt.Errorf("step %d of %q: %w", i+1, req.Action, err), true
+				}
+			case bindings.StepFill:
+				if i < req.From {
+					return wire.FlowResponse{}, "", nil, false
+				}
+				field, _ := st["field"].(string)
+				value, _ := st["value"].(string)
+				el, found, ferr := d.element(ctx, session, "#"+field)
+				if ferr != nil {
+					return wire.FlowResponse{}, "", fmt.Errorf("step %d of %q: %w", i+1, req.Action, ferr), true
+				}
+				if !found {
+					// THE FIELD IS NOT THERE, WHICH IS THE PAGE'S ANSWER AND NOT A
+					// FAULT OF THE PROJECT'S. A declared field the page does not
+					// carry is the system failing to offer what the bindings say it
+					// offers, so it stops the flow at this step the way a refused
+					// click does.
+					return stoppedAt(i, wire.StopStep), "", nil, true
+				}
+				if err := d.sendKeys(ctx, session, el, value); err != nil {
+					return wire.FlowResponse{}, "", fmt.Errorf("step %d of %q: %w", i+1, req.Action, err), true
+				}
+			case bindings.StepClick:
+				if i < req.From {
+					return wire.FlowResponse{}, "", nil, false
+				}
+				target, _ := st["target"].(string)
+				clicked, cerr := d.click(ctx, session, target)
+				if cerr != nil {
+					return wire.FlowResponse{}, "", fmt.Errorf("step %d of %q: %w", i+1, req.Action, cerr), true
+				}
+				if !clicked {
+					return stoppedAt(i, wire.StopStep), "", nil, true
+				}
+			case bindings.StepWait:
+				if i < req.From {
+					return wire.FlowResponse{}, "", nil, false
+				}
+				until, _ := st["until"].(string)
+				id, changed := waitTarget(st)
+				started := time.Now()
+				met, last, werr := d.await(ctx, session, id, changed, before[id])
+				waited = &Wait{Until: until, Met: met, Duration: time.Since(started)}
+				if werr != nil {
+					return wire.FlowResponse{}, "", fmt.Errorf("step %d of %q: %w", i+1, req.Action, werr), true
+				}
+				if !met {
+					// A CONDITION THAT DID NOT COME TRUE IS StopWait, which is the
+					// one stop the engine RE-CHECKS at the same position rather than
+					// treating as a failure -- and on the second failure of the same
+					// wait it records a ui_timeout. So this is not an error: it is
+					// the flow stopping where the page did not do what the bindings
+					// say it does.
+					return stoppedAt(i, wire.StopWait),
+						redact(fmt.Sprintf("%q was not met: #%s read %s", until, id, last), token),
+						nil, true
+				}
+			default:
+				// UNREACHABLE: readSteps refuses a kind this driver does not drive
+				// before anything opens. It is an error and not a fall-through
+				// because a kind added to bindings without a case here would
+				// otherwise be silently skipped -- a step the project declared and
+				// the run did not take.
+				return wire.FlowResponse{}, "", fmt.Errorf("step %d of %q is %q, which is not a step this "+
+					"driver drives", i+1, req.Action, kind), true
 			}
-		case bindings.StepFill:
-			if i < req.From {
-				continue
-			}
-			field, _ := st["field"].(string)
-			value, _ := st["value"].(string)
-			el, found, ferr := d.element(ctx, session, "#"+field)
-			if ferr != nil {
-				return wire.FlowResponse{}, "", fmt.Errorf("step %d of %q: %w", i+1, req.Action, ferr)
-			}
-			if !found {
-				// THE FIELD IS NOT THERE, WHICH IS THE PAGE'S ANSWER AND NOT A
-				// FAULT OF THE PROJECT'S. A declared field the page does not
-				// carry is the system failing to offer what the bindings say it
-				// offers, so it stops the flow at this step the way a refused
-				// click does.
-				return stoppedAt(i, wire.StopStep), "", nil
-			}
-			if err := d.sendKeys(ctx, session, el, value); err != nil {
-				return wire.FlowResponse{}, "", fmt.Errorf("step %d of %q: %w", i+1, req.Action, err)
-			}
-		case bindings.StepClick:
-			if i < req.From {
-				continue
-			}
-			target, _ := st["target"].(string)
-			clicked, cerr := d.click(ctx, session, target)
-			if cerr != nil {
-				return wire.FlowResponse{}, "", fmt.Errorf("step %d of %q: %w", i+1, req.Action, cerr)
-			}
-			if !clicked {
-				return stoppedAt(i, wire.StopStep), "", nil
-			}
-		case bindings.StepWait:
-			if i < req.From {
-				continue
-			}
-			until, _ := st["until"].(string)
-			id, changed := waitTarget(st)
-			met, last, werr := d.await(ctx, session, id, changed, before[id])
-			if werr != nil {
-				return wire.FlowResponse{}, "", fmt.Errorf("step %d of %q: %w", i+1, req.Action, werr)
-			}
-			if !met {
-				// A CONDITION THAT DID NOT COME TRUE IS StopWait, which is the
-				// one stop the engine RE-CHECKS at the same position rather than
-				// treating as a failure -- and on the second failure of the same
-				// wait it records a ui_timeout. So this is not an error: it is
-				// the flow stopping where the page did not do what the bindings
-				// say it does.
-				return stoppedAt(i, wire.StopWait),
-					redact(fmt.Sprintf("%q was not met: #%s read %s", until, id, last), token),
-					nil
-			}
-		default:
-			// UNREACHABLE: readSteps refuses a kind this driver does not drive
-			// before anything opens. It is an error and not a fall-through
-			// because a kind added to bindings without a case here would
-			// otherwise be silently skipped -- a step the project declared and
-			// the run did not take.
-			return wire.FlowResponse{}, "", fmt.Errorf("step %d of %q is %q, which is not a step this "+
-				"driver drives", i+1, req.Action, kind)
+			return wire.FlowResponse{}, "", nil, false
+		}()
+		if capturing {
+			r := d.recorder
+			rec.Wait = waited
+			rec.After = d.frame(ctx, r, actor, session, token, frameName(r.seq, actor, i+1, "after"), "")
+			r.Steps = append(r.Steps, rec)
+		}
+		if stop {
+			return resp, detail, ferr
 		}
 	}
 	// WHAT A "RESPONSE" MEANS FOR A BROWSER STEP IS THIS PHASE'S QUESTION, and

@@ -2052,6 +2052,30 @@ our own script is not the system's. If such a loop matters to a project, a
 binding's flow can assert what the page shows. A loop on a page the actor
 leaves within the window is not seen either.
 
+**THE CAPTURE'S GEOMETRY SCRIPT IS THE ONE EXCEPTION, AND IT IS NARROW**
+(rook's ruling at coop r12.1/10-12, R12 d1a; `capture.go`). The ruling above
+forbids code in the page because a finding read off our own script is not the
+system's, and capture makes no finding. So a diagnose capture may run one
+read-only script, for GEOMETRY ONLY: element rectangles, the frame boxes they
+are translated through, and the device pixel ratio -- what WebDriver cannot
+give without script, since Get Element Rect is document-relative and the
+scroll offset is unknown to it. It calls no page code and writes nothing. The
+DOM mask runs NO script: it is built in Go over what the token check already
+receives -- the page source and the open shadow roots WebDriver hands back --
+so the two reach exactly as far as each other by construction. Two in-page
+alternatives were REJECTED, and the reasons are recorded so neither is
+mistaken for a permission (quill and fable, coop r12.1/16-17): `cloneNode`
+can upgrade a custom element, which runs the page's own constructor -- page
+code; and a `DOMParser` copy would have been inert, but `outerHTML` is the
+light DOM only, so it would have missed every shadow root.
+Two costs are stated rather than left implied (quill, coop r12.1/11). A
+console error the read provokes -- a getter the page instrumented -- is
+bracketed out of the step's faults, so no fault is read off our script. And
+READ-ONLY IS NOT SIDE-EFFECT-FREE: `getBoundingClientRect` forces a
+synchronous layout, so a captured replay is not timing-neutral, and a
+layout-sensitive race can read differently with capture on than off. That
+latency is what the reproduction check exists to name.
+
 **A SNAPSHOT KEEPS THE DOM ALWAYS AND THE SCREENSHOT ONLY WHEN ASKED**
 (issue 124's deliverable 2, fable's ruling at coop r9/191; `snapshot.go`).
 The DOM is text, so the same `redact()` takes the actor's token out of it, and
