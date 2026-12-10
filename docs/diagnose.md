@@ -93,8 +93,19 @@ writes no file. The report sets the two runs' timings side by side, a step
 matched by actor and by its place among that actor's steps; a step only one
 run drove has a `null` on the other side.
 
-The replay itself is run by the command line (d4); until then the comparison
-and the timings are what this package provides.
+**The latency fixture is a page built to diverge under capture and only under
+capture** (`internal/browser/capture_test.go`, `fleetingPage`): its `#go` form
+is removed 200ms after load, and a flow that opens it and clicks `#go`
+reaches the click with capture off and stops there with capture on, because
+the navigate's after frame and the click's before frame outlast the form. It
+checks its own premise in the same run -- T must sit 1.5 times above the
+uncaptured click and 1.5 times below the half-captures around it -- and on a
+box where it does not, it REFUSES by name with every figure rather than
+giving a verdict about latency. It is d6's own designed divergence, nothing
+of any phase's planted defect.
+
+The replay itself is run by the command line (d4); until then the comparison,
+the timings and the fixture are what d6 provides.
 
 ## Redaction
 

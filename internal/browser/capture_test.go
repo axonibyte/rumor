@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/png"
 	"net/http"
@@ -55,6 +56,7 @@ var capPages = map[string]string{
 	"/fivehundred": `<p id="status">ready</p><script>setTimeout(() => fetch("/boom"), 20)</script>`,
 	// A page whose geometry reads log a console error -- as a throwing or
 	// instrumented getter would -- and which logs one of its own on load.
+	"/fleeting": fleetingPage,
 	"/noisy": `<p id="ssn">` + ssnPlanted + `</p><script>const g = Element.prototype.getBoundingClientRect;` +
 		`Element.prototype.getBoundingClientRect = function () { console.error("capture-provoked"); return g.call(this); };` +
 		`console.error("page-own");</script>`,
@@ -973,5 +975,78 @@ func TestARunWithCaptureOffIsTimedAndTakesNoFrame(t *testing.T) {
 	}
 	if ents, _ := os.ReadDir(dir); len(ents) != 0 {
 		t.Errorf("capture off wrote %d file(s), first %s", len(ents), ents[0].Name())
+	}
+}
+
+// fleetingT is the latency fixture's timer (R12 d6): the page's #go button is
+// removed this long after load. Measured on this page on the box it was set
+// on, the uncaptured click took about 100ms (its target is looked for as a
+// submit button first) and the two half-captures between the navigate and the
+// click about 400ms, so T sits a margin of fleetingMargin inside both. The
+// first figures, from a larger page (coop r12.6/2), put T at 250ms with a
+// margin of 4 and 2; the arm's own premise check refused that here, on its
+// first run, which is the check doing its job.
+const fleetingT = 200 * time.Millisecond
+
+// fleetingMargin is how far inside each measured figure T must sit, as a
+// ratio: the measured figures are proxies for the gaps the timer races.
+const fleetingMargin = 1.5
+
+// fleetingPage is the fixture: built to diverge under capture latency alone.
+// It is d6's own designed divergence and nothing of the phase's toy defect.
+//
+// #go is a form whose submit button is the click's FIRST selector, so the
+// uncaptured click is one element lookup and not a miss and then a hit; its
+// submit is swallowed so the page stays put.
+var fleetingPage = fmt.Sprintf(`<form id="go" onsubmit="return false"><button type="submit">go</button></form>`+
+	`<script>setTimeout(() => document.getElementById("go").remove(), %d)</script>`, fleetingT.Milliseconds())
+
+// THE LATENCY FIXTURE DIVERGES UNDER CAPTURE AND ONLY UNDER CAPTURE: one flow
+// -- open the page, click #go -- reaches both steps with its capture off and
+// stops at the click with it on, because the navigate's after frame and the
+// click's before frame take longer than the button lives.
+//
+// IT CHECKS ITS OWN PREMISE IN THE SAME RUN (quill, coop r12.6/3): T must sit
+// fleetingMargin above the uncaptured click and fleetingMargin below the two
+// half-captures around it. A box where it does not REFUSES by name with every figure, and
+// gives no verdict about latency: a contended box where capture-on also
+// reaches the click would otherwise pass this arm while it tested nothing.
+//
+// WHAT IT DOES NOT PROVE: the report's verdict on the fixture's replay, which
+// waits on the replay path (d4). This proves the page diverges and why.
+func TestTheLatencyFixtureDivergesUnderCaptureAlone(t *testing.T) {
+	ctx, d, base := capSession(t)
+	drive := func(r *Recorder) wire.FlowResponse {
+		t.Helper()
+		d.Record(r)
+		defer d.Record(nil)
+		resp, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("fleeting", nav("/fleeting"),
+			map[string]any{"step": "click", "target": "go"}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(r.Steps) != 2 {
+			t.Fatalf("recorded %d steps, want 2: %+v", len(r.Steps), r.Steps)
+		}
+		return resp
+	}
+	off := &Recorder{Dir: t.TempDir(), NoFrames: true}
+	offResp := drive(off)
+	on := &Recorder{Dir: t.TempDir(), Screenshots: true}
+	onResp := drive(on)
+
+	uncaptured := off.Steps[1].Timing.Action
+	betweenOn := (*on.Steps[0].Timing.Capture + *on.Steps[1].Timing.Capture) / 2
+	t.Logf("T=%v; uncaptured click %v; the half-captures between navigate and click %v", fleetingT, uncaptured, betweenOn)
+	if float64(uncaptured)*fleetingMargin > float64(fleetingT) || float64(betweenOn) < float64(fleetingT)*fleetingMargin {
+		t.Fatalf("THIS BOX DID NOT SATISFY THE FIXTURE'S PREMISE, so no verdict on latency is given: T=%v needs "+
+			"the uncaptured click at most T/%v (measured %v) and the half-captures around it at least %vT "+
+			"(measured %v)", fleetingT, fleetingMargin, uncaptured, fleetingMargin, betweenOn)
+	}
+	if offResp.Reached != 2 || offResp.Stopped != "" {
+		t.Errorf("with capture off the flow read %+v, want both steps reached", offResp)
+	}
+	if onResp.Reached != 1 || onResp.Stopped != wire.StopStep {
+		t.Errorf("with capture on the flow read %+v, want it stopped at the click", onResp)
 	}
 }
