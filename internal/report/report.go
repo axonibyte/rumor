@@ -24,6 +24,7 @@ import (
 	"forge.axonibyte.com/axonibyte/rumor/internal/engine"
 	"forge.axonibyte.com/axonibyte/rumor/internal/explain"
 	"forge.axonibyte.com/axonibyte/rumor/internal/ledger"
+	"forge.axonibyte.com/axonibyte/rumor/internal/wire"
 )
 
 // Kind is a timeline entry's kind.
@@ -35,7 +36,7 @@ type Kind string
 const (
 	KindWorld   Kind = "world"   // a world event; `advance` alone, today
 	KindTell    Kind = "tell"    // a tell from the ledger, planted flagged
-	KindAPI     Kind = "api"     // an API request and its response (d4b)
+	KindAPI     Kind = "api"     // one wire exchange, d4b's wire.Exchange
 	KindDirect  Kind = "direct"  // a `direct` observation
 	KindObserve Kind = "observe" // a browser observation, a StepCapture of kind "observe"
 	KindStep    Kind = "step"    // a driven browser step
@@ -91,7 +92,17 @@ type Cover struct {
 	// HeldConsole counts console errors held out of steps because they arrived
 	// mid-capture; they may be the page's own (ratchet, coop r12.2/2).
 	HeldConsole int `json:"held_console"`
+
+	// APIRedaction is said whenever the report carries an api exchange, because
+	// a reader deciding whether to attach a report needs it first: an api body
+	// is scrubbed of the TOKEN alone, and nothing else a project calls
+	// sensitive is masked there (quill, coop r12.4b/2 R2, a cut condition on
+	// this cover, fable r12.4b/6).
+	APIRedaction string `json:"api_redaction,omitempty"`
 }
+
+// APIRedactionNote is the cover's sentence on api bodies.
+const APIRedactionNote = "api bodies are scrubbed of the token only; [redaction].sensitive names page elements and cannot reach JSON"
 
 // SelectorFailure is one invalid selector and the frames it failed on.
 type SelectorFailure struct {
@@ -144,7 +155,7 @@ type Entry struct {
 	Recorded int `json:"recorded"`
 
 	Tell    *Tell                `json:"tell,omitempty"`
-	API     *API                 `json:"api,omitempty"`
+	API     *wire.Exchange       `json:"api,omitempty"`
 	Direct  *Direct              `json:"direct,omitempty"`
 	Advance *Advance             `json:"advance,omitempty"`
 	Step    *browser.StepCapture `json:"step,omitempty"`
@@ -156,20 +167,6 @@ type Tell struct {
 	To       string `json:"to"`
 	ClaimRef string `json:"claim_ref"`
 	Planted  bool   `json:"planted"`
-}
-
-// API is one exchange across the wire, as d4b records it: what the walk SENT
-// (the action and its args, the token redacted) and what came back (the ids
-// minted and the response as the adapter answered it), or the error. The wire
-// carries no HTTP method, path or status -- the request is the adapter's own --
-// so this type names none, rather than declaring fields no producer will fill
-// (ratchet, coop r12.4b/0; rook's ruling at /1).
-type API struct {
-	Action   string            `json:"action"`
-	Args     map[string]any    `json:"args"`
-	IDs      map[string]string `json:"ids"`
-	Response any               `json:"response"`
-	Error    string            `json:"error,omitempty"`
 }
 
 // Direct is one `direct` observation.
@@ -233,11 +230,11 @@ type Positioned[T any] struct {
 type Input struct {
 	Meta     Meta
 	Findings []FindingInput
-	Facts    []ledger.Fact         // the run's ledger, for its tells
-	Steps    []browser.StepCapture // a Recorder's Steps, in the order driven
-	API      []Positioned[API]     // d4b; nil until it exists
-	Direct   []Positioned[Direct]  // d4; nil until it exists
-	Advances []Positioned[Advance] // d4; nil until it exists
+	Facts    []ledger.Fact               // the run's ledger, for its tells
+	Steps    []browser.StepCapture       // a Recorder's Steps, in the order driven
+	API      []Positioned[wire.Exchange] // d4b's transcript; nil until d4 attaches it
+	Direct   []Positioned[Direct]        // d4; nil until it exists
+	Advances []Positioned[Advance]       // d4; nil until it exists
 }
 
 // ErrMode refuses a mode the cut does not name.
@@ -262,6 +259,9 @@ func Build(in Input) (*Report, error) {
 		Appendix: Appendix{Unmatched: []string{}, Frames: []string{}},
 	}
 
+	if len(in.API) > 0 {
+		r.Cover.APIRedaction = APIRedactionNote
+	}
 	r.Timeline = timeline(in)
 	r.Actors = actors(r.Timeline)
 	captures(r)

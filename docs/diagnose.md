@@ -22,7 +22,8 @@ producer explicitly:
     not a copy, so the two cannot drift;
   * the ledger's facts, for the timeline's tells;
   * a `browser.Recorder`'s captured steps;
-  * the API transcript, the `direct` observations and the clock's advances.
+  * the API transcript as `wire.Exchange` records it (d4b), the `direct`
+    observations and the clock's advances.
 
 **Not recorded is said, never invented.** A nil input means this run did not
 record it, and an empty one means it recorded nothing; the cover's
@@ -47,7 +48,10 @@ that was invalid on a frame, as a redaction failure, since it masked nothing
 there; every frame whose capture call hung, by actor and step; and the count of
 console errors held out of steps because they arrived mid-capture. A selector
 that merely matched nothing is in the appendix, since the field may not be on
-that page. `ledger.json` is the ledger's own `Dump`, written as is.
+that page. Whenever the report carries an api exchange the cover also says
+that api bodies are scrubbed of the token only, since `[redaction].sensitive`
+names page elements and cannot reach JSON. `ledger.json` is the ledger's own
+`Dump`, written as is.
 
 **The model's bytes move when `explain.Derivation` moves**, because a finding
 embeds that type. A change in the model's output after a change to

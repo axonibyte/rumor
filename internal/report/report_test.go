@@ -15,6 +15,7 @@ import (
 	"forge.axonibyte.com/axonibyte/rumor/internal/examples"
 	"forge.axonibyte.com/axonibyte/rumor/internal/explain"
 	"forge.axonibyte.com/axonibyte/rumor/internal/ledger"
+	"forge.axonibyte.com/axonibyte/rumor/internal/wire"
 )
 
 func str(s string) *string { return &s }
@@ -45,7 +46,7 @@ func fixture() Input {
 				Before: browser.Frame{HTML: "0001-before.html", Unmatched: []string{}, Invalid: []string{}},
 				After:  browser.Frame{HTML: "0001-after.html", PNG: "0001-after.png", Unmatched: []string{}, Invalid: []string{}}},
 		},
-		API:      []Positioned[API]{{Position: 2, Actor: "mallory", Value: API{Action: "publish_doc", IDs: map[string]string{"doc": "mallory.doc#1"}, Response: map[string]any{"status": 201}}}},
+		API:      []Positioned[wire.Exchange]{{Position: 2, Actor: "mallory", Value: wire.Exchange{Step: 2, Actor: "mallory", Action: "publish_doc", IDs: map[string]any{"doc": "mallory.doc#1"}, Response: map[string]any{"status": 201}}}},
 		Direct:   []Positioned[Direct]{{Position: 4, Actor: "dana", Value: Direct{Query: "doc.count", Of: "doc.published", Value: 1}}},
 		Advances: []Positioned[Advance]{{Position: 1, Actor: "run", Value: Advance{To: 60}}},
 	}
@@ -68,7 +69,7 @@ func ambiguous() Input {
 			k = "observe"
 		}
 		in.Steps = append(in.Steps, browser.StepCapture{Actor: fmt.Sprintf("a%d", i%3), Position: 6, Step: 10 + i, Kind: k})
-		in.API = append(in.API, Positioned[API]{Position: 6, Actor: fmt.Sprintf("a%d", i%3), Value: API{Action: fmt.Sprintf("x%02d", i)}})
+		in.API = append(in.API, Positioned[wire.Exchange]{Position: 6, Actor: fmt.Sprintf("a%d", i%3), Value: wire.Exchange{Action: fmt.Sprintf("x%02d", i)}})
 	}
 	return in
 }
@@ -200,7 +201,7 @@ func TestTiesOrderByKindThenRecordedOrderSynthetic(t *testing.T) {
 	in.Steps = nil
 	in.API = nil
 	for i := 0; i < 40; i++ {
-		in.API = append(in.API, Positioned[API]{Position: 7, Actor: "dana", Value: API{Action: fmt.Sprintf("a%02d", i)}})
+		in.API = append(in.API, Positioned[wire.Exchange]{Position: 7, Actor: "dana", Value: wire.Exchange{Action: fmt.Sprintf("a%02d", i)}})
 	}
 	r := must(Build(in))
 	for i, e := range r.Timeline {
@@ -235,7 +236,7 @@ func TestTiesOrderByKindThenRecordedOrderSynthetic(t *testing.T) {
 		{Kind: ledger.KindTold, Position: 9, Actor: "a", To: "b", ClaimRef: "a#1"},
 	}
 	in.Steps = []browser.StepCapture{{Actor: "a", Position: 9, Kind: "navigate"}, {Actor: "a", Position: 9, Kind: "observe"}}
-	in.API = []Positioned[API]{{Position: 9, Actor: "a"}}
+	in.API = []Positioned[wire.Exchange]{{Position: 9, Actor: "a"}}
 	in.Direct = []Positioned[Direct]{{Position: 9, Actor: "a"}}
 	in.Advances = []Positioned[Advance]{{Position: 9, Actor: "run"}}
 	var kinds []string
@@ -329,5 +330,21 @@ func TestAModeTheCutDoesNotNameIsRefused(t *testing.T) {
 	in.Meta.Mode = "partial"
 	if _, err := Build(in); !errors.Is(err, ErrMode) {
 		t.Fatalf("mode %q built: %v", in.Meta.Mode, err)
+	}
+}
+
+// THE COVER SAYS WHAT AN API BODY IS SCRUBBED OF whenever the report carries an
+// api exchange (quill r12.4b/2 R2, a cut condition), and says nothing of api
+// bodies when there are none to attach -- both halves, so a cover that always
+// or never carries it fails.
+func TestTheCoverSaysAPIBodiesAreScrubbedOfTheTokenOnly(t *testing.T) {
+	r := must(Build(fixture()))
+	if r.Cover.APIRedaction != APIRedactionNote {
+		t.Errorf("a report carrying an api exchange says %q on its cover, want %q", r.Cover.APIRedaction, APIRedactionNote)
+	}
+	in := fixture()
+	in.API = nil
+	if r := must(Build(in)); r.Cover.APIRedaction != "" {
+		t.Errorf("a report with no api exchange says %q of api bodies", r.Cover.APIRedaction)
 	}
 }
