@@ -22,8 +22,11 @@ import (
 // capture -- is scaled, to exactly this width, and the page says it was.
 const MaxImageWidth = 1280
 
-// palette colours the actors, assigned by sorted name so a re-render never
-// recolours anyone.
+// palette colours the actors, assigned in sorted-name order. That makes one
+// report's colours stable across re-renders of it, and NO MORE: the index is
+// per actor SET, so a later run with another actor sorting earlier shifts the
+// colour of every actor after it (quill, coop r12.3/30). A colour is not an
+// actor's identity across runs; the name beside it is.
 var palette = []string{"#1f77b4", "#d62728", "#2ca02c", "#9467bd", "#ff7f0e", "#17becf", "#8c564b", "#e377c2"}
 
 // image is one embedded frame as the page shows it.
