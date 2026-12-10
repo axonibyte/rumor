@@ -3,6 +3,7 @@ package report
 import (
 	"bytes"
 	"encoding/base64"
+	"fmt"
 	"html"
 	"image"
 	"image/color"
@@ -12,6 +13,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"forge.axonibyte.com/axonibyte/rumor/internal/browser"
 	"forge.axonibyte.com/axonibyte/rumor/internal/explain"
@@ -295,6 +297,21 @@ func TestAFindingRendersWithItsStatuteAndLinks(t *testing.T) {
 	}
 }
 
+// THE FINDINGS BLOCK READS AS WHOLE LINES (quill, coop r12.3/21-23): the
+// heading, the statute line and the after-frame's picture, each in full.
+func TestAFindingReadsAsWholeLines(t *testing.T) {
+	page := findingReport(t)
+	for _, re := range []string{
+		`<h3>seat-count -- <span class="actor" style="color:` + colourRe + `">dana</span> at <a href="#pos-4">position 4</a></h3>`,
+		`<p>the statute says 3; statute\.seats:17 \(default row: no clause matched\)</p>`,
+		`<figure><img src="data:image/png;base64,[A-Za-z0-9+/=&#;]+" alt="erin after step 7"><figcaption>`,
+	} {
+		if !regexp.MustCompile(re).MatchString(page) {
+			t.Errorf("the finding page lacks the whole line %s", re)
+		}
+	}
+}
+
 // AN ANCHOR IS EMITTED ONCE (quill, coop r12.3/10 O4): a position holding a
 // finding and several timeline entries gets one id, on its first entry.
 func TestAPositionAnchorIsUnique(t *testing.T) {
@@ -319,6 +336,8 @@ func TestEveryBlockOfThePageReadsItsValue(t *testing.T) {
 	in.Steps[0].Before.PNG = "0001-before.png"
 	in.Steps[0].Selector = "#seat-button"
 	in.API[0].Value.Error = "WIRE-ERROR-29"
+	in.API[0].Value.Args = map[string]any{"title": "ARG-TITLE"}
+	in.Steps[0].NetworkFaults = []browser.NetworkFault{{Kind: "http", Status: 503, Text: "FAULT-TEXT"}}
 	in.Steps[0].UIObservations = []browser.UIObservation{{Element: "#seat-total", Observed: 3, Expected: 4}}
 	in.Meta.Venire = &[]string{"alice", "dana"}
 	in.Meta.Platform = str("PLATFORM-TOML-63")
@@ -333,7 +352,16 @@ func TestEveryBlockOfThePageReadsItsValue(t *testing.T) {
 		Gained: []FindingKey{{Rule: "vis", Actor: "bob", Position: 9}},
 		Moved:  []MovedFinding{{Rule: "cap", Actor: "carol", Original: 4, Replay: 5}}}
 	r.Appendix.Unmatched = []string{"#gone-field"}
+	capture := 3 * time.Millisecond
+	r.Timings = []TimingRow{
+		{Actor: "dana", Nth: 1, Action: "look", Kind: "navigate",
+			Original: &browser.StepTiming{Action: 12 * time.Millisecond, Capture: &capture},
+			Replay:   &browser.StepTiming{Action: 14 * time.Millisecond}},
+		{Actor: "dana", Nth: 2, Action: "count", Kind: "read",
+			Original: &browser.StepTiming{Action: 5 * time.Millisecond}},
+	}
 	page := renderString(t, r, dir)
+	wholeLines(t, r, page)
 	for block, want := range map[string]string{
 		"stages":             "<tr><th>stages</th><td>api, browser</td></tr>",
 		"reproduction":       "VERDICT-REPRO -- LATENCY-NOTE<br>lost: cap alice at 4<br>gained: vis bob at 9<br>moved: cap carol from 4 to 5",
@@ -364,5 +392,58 @@ func TestEveryBlockOfThePageReadsItsValue(t *testing.T) {
 	// THE EMPTY FINDINGS SECTION SAYS SO, read from a report with none.
 	if empty := renderString(t, must(Build(fixture())), dir); !strings.Contains(empty, "<h2 id=\"findings\">Findings</h2>\n<p>none</p>") {
 		t.Errorf("a report with no findings does not say none")
+	}
+}
+
+// colourRe is an actor's colour, the one field these lines leave open: quill
+// exempts the {{colour}} attributes (coop r12.3/21), and the palette index
+// follows actor order, which these arms do not pin.
+const colourRe = `#[0-9a-f]{6}`
+
+// wholeLines reads the every-block page's content lines IN FULL, so a field
+// lost inside a block fails (quill, coop r12.3/21-23): a value read as a prefix
+// let every field around it vanish. Each expected line is written from the
+// template and the fixture's own values, never copied from a render.
+func wholeLines(t *testing.T, r *Report, page string) {
+	t.Helper()
+	for _, re := range []string{
+		// the cover: how a run is reproduced
+		`<title>rumor report, seed 13</title>`,
+		`<tr><th>seed</th><td>13</td></tr>`,
+		`<tr><th>project commit</th><td>abc1234</td></tr>`,
+		`<tr><th>profile</th><td>planted</td></tr>`,
+		`<tr><th>mode</th><td>shrunk</td></tr>`,
+		// a timeline row's head, a tell, an api exchange
+		`<span class="tag">4</span> <span class="tag">step</span> <span class="actor" style="color:` + colourRe + `">dana</span>`,
+		`<div>told dana of mallory\.doc#1 <span class="tag planted">PLANTED</span></div>`,
+		`<div>request: publish_doc map\[title:ARG-TITLE\]<br>response: map\[status:201\]<br>error: WIRE-ERROR-29</div>`,
+		// a step: which ran, its before picture, what the network said
+		`<div>look step 1 \(navigate\) on <code>#seat-button</code></div>`,
+		`<figure><img src="data:image/png;base64,[A-Za-z0-9+/=&#;]+" alt="before"><figcaption>before: full capture`,
+		`<div>network: http 503 FAULT-TEXT</div>`,
+		// d6's timings, all three states of a side
+		`<tr><td>dana</td><td>1</td><td>look</td><td>navigate</td><td>action 12ms, capture 3ms</td><td>action 14ms, capture off</td></tr>`,
+		`<tr><td>dana</td><td>2</td><td>count</td><td>read</td><td>action 5ms, capture off</td><td>not driven in this run</td></tr>`,
+	} {
+		if !regexp.MustCompile(re).MatchString(page) {
+			t.Errorf("the page lacks the whole line %s", re)
+		}
+	}
+	// EVERY TIMELINE ROW HAS ITS OWN ID, AND EVERY ACTOR LINK LANDS ON ONE:
+	// the indices are read against the model, so a lost {{$i}} or {{.}} --
+	// which would give every row id="entry-" -- fails here.
+	for i := range r.Timeline {
+		if n := strings.Count(page, fmt.Sprintf(`<div class="row" id="entry-%d">`, i)); n != 1 {
+			t.Errorf("timeline row %d has its id %d times, want 1", i, n)
+		}
+	}
+	for _, a := range r.Actors {
+		var want strings.Builder
+		for _, e := range a.Entries {
+			fmt.Fprintf(&want, `<a href="#entry-%d">%d</a> `, e, e)
+		}
+		if !strings.Contains(page, ">"+a.Name+"</h3><p>"+want.String()+"</p>") {
+			t.Errorf("actor %s's section does not link its entries %v", a.Name, a.Entries)
+		}
 	}
 }

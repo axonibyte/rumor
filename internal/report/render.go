@@ -90,6 +90,7 @@ func Render(w io.Writer, r *Report, framesDir string) error {
 		"anchor":     func(i int) bool { return anchor[i] },
 		"unheard":    func(s *browser.StepCapture) bool { return s.NetworkFaults == nil },
 		"show":       func(v any) string { return fmt.Sprint(v) },
+		"timing":     timing,
 		"recorded": func(s *string) string {
 			if s == nil {
 				return "not recorded by this run"
@@ -189,6 +190,21 @@ func shrink(src image.Image, w int) *image.RGBA {
 	return dst
 }
 
+// timing is one side of a d6 timing row in words. fmt's default printed a
+// struct dump -- "&{14ms <nil>}" -- with the capture-off state as "<nil>";
+// d6's distinction between "took no time" and "took no frame" (quill, coop
+// r12.6/3) is said here as "capture off". A nil side is a step that run never
+// drove (SideBySide's rows only one run has).
+func timing(t *browser.StepTiming) string {
+	if t == nil {
+		return "not driven in this run"
+	}
+	if t.Capture == nil {
+		return fmt.Sprintf("action %s, capture off", t.Action)
+	}
+	return fmt.Sprintf("action %s, capture %s", t.Action, *t.Capture)
+}
+
 // EstimatePages is the page count d4 warns with before a large full report: a
 // cover, a page per finding, and the timeline at a few rows a page, with a
 // captured step counted as a page for its frames.
@@ -271,8 +287,8 @@ pre{white-space:pre-wrap;background:#f7f7f7;padding:.5em}
 {{range .Actors}}<h3 style="color:{{colour .Name}}">{{.Name}}</h3><p>{{range .Entries}}<a href="#entry-{{.}}">{{.}}</a> {{end}}</p>{{end}}
 
 {{if .Timings}}<h2 id="timings">Per-action timing, original beside replay</h2>
-<table><tr><th>actor</th><th>#</th><th>action</th><th>original</th><th>replay</th></tr>
-{{range .Timings}}<tr><td>{{.Actor}}</td><td>{{.Nth}}</td><td>{{.Action}}</td><td>{{show .Original}}</td><td>{{show .Replay}}</td></tr>{{end}}</table>{{end}}
+<table><tr><th>actor</th><th>#</th><th>action</th><th>kind</th><th>original</th><th>replay</th></tr>
+{{range .Timings}}<tr><td>{{.Actor}}</td><td>{{.Nth}}</td><td>{{.Action}}</td><td>{{.Kind}}</td><td>{{timing .Original}}</td><td>{{timing .Replay}}</td></tr>{{end}}</table>{{end}}
 
 <h2 id="appendix">Appendix</h2>
 <h3>venire</h3><p>{{with .Appendix.Venire}}{{range $i, $v := .}}{{if $i}}, {{end}}{{$v}}{{end}}{{else}}not recorded by this run{{end}}</p>
