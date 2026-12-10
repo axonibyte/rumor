@@ -3,6 +3,37 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.1.66 — 2026-12-10
+
+**The diagnosis report as data, built from the run's explicit producers** —
+R12 d2 (the epic's R11 Visual diagnosis, rumor#142 as amended at coop r12/7),
+rook's head, the model the HTML (d3) and PDF (d5) render. Cleared by quill at
+55b7d97 (coop r12.2/22) and its landing condition met at 7fe22cc (r12.2/25).
+Cut off v0.1.64's d1b; carries v0.1.65 (d4b) by merge, so this run lands
+sixth in the stack, after 0.1.65 (PR 149).
+
+- **A REPORT IS DATA BEFORE IT IS A PAGE.** `internal/report` builds one
+  run's `Report` -- cover, findings, timeline, actors, appendix -- from an
+  `Input` naming every producer: the run's meta, each finding with its check
+  and, where kept, its sealed ledger (from which `Build` calls `explain.Build`
+  itself, so a derivation is explain's own value), the ledger's facts, a
+  `browser.Recorder`'s captured steps, and the api transcript as
+  `wire.Exchange` records it, embedded and not copied.
+- **NOT RECORDED IS SAID, NEVER INVENTED** (measured first, coop r12.2/9: a
+  run does not yet keep its api transcript, direct observations, version or
+  commit). A nil input reads "not recorded by this run" on the cover and is
+  kept apart from an empty one, as a captured step keeps unheard `null` apart
+  from quiet `[]`. `rumor run` wires the producers in R12 d4.
+- **THE TIMELINE'S ORDER IS A DECLARED KEY** -- position, then kind (world,
+  tell, api, direct, observe, step), then the order the entry's source
+  recorded it. `restart` is not a kind: it is not a walk event. A tell is
+  flagged planted by following its claim, since the ledger marks claims.
+- **THE COVER CARRIES WHAT MAKES A REPORT INCOMPLETE OR UNSAFE:** invalid
+  selectors as redaction failures, hung frames, console errors held
+  mid-capture, and -- whenever the report carries an api exchange -- that api
+  bodies are scrubbed of the token only, since `[redaction].sensitive` names
+  page elements and cannot reach JSON (quill r12.4b/2, a cut condition).
+
 ## 0.1.65 — 2026-12-10
 
 **The API transcript: every api exchange recorded as it crossed the wire,
