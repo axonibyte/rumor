@@ -3,6 +3,36 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.1.65 — 2026-12-10
+
+**The API transcript: every api exchange recorded as it crossed the wire,
+the actor's token redacted** — R12 d4b (the epic's R11 Visual diagnosis,
+rumor#142 as amended at coop r12/7), ratchet's head, the producer the
+report's `api` timeline kind reads. Cleared by quill at 5246a21 (coop
+r12.4b/13). Cut off v0.1.64 (21fe2bf), so this run lands fifth in the
+stack, after 0.1.64 (PR 148); R12 d2 merges it next and embeds its type
+(rook, coop r12.4b/7).
+
+- **WHAT CROSSES THE WIRE, AND ONLY THAT** (rook's ruling, coop r12.4b/1).
+  Measured first: an execute sends an action and its args and is answered
+  ids and a response, and carries no HTTP method, path or status -- those
+  are the adapter's own. So `wire.Exchange` carries the caller's step and
+  actor, the action, the args, the ids, the response, and the error, and
+  invents nothing; a report that needs HTTP fields is a contract revision of
+  its own. A `wire.Transcript` handed to a session with `Transcribe` and
+  stamped by the caller records every execute, answered or failed -- a
+  failure keeps its error, with ids and response null. The session's answer
+  is unchanged.
+- **THE TOKEN IS REDACTED EVERYWHERE**, recursively through maps, slices,
+  strings and map keys, by value and never by a key's name, into a copy --
+  the caller's args are never touched. The args are recorded as the wire
+  carried them, json-encoded and decoded once, so a typed Go container the
+  caller built is reached too (quill's finding, coop r12.4b/9).
+- **AND ONLY THE TOKEN.** `[redaction].sensitive` names CSS selectors on
+  pages and cannot reach a json body, so a field the project counts as
+  sensitive travels in the transcript as answered; diagnose.md says so, and
+  the report's cover will.
+
 ## 0.1.64 — 2026-12-10
 
 **Capture per UI action, masked in the screenshot and the DOM, with what each
