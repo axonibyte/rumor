@@ -249,25 +249,44 @@ func findingReport(t *testing.T) string {
 		{Actor: "dana", Position: 4, Step: 2, Kind: "navigate"},
 	}
 	r := must(Build(in))
-	r.Findings = []Finding{{Rule: "seat-count", Actor: "dana", Position: 4, Verdict: 3, Observed: 4,
-		Derivation: &explain.Derivation{Verdict: explain.Verdict{Says: "3",
-			Rules: []explain.RuleLine{{Module: "statute.seats", Row: 17, Default: true}}}}}}
+	// The second finding has no derivation and one after-frame, so the
+	// not-derived fallback and the side-by-side frames are reached (quill,
+	// coop r12.3/15 N2, N3).
+	writePNG(t, dir, "0007-after.png", 640, 200)
+	r.Findings = []Finding{
+		{Rule: "seat-count", Actor: "dana", Position: 4, Verdict: 3, Observed: 4,
+			Derivation: &explain.Derivation{Verdict: explain.Verdict{Says: "3",
+				Rules: []explain.RuleLine{{Module: "statute.seats", Row: 17, Default: true}}}}},
+		{Rule: "badge", Actor: "erin", Position: 6, Verdict: true, Observed: false,
+			AfterFrames: []ActorFrame{{Actor: "erin", Step: 7, Frame: browser.Frame{PNG: "0007-after.png"}}}},
+	}
 	r.Timings = []TimingRow{{Actor: "dana", Nth: 1, Action: "TIMING-ACTION-41"}}
 	return renderString(t, r, dir)
 }
 
-// THE FINDINGS BLOCK IS ARMED (quill, coop r12.3/9 O2): the rule, the default
-// row named as one, the link from the finding to its position and back, an
-// unrecorded value read as such, and d6's timing rows.
+// THE FINDINGS BLOCK IS ARMED (quill, coop r12.3/9 O2, /15): the rule, the
+// default row named as one, verdict and observed each under its own label, a
+// finding with no derivation read as not derived, a finding's after-frame
+// embedded and captioned, the link from the finding to its position and back,
+// an unrecorded value read as such, and d6's timing rows.
 func TestAFindingRendersWithItsStatuteAndLinks(t *testing.T) {
 	page := findingReport(t)
 	for _, want := range []string{
 		`<div class="finding" id="finding-0">`,
 		"seat-count",
 		"statute.seats:17 (default row: no clause matched)",
+		// verdict and observed each read beside its own label, so a
+		// transposition fails (quill, coop r12.3/15 N1)
+		"verdict <b>3</b>; observed <b>4</b>",
+		"not derived: the run handed in no ledger for this finding",
+		`alt="erin after step 7"`,
+		"erin</span>, after step 7: full capture",
 		`<a href="#pos-4">position 4</a>`,
 		`<a href="#finding-0">finding 0</a>`,
 		"<tr><th>version</th><td>not recorded by this run</td></tr>",
+		// the nil branches of the reproduction and the venire
+		"<tr><th>reproduction</th><td>not checked</td></tr>",
+		"<h3>venire</h3><p>not recorded by this run</p>",
 		"TIMING-ACTION-41",
 	} {
 		if !strings.Contains(page, want) {
@@ -282,5 +301,58 @@ func TestAPositionAnchorIsUnique(t *testing.T) {
 	page := findingReport(t)
 	if n := strings.Count(page, `id="pos-4"`); n != 1 {
 		t.Fatalf(`id="pos-4" appears %d times, want 1`, n)
+	}
+}
+
+// EVERY BLOCK OF THE PAGE READS ITS OWN VALUE (rook, after quill's coop
+// r12.3/9 and /15 found unarmed blocks twice): each section is handed a
+// distinctive value and the page is read for it where that section puts it.
+// Deleting any one block of the template fails here; before this arm, 16 of
+// the 17 blocks outside the findings could be deleted green.
+func TestEveryBlockOfThePageReadsItsValue(t *testing.T) {
+	dir := t.TempDir()
+	writePNG(t, dir, "0001-after.png", 400, 200)
+	in := fixture()
+	in.Steps[0].UIObservations = []browser.UIObservation{{Element: "#seat-total", Observed: 3, Expected: 4}}
+	in.Meta.Venire = &[]string{"alice", "dana"}
+	in.Meta.Platform = str("PLATFORM-TOML-63")
+	in.Meta.Bindings = str("BINDINGS-58")
+	r := must(Build(in))
+	r.Cover.NotRecorded = []string{"NOTREC-SOURCE"}
+	r.Cover.RedactionFailures = []SelectorFailure{{Selector: "#ssn-field", Frames: 2}}
+	r.Cover.Hung = []HungFrame{{Actor: "dana", Step: 1, Frame: "after", Hang: "HANG-REASON"}}
+	r.Cover.HeldConsole = 3
+	r.Cover.Reproduction = &Reproduction{Verdict: "VERDICT-REPRO", Latency: "LATENCY-NOTE",
+		Lost:   []FindingKey{{Rule: "cap", Actor: "alice", Position: 4}},
+		Gained: []FindingKey{{Rule: "vis", Actor: "bob", Position: 9}},
+		Moved:  []MovedFinding{{Rule: "cap", Actor: "carol", Original: 4, Replay: 5}}}
+	r.Appendix.Unmatched = []string{"#gone-field"}
+	page := renderString(t, r, dir)
+	for block, want := range map[string]string{
+		"stages":             "<tr><th>stages</th><td>api, browser</td></tr>",
+		"reproduction":       "VERDICT-REPRO -- LATENCY-NOTE<br>lost: cap alice at 4<br>gained: vis bob at 9<br>moved: cap carol from 4 to 5",
+		"not recorded":       "<tr><th>not recorded by this run</th><td>NOTREC-SOURCE</td></tr>",
+		"redaction failures": "#ssn-field was invalid on 2 frame(s) and masked nothing there",
+		"hung":               "dana step 1 after: HANG-REASON",
+		"held console":       "<tr><th>console errors held mid-capture</th><td>3, which may be",
+		"api redaction":      "<tr><th>api bodies</th><td>api bodies are scrubbed of the token only",
+		"clock":              `<div class="banner">the clock advanced to 60</div>`,
+		"api":                "request: publish_doc",
+		"direct":             "<td>doc.count</td><td>doc.published</td><td>1</td>",
+		"ui observation":     "#seat-total: observed 3, expected 4",
+		"actors":             `">dana</h3><p><a href="#entry-`,
+		"venire":             "<h3>venire</h3><p>alice, dana</p>",
+		"platform":           "<h3>platform.toml</h3><pre>PLATFORM-TOML-63</pre>",
+		"bindings":           "<h3>binding versions</h3><pre>BINDINGS-58</pre>",
+		"unmatched":          "<code>#gone-field</code>",
+		"frame index":        `<a href="frames/0001-after.png">0001-after.png</a>`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the %s block does not read its value: %q is missing", block, want)
+		}
+	}
+	// THE EMPTY FINDINGS SECTION SAYS SO, read from a report with none.
+	if empty := renderString(t, must(Build(fixture())), dir); !strings.Contains(empty, "<h2 id=\"findings\">Findings</h2>\n<p>none</p>") {
+		t.Errorf("a report with no findings does not say none")
 	}
 }
