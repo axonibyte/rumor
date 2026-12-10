@@ -1,6 +1,7 @@
 package wire
 
 import (
+	"encoding/json"
 	"strings"
 	"sync"
 )
@@ -70,16 +71,49 @@ func (t *Transcript) add(req ExecuteRequest, resp *ExecuteResponse, err error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	x := Exchange{Step: t.step, Actor: t.actor, Action: req.Action}
-	// A COPY, NEVER THE CALLER'S MAP: redacting in place would change the
-	// args the walk goes on to use.
-	x.Args, _ = scrub(req.Args, req.Token).(map[string]any)
+	// THE ARGS AS THEY CROSSED THE WIRE: encoded and decoded once, so every
+	// typed container the caller built -- a []string, a map[string]string --
+	// is the json shape the adapter received, and scrub reaches into it. A
+	// switch over Go types would let any type it did not name carry the token
+	// straight through (quill, coop r12.4b/9). It is also a COPY, never the
+	// caller's map: redacting in place would change the args the walk goes on
+	// to use.
+	if wired, werr := asWired(req.Args); werr != nil {
+		x.Error = "the args could not be recorded as they crossed the wire: " + scrubString(werr.Error(), req.Token)
+	} else {
+		x.Args, _ = scrub(wired, req.Token).(map[string]any)
+	}
 	if err != nil {
-		x.Error = scrubString(err.Error(), req.Token)
+		x.Error = joinErr(x.Error, scrubString(err.Error(), req.Token))
 	} else if resp != nil {
 		x.IDs, _ = scrub(resp.IDs, req.Token).(map[string]any)
 		x.Response = scrub(resp.Response, req.Token)
 	}
 	t.Exchanges = append(t.Exchanges, x)
+}
+
+// asWired is a value as the wire carries it: json-encoded and decoded into
+// maps, slices, strings, numbers, booleans and null.
+func asWired(v map[string]any) (any, error) {
+	if v == nil {
+		return map[string]any(nil), nil
+	}
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return nil, err
+	}
+	var out any
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func joinErr(a, b string) string {
+	if a == "" {
+		return b
+	}
+	return a + "; " + b
 }
 
 // Transcribe has the session record every execute into t from here on; nil

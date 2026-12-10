@@ -130,3 +130,56 @@ func TestTranscribeNilRecordsNothing(t *testing.T) {
 		t.Errorf("after Transcribe(nil) the transcript holds %+v", got)
 	}
 }
+
+// A TYPED CONTAINER IS SCRUBBED TOO (quill, coop r12.4b/9): args built in Go
+// may hold a []string or a map[string]string, which a switch over json's
+// shapes would pass through with the token in it. The transcript records the
+// args as the wire carried them -- json -- so every container is reached.
+func TestATypedContainerInTheArgsIsScrubbed(t *testing.T) {
+	answer := mustJSON(t, wire.ExecuteResponse{
+		Envelope: wire.Envelope{Kind: wire.KindExecute, Contract: wire.ContractVersion, ID: "2"},
+		IDs:      map[string]any{},
+	})
+	sess := open(t, cannedAdapter(t, realDescribeLine(t), answer))
+	tr := &wire.Transcript{}
+	sess.Transcribe(tr)
+	args := map[string]any{
+		"typed_slice": []string{"x", transcriptTok},
+		"typed_map":   map[string]string{"k": transcriptTok},
+		"typed_deep":  map[string][]string{"a": {transcriptTok}},
+	}
+	if _, err := sess.Execute(wire.ExecuteRequest{Action: "a", Token: transcriptTok, Args: args}); err != nil {
+		t.Fatal(err)
+	}
+	x := tr.Snapshot()[0]
+	raw, _ := json.Marshal(x)
+	if bytes.Contains(raw, []byte(transcriptTok)) {
+		t.Errorf("a typed container carried the token through: %s", raw)
+	}
+	slice, _ := x.Args["typed_slice"].([]any)
+	if len(slice) != 2 || slice[0] != "x" || slice[1] != wire.TokenRedacted {
+		t.Errorf("the typed slice reads %v", x.Args["typed_slice"])
+	}
+	if got, ok := args["typed_slice"].([]string); !ok || got[1] != transcriptTok {
+		t.Errorf("the caller's typed args were changed: %v", args)
+	}
+}
+
+// ARGS THAT CANNOT CROSS THE WIRE ARE RECORDED AS SUCH, never dropped: a func
+// value has no json form, the exchange fails, and the transcript says the
+// args could not be recorded beside the failure.
+func TestUnencodableArgsAreSaidNotDropped(t *testing.T) {
+	sess := open(t, fakeSpawn())
+	tr := &wire.Transcript{}
+	sess.Transcribe(tr)
+	_, err := sess.Execute(wire.ExecuteRequest{Action: sess.Described().Actions[0].Name,
+		Args: map[string]any{"f": func() {}}})
+	if err == nil {
+		t.Fatal("an execute whose args have no json form succeeded")
+	}
+	got := tr.Snapshot()
+	if len(got) != 1 || !strings.Contains(got[0].Error, "could not be recorded as they crossed the wire") ||
+		got[0].Args != nil {
+		t.Errorf("unencodable args recorded as %+v", got)
+	}
+}
