@@ -539,7 +539,8 @@ func TestABareReservedTableIsPRESENTAndAnAbsentOneIsNIL(t *testing.T) {
 //
 // MUTANTS, each one change, each killed by the cell named: the empty check
 // dropped -> "an empty selector" and "a whitespace selector"; a dedupe added
-// -> "declared twice" (carried as declared, three entries); the table left out
+// -> "declared twice" (three entries carried); the raw string carried instead
+// of the trimmed one -> "carry TRIMMED"; the table left out
 // of the reserved loop -> "carried in order" (nothing parsed) and the
 // bare-table test above. A refused parse yields no bindings at all, so nothing
 // is asserted about what a refused list would have carried.
@@ -584,6 +585,18 @@ func TestSensitiveSelectorsAreCarriedTypedAndTheTwoShapesDeclCannotSeeAreRefused
 		if !names(rep.Refusals, tc.path, tc.fragment) {
 			t.Errorf("%s: no refusal at %s saying %q; got %v", tc.what, tc.path, tc.fragment, rep.Refusals)
 		}
+	}
+
+	// THE CARRIED SELECTOR IS THE TRIMMED ONE (rook's ruling, coop r12.7/14):
+	// whether a driver ignores a selector's edge whitespace is a live fact, and
+	// trimming at the parse keeps it from ever reaching d1. MUTANT: the raw
+	// string carried -> this cell fails by name.
+	doc = wellFormed()
+	doc["redaction"] = map[string]any{"sensitive": []any{" #card-number", "\t.ssn "}}
+	if rep = Parse(doc); !rep.OK() || len(rep.Bindings.RedactionSensitive) != 2 ||
+		rep.Bindings.RedactionSensitive[0] != "#card-number" || rep.Bindings.RedactionSensitive[1] != ".ssn" {
+		t.Errorf("a selector with edge whitespace must carry TRIMMED so no live fact about a driver's whitespace "+
+			"handling reaches the capture; got %v %#v", rep.Refusals, rep.Bindings.RedactionSensitive)
 	}
 
 	// A SELECTOR DECLARED TWICE IS ACCEPTED AND CARRIED TWICE (quill, coop

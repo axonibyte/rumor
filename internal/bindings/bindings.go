@@ -941,17 +941,24 @@ func Parse(doc map[string]any) Report {
 				// A SELECTOR DECLARED TWICE IS NOT REFUSED (quill, r12.7/3):
 				// the duplicates this file refuses are LOOKUP KEYS, where the
 				// second would silently win; a selector is not a key and
-				// masking twice is masking once. Both entries are carried as
-				// declared. A selector that matches no page is not a fault
+				// masking twice is masking once. Both entries are carried. A selector that matches no page is not a fault
 				// here either: the page is live and the capture has it.
+				//
+				// AND THE CARRIED SELECTOR IS THE TRIMMED ONE (rook's ruling,
+				// coop r12.7/14, on quill's measurement at /13): CSS ignores a
+				// selector's edge whitespace, but whether chromedriver's css
+				// strategy does is a LIVE fact, and this phase keeps live facts
+				// with the capture. Trimming here, with the value the emptiness
+				// check already computes, means no such fact ever reaches d1.
 				var kept []string
 				for i, sel := range t.Strings("sensitive", false) {
-					if strings.TrimSpace(sel) == "" {
+					trimmed := strings.TrimSpace(sel)
+					if trimmed == "" {
 						t.Refuse(fmt.Sprintf("sensitive[%d]", i),
 							"an empty selector matches nothing and masks nothing; name the element or drop the entry")
 						continue
 					}
-					kept = append(kept, sel)
+					kept = append(kept, trimmed)
 				}
 				b.RedactionSensitive = kept
 			}

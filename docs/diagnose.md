@@ -34,7 +34,9 @@ sensitive = ["#card-number", ".ssn", "[data-secret]"]
 **The shape is refused at the parse, by name and at the key's own path:** a
 scalar where the array was wanted, a non-string element at its index, an empty
 or whitespace-only selector (it matches nothing and masks nothing, so the
-project meant something else). A selector declared twice is not a fault: a
+project meant something else). The carried selector is the trimmed one, so
+no question about a driver's handling of edge whitespace ever reaches the
+capture. A selector declared twice is not a fault: a
 selector is not a lookup key, and masking twice is masking once. A bare
 `[redaction]` declares nothing to mask and is not a fault. The empty-selector
 refusal is deliberately not mirrored on `[deadline].instants`, where an empty
