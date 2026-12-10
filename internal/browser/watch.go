@@ -75,12 +75,18 @@ type Watch struct {
 	token string
 	rate  rateArm
 
-	mu      sync.Mutex
-	faults  []Fault
-	nextID  int
-	replies map[int]chan json.RawMessage
-	readErr error
-	done    chan struct{}
+	mu     sync.Mutex
+	faults []Fault
+	// seen is what a CAPTURE hears, beside the watchdog's faults and never
+	// consumed by Since: every console error and every non-2xx response, where
+	// the watchdog's own rule stays 5xx (R12 d1b). Kept only while a Recorder
+	// is set, so a watchdog-only run grows nothing.
+	seen     []NetworkFault
+	keepSeen bool
+	nextID   int
+	replies  map[int]chan json.RawMessage
+	readErr  error
+	done     chan struct{}
 }
 
 // WatchFor opens a BiDi connection for the actor's session and subscribes it to
@@ -117,6 +123,7 @@ func (d *Driver) WatchFor(ctx context.Context, actor, token string) (*Watch, err
 		d.watches = map[string]*Watch{}
 	}
 	d.watches[actor] = w
+	w.setKeepSeen(d.recorder != nil)
 	return w, nil
 }
 
@@ -153,6 +160,11 @@ func (w *Watch) read() {
 		} else {
 			if f, ok := counts(m.Method, m.Params, w.token); ok {
 				w.faults = append(w.faults, f)
+			}
+			if w.keepSeen {
+				if nf, ok := heard(m.Method, m.Params, w.token); ok {
+					w.seen = append(w.seen, nf)
+				}
 			}
 			switch m.Method {
 			case "network.responseCompleted":
@@ -247,25 +259,105 @@ func (w *Watch) Close(ctx context.Context) error {
 	return err
 }
 
-// bracket keeps a capture's window out of the step's faults: it takes the
+// bracket keeps a capture's own console errors out of the step: it takes the
 // faults so far (Since's barrier makes that exact), and the function it
-// answers drains the capture's window, drops it, and puts the kept ones back
-// in front of anything still to come. A fault the capture provokes that
-// arrives AFTER that second barrier -- a timer its read set off -- is the
-// residue, and lands in the step like any late fault does.
-func (w *Watch) bracket(ctx context.Context, bound time.Duration) func() {
+// answers drains the capture's window and puts back everything in it EXCEPT
+// console errors, which it answers for the frame to report. A capture makes no
+// request, so a RESPONSE in the window is the page's and is never dropped --
+// a 5xx landing mid-capture is still the watchdog's finding. A console error
+// in the window may be the page's own, arriving by chance; it is held out of
+// the step but said on the frame, never silently lost. One the capture
+// provokes that arrives after the second barrier lands in the step, the
+// residue.
+func (w *Watch) bracket(ctx context.Context, bound time.Duration) func() []NetworkFault {
 	c, cancel := context.WithTimeout(ctx, bound)
 	kept, err := w.Since(c)
 	cancel()
 	if err != nil {
-		return func() {}
+		return func() []NetworkFault { return nil }
 	}
-	return func() {
+	w.mu.Lock()
+	keptSeen := w.seen
+	w.seen = nil
+	w.mu.Unlock()
+	return func() []NetworkFault {
 		c, cancel := context.WithTimeout(ctx, bound)
 		defer cancel()
-		_, _ = w.Since(c)
+		window, _ := w.Since(c)
 		w.mu.Lock()
-		w.faults = append(kept, w.faults...)
-		w.mu.Unlock()
+		defer w.mu.Unlock()
+		var held []NetworkFault
+		keep := append([]Fault(nil), kept...)
+		for _, f := range window {
+			if f.Kind == "console" {
+				continue
+			}
+			keep = append(keep, f)
+		}
+		w.faults = append(keep, w.faults...)
+		var seenKeep []NetworkFault
+		for _, f := range w.seen {
+			if f.Kind == "console" {
+				held = append(held, f)
+				continue
+			}
+			seenKeep = append(seenKeep, f)
+		}
+		w.seen = append(keptSeen, seenKeep...)
+		return held
 	}
+}
+
+// heard is the capture's filter, wider than counts on purpose: a console
+// entry at level "error", or a response whose status is not 2xx.
+func heard(method string, params json.RawMessage, token string) (NetworkFault, bool) {
+	switch method {
+	case "log.entryAdded":
+		var p struct {
+			Level string `json:"level"`
+			Text  string `json:"text"`
+		}
+		if json.Unmarshal(params, &p) != nil || p.Level != "error" {
+			return NetworkFault{}, false
+		}
+		return NetworkFault{Kind: "console", Text: redact(p.Text, token)}, true
+	case "network.responseCompleted":
+		var p struct {
+			Response struct {
+				URL    string `json:"url"`
+				Status int    `json:"status"`
+			} `json:"response"`
+		}
+		if json.Unmarshal(params, &p) != nil || (p.Response.Status >= 200 && p.Response.Status < 300) {
+			return NetworkFault{}, false
+		}
+		return NetworkFault{Kind: "response", Text: redact(p.Response.URL, token), Status: p.Response.Status}, true
+	}
+	return NetworkFault{}, false
+}
+
+func (w *Watch) setKeepSeen(on bool) {
+	w.mu.Lock()
+	w.keepSeen = on
+	if !on {
+		w.seen = nil
+	}
+	w.mu.Unlock()
+}
+
+// takeSeen is the capture's step boundary, the same barrier as Since: a round
+// trip, then everything heard up to it, which it empties. It never touches
+// the watchdog's faults.
+func (w *Watch) takeSeen(ctx context.Context) ([]NetworkFault, error) {
+	if _, err := w.command(ctx, "session.status", map[string]any{}); err != nil {
+		return nil, err
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	out := w.seen
+	w.seen = nil
+	if out == nil {
+		out = []NetworkFault{}
+	}
+	return out, nil
 }

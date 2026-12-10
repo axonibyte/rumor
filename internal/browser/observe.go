@@ -30,32 +30,63 @@ import (
 // stays an error, because that is this build's problem rather than the page's.
 func (d *Driver) Read(ctx context.Context, actor, base, page, element, token string) (
 	text string, children int, present bool, err error) {
+	text, children, present, _, err = d.ReadObserved(ctx, actor, base, page, element, token)
+	return text, children, present, err
+}
+
+// ReadObserved is Read, and under a Recorder it also answers the handle of the
+// observation it captured, which Recorder.Expect pairs the engine's expected
+// value with (rook, coop r12.1/25). Zero with no Recorder.
+func (d *Driver) ReadObserved(ctx context.Context, actor, base, page, element, token string) (
+	text string, children int, present bool, h ObsHandle, err error) {
 	// REFUSED HERE AND NAMED AT THE WALK. The walk refuses a browser
 	// observation whose describe carries no page or element, with the message a
 	// project reads; this is the same refusal one layer in, so a future caller
 	// cannot reach "#" or an empty path by a route that skips it.
 	if strings.TrimSpace(page) == "" {
-		return "", 0, false, fmt.Errorf("a browser observation for %q names no page, so there is "+
+		return "", 0, false, 0, fmt.Errorf("a browser observation for %q names no page, so there is "+
 			"nothing to navigate to", actor)
 	}
 	if strings.TrimSpace(element) == "" {
-		return "", 0, false, fmt.Errorf("a browser observation for %q names no element, so there "+
+		return "", 0, false, 0, fmt.Errorf("a browser observation for %q names no element, so there "+
 			"is nothing to read", actor)
 	}
 	if strings.ContainsAny(element, "#.[]()>+~*,:\"' \t") {
 		// THE ID VOCABULARY, held twice over: the wire refuses this on the
 		// describe and so does this, because a selector reaching the DOM would
 		// read as an element nobody can find rather than as a malformed answer.
-		return "", 0, false, fmt.Errorf("a browser observation for %q names element %q, which is "+
+		return "", 0, false, 0, fmt.Errorf("a browser observation for %q names element %q, which is "+
 			"a selector and not an ID", actor, element)
 	}
 
 	session, serr := d.SessionFor(ctx, actor)
 	if serr != nil {
-		return "", 0, false, serr
+		return "", 0, false, 0, serr
+	}
+	// A READ UNDER A RECORDER IS CAPTURED AS ITS OWN STEP, kind "observe"
+	// (R12 d1b): the page before it moved, the page it read, and what it read.
+	if r := d.recorder; r != nil {
+		r.seq++
+		rec := StepCapture{Actor: actor, Position: r.position, Clock: r.clock, Kind: "observe",
+			Selector: "#" + element, UIObservations: []UIObservation{}}
+		r.obs++
+		h = ObsHandle(r.obs)
+		rec.Before = d.frame(ctx, r, actor, session, token, frameName(r.seq, actor, 0, "before"), "")
+		d.lateToPrevious(ctx, r, actor)
+		defer func() {
+			obs := UIObservation{ID: int(h), Element: element}
+			if present {
+				obs.Observed = text
+			}
+			rec.UIObservations = append(rec.UIObservations, obs)
+			rec.NetworkFaults = d.stepHeard(ctx, r, actor)
+			rec.After = d.frame(ctx, r, actor, session, token, frameName(r.seq, actor, 0, "after"), "#"+element)
+			rec.NetworkFaults = joinHeard(rec.NetworkFaults, d.stepHeard(ctx, r, actor))
+			r.Steps = append(r.Steps, rec)
+		}()
 	}
 	if nerr := d.navigate(ctx, session, base, page, token); nerr != nil {
-		return "", 0, false, nerr
+		return "", 0, false, 0, nerr
 	}
 
 	// THE ELEMENT IS FOUND ONCE AND BOTH FACTS COME OFF IT. Finding it twice --
@@ -75,9 +106,9 @@ func (d *Driver) Read(ctx context.Context, actor, base, page, element, token str
 		text, kids, found, rerr = d.readOnce(ctx, session, element)
 	}
 	if rerr != nil {
-		return "", 0, false, rerr
+		return "", 0, false, 0, rerr
 	}
-	return text, kids, found, nil
+	return text, kids, found, h, nil
 }
 
 // readOnce finds the element and takes both facts off it, answering a stale

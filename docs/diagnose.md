@@ -74,10 +74,25 @@ screenshots are asked for, a PNG. Both carry the mask.
   leaves nothing behind in it. The rectangles are read by a geometry-only
   script, the one script the capture runs (`docs/design.md` says why that is
   allowed and what it costs).
-- **A console error the capture's own reads provoke is not the step's.** The
-  step's faults so far are set aside, the capture's window is drained and
-  dropped, and they are put back -- so a page whose getter logs when read
-  cannot hand the step a fault our read caused.
+- **What a step heard on the network and the console (R12 d1b).** With the
+  actor's watch open, each step records every console error and EVERY
+  non-2xx response it heard -- wider than the watchdog, whose finding rule
+  stays 5xx, so widening the record never widens a finding. A response that
+  lands after a step's last boundary joins that step when the next begins,
+  never dropped. Three states, kept apart in the JSON: `null` is UNHEARD (no
+  watch), `[]` is heard and quiet, a populated list is heard with faults.
+- **A `ui` observation is captured as its own step**, kind `observe`, with its
+  frames and what it read -- the element's text, or `null` when the page did
+  not carry the element. The value the engine expected pairs with it BY
+  IDENTITY: the read answers a handle and the engine's expected value is set
+  through it once, never by "the latest read"; an unknown handle or a second
+  pairing is refused by name.
+- **A console error the capture's own reads provoke is not the step's.** A
+  console error that arrives while a frame is being captured is held out of
+  the step's faults and of what the step heard, and SAID on that frame
+  instead, because it may be the page's own arriving by chance. A response is
+  never held out: a capture makes no request, so a 5xx landing mid-capture is
+  still the watchdog's finding.
 - **Capture's token check stands first**, unchanged: a page carrying the
   actor's token anywhere a check can reach keeps no screenshot at all, mask or
   no mask. A declaration here can only narrow what a report shows, never widen

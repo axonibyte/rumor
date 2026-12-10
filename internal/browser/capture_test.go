@@ -46,6 +46,12 @@ var capPages = map[string]string{
 	// clear leaks it through no selector, and is not what this row measures.
 	"/shadowed": `<style>body{margin:0}</style><div id="host"></div><script>document.getElementById("host").attachShadow({mode:"open"}).innerHTML =` +
 		` '<style>.ssn{margin:0;width:300px;height:80px;background:` + sentinelCSS + `;color:#000;font-size:40px}</style><p id="ssn" class="ssn">' + atob("` + base64.StdEncoding.EncodeToString([]byte(ssnPlanted)) + `") + '</p>'</script>`,
+	// A page that logs an error and fetches a missing path on load: a console
+	// fault the watchdog counts, and a 404 it does not.
+	"/faulty": `<p id="status">ready</p><script>console.error("page-faulty"); fetch("/nothing-here")</script>`,
+	// A page whose own fetch answers 500 a moment after load, so it lands
+	// around the capture of the step that loaded it.
+	"/fivehundred": `<p id="status">ready</p><script>setTimeout(() => fetch("/boom"), 20)</script>`,
 	// A page whose geometry reads log a console error -- as a throwing or
 	// instrumented getter would -- and which logs one of its own on load.
 	"/noisy": `<p id="ssn">` + ssnPlanted + `</p><script>const g = Element.prototype.getBoundingClientRect;` +
@@ -66,6 +72,10 @@ func capSession(t *testing.T) (context.Context, *Driver, string) {
 		pair.Missing(t, "no chromium on PATH")
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/boom" {
+			http.Error(w, "boom", http.StatusInternalServerError)
+			return
+		}
 		body, ok := capPages[r.URL.Path]
 		if !ok {
 			http.NotFound(w, r)
@@ -492,6 +502,32 @@ func TestACaptureProvokedFaultIsNotTheSteps(t *testing.T) {
 		t.Errorf("the step's faults hold %d of the page's own and %d the capture provoked (want >0 and 0): %v",
 			own, provoked, faults)
 	}
+	// AND THE CAPTURE'S SECOND BUFFER GETS THE SAME BRACKET (quill S2): the
+	// step's NetworkFaults carry the page's own error and not the provoked one.
+	var heardOwn, heardProvoked int
+	for _, f := range r.Steps[0].NetworkFaults {
+		if strings.Contains(f.Text, "page-own") {
+			heardOwn++
+		}
+		if strings.Contains(f.Text, "capture-provoked") {
+			heardProvoked++
+		}
+	}
+	if heardOwn == 0 || heardProvoked != 0 {
+		t.Errorf("NetworkFaults hold %d of the page's own and %d provoked (want >0 and 0): %+v",
+			heardOwn, heardProvoked, r.Steps[0].NetworkFaults)
+	}
+	// AND WHAT WAS HELD OUT IS SAID, on the frame that held it: a held error
+	// is never silently lost.
+	said := false
+	for _, f := range r.Steps[0].After.CaptureConsole {
+		if strings.Contains(f.Text, "capture-provoked") {
+			said = true
+		}
+	}
+	if !said {
+		t.Errorf("the held console error is not said on the frame: %+v", r.Steps[0].After.CaptureConsole)
+	}
 }
 
 // THE MASK FAILS CLOSED: a match whose markup is not in the text refuses the
@@ -532,5 +568,252 @@ func TestTheMaskRoundsOutward(t *testing.T) {
 		if got := pxRect(row.b, row.dpr, bounds); got != row.want {
 			t.Errorf("box %+v at scale %v is %v, want %v", row.b, row.dpr, got, row.want)
 		}
+	}
+}
+
+// A STEP HEARS EVERY NON-2XX RESPONSE AND CONSOLE ERROR, WHILE THE WATCHDOG
+// KEEPS ITS OWN 5XX RULE (R12 d1b). One cell holds both halves: the capture's
+// record carries the 404 and the console error, and the watchdog's Since holds
+// the console error and NOT the 404, so widening the capture cannot widen what
+// becomes a finding.
+func TestAStepHearsItsNon2xxWhileTheWatchdogKeeps5xx(t *testing.T) {
+	ctx, d, base := capSession(t)
+	w, err := d.WatchFor(ctx, "alice", capTok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := w.Close(context.Background()); err != nil {
+			t.Errorf("closing the watch: %v", err)
+		}
+	}()
+	r := &Recorder{Dir: t.TempDir()}
+	d.Record(r)
+	defer d.Record(nil)
+	if _, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("look",
+		nav("/faulty"), map[string]any{"step": "wait", "until": "status"})); err != nil {
+		t.Fatal(err)
+	}
+	var console, notFound int
+	for _, s := range r.Steps {
+		for _, f := range s.NetworkFaults {
+			if f.Kind == "console" && strings.Contains(f.Text, "page-faulty") {
+				console++
+			}
+			if f.Kind == "response" && f.Status == 404 && strings.Contains(f.Text, "/nothing-here") {
+				notFound++
+			}
+		}
+	}
+	if console == 0 || notFound == 0 {
+		t.Errorf("the steps heard %d console errors and %d 404s, want both: %+v", console, notFound, r.Steps)
+	}
+	faults, err := w.Since(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wdConsole, wd404 int
+	for _, f := range faults {
+		if f.Kind == "console" && strings.Contains(f.Text, "page-faulty") {
+			wdConsole++
+		}
+		if f.Kind == "response" && f.Status == 404 {
+			wd404++
+		}
+	}
+	if wdConsole == 0 || wd404 != 0 {
+		t.Errorf("the watchdog holds %d console errors and %d 404s (want >0 and 0): %v", wdConsole, wd404, faults)
+	}
+}
+
+// UNHEARD IS NOT QUIET: with no Watch a step's faults are null, with one on a
+// quiet page an empty list, and on a faulty page a populated one -- all three
+// told apart in the JSON, which no omitempty may collapse (quill S1).
+func TestAStepWithNoWatchIsUnheardNotQuiet(t *testing.T) {
+	ctx, d, base := capSession(t)
+	r := &Recorder{Dir: t.TempDir()}
+	d.Record(r)
+	defer d.Record(nil)
+	if _, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("look", nav("/form"))); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(r.Steps[0])
+	if r.Steps[0].NetworkFaults != nil || !bytes.Contains(raw, []byte(`"network_faults":null`)) {
+		t.Errorf("a step with no watch does not read unheard: %v, %s", r.Steps[0].NetworkFaults, raw)
+	}
+	w, err := d.WatchFor(ctx, "alice", capTok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := w.Close(context.Background()); err != nil {
+			t.Errorf("closing the watch: %v", err)
+		}
+	}()
+	if _, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("look", nav("/form"))); err != nil {
+		t.Fatal(err)
+	}
+	last := r.Steps[len(r.Steps)-1]
+	raw, _ = json.Marshal(last)
+	if last.NetworkFaults == nil || len(last.NetworkFaults) != 0 || !bytes.Contains(raw, []byte(`"network_faults":[]`)) {
+		t.Errorf("a heard quiet step does not read as an empty list: %v, %s", last.NetworkFaults, raw)
+	}
+	// AND THE THIRD STATE, in the same cell (quill S1): heard with faults is a
+	// populated list, so all three -- null, [] and populated -- survive JSON.
+	if _, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("look",
+		nav("/faulty"), map[string]any{"step": "wait", "until": "status"})); err != nil {
+		t.Fatal(err)
+	}
+	populated := false
+	for _, s := range r.Steps[len(r.Steps)-2:] {
+		raw, _ := json.Marshal(s)
+		if bytes.Contains(raw, []byte(`"network_faults":[{`)) {
+			populated = true
+		}
+	}
+	if !populated {
+		t.Errorf("no heard step with faults reads as a populated list in JSON")
+	}
+}
+
+// AN OBSERVATION IS CAPTURED AS ITS OWN STEP and its expected value pairs with
+// it BY IDENTITY (rook, coop r12.1/25): two reads of ONE element, each expected
+// differently, each pair with their own; an absent element reads null, not
+// empty; and an unknown handle or a second pairing is refused by name.
+func TestAnObservationPairsWithItsOwnExpectation(t *testing.T) {
+	ctx, d, base := capSession(t)
+	r := &Recorder{Dir: t.TempDir(), Screenshots: true}
+	d.Record(r)
+	defer d.Record(nil)
+	read := func(element string) (ObsHandle, bool) {
+		t.Helper()
+		_, _, present, h, err := d.ReadObserved(ctx, "alice", base, "/form", element, capTok)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return h, present
+	}
+	first, p1 := read("status")
+	second, p2 := read("status")
+	gone, p3 := read("absent")
+	if !p1 || !p2 || p3 || first == 0 || first == second || second == gone {
+		t.Fatalf("handles %d %d %d, present %v %v %v", first, second, gone, p1, p2, p3)
+	}
+	// Paired out of order on purpose: pairing by time would put "late" on the
+	// second read; pairing by identity puts each where it was meant.
+	if err := r.Expect(second, "late"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Expect(first, "early"); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Steps) != 3 || r.Steps[0].Kind != "observe" || r.Steps[0].Selector != "#status" {
+		t.Fatalf("observations captured as %+v", r.Steps)
+	}
+	o1, o2, o3 := r.Steps[0].UIObservations, r.Steps[1].UIObservations, r.Steps[2].UIObservations
+	if len(o1) != 1 || o1[0].Observed != "ready" || o1[0].Expected != "early" ||
+		len(o2) != 1 || o2[0].Observed != "ready" || o2[0].Expected != "late" {
+		t.Errorf("the two reads of #status pair as %+v and %+v", o1, o2)
+	}
+	if len(o3) != 1 || o3[0].Observed != nil || o3[0].Expected != nil {
+		t.Errorf("an absent element reads %+v, want observed and expected null", o3)
+	}
+	if err := r.Expect(first, "again"); err == nil || !strings.Contains(err.Error(), "already carries") {
+		t.Errorf("a second pairing was not refused: %v", err)
+	}
+	if err := r.Expect(ObsHandle(99), 1); err == nil || !strings.Contains(err.Error(), "no captured observation") {
+		t.Errorf("an unknown handle was not refused: %v", err)
+	}
+	if r.Steps[0].After.PNG == "" || r.Steps[0].Before.HTML == "" {
+		t.Errorf("the observation has no frames: %+v", r.Steps[0])
+	}
+}
+
+// TRAFFIC THAT LANDS BETWEEN STEPS BELONGS TO THE STEP BEFORE: a response the
+// page receives after a step's last boundary is attached to that step when
+// the next one starts, never dropped. Driven directly: the page fetches a
+// missing path after the flow ended, and the start-of-step hearing is called
+// until it lands.
+func TestLateTrafficJoinsThePreviousStep(t *testing.T) {
+	ctx, d, base := capSession(t)
+	w, err := d.WatchFor(ctx, "alice", capTok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := w.Close(context.Background()); err != nil {
+			t.Errorf("closing the watch: %v", err)
+		}
+	}()
+	r := &Recorder{Dir: t.TempDir()}
+	d.Record(r)
+	defer d.Record(nil)
+	if _, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("look", nav("/form"))); err != nil {
+		t.Fatal(err)
+	}
+	session, _ := d.SessionFor(ctx, "alice")
+	if err := d.call(ctx, http.MethodPost, "/session/"+session+"/execute/sync",
+		map[string]any{"script": `fetch("/late-arrival"); return 0`, "args": []any{}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	has := func() bool {
+		for _, f := range r.Steps[0].NetworkFaults {
+			if f.Status == 404 && strings.Contains(f.Text, "/late-arrival") {
+				return true
+			}
+		}
+		return false
+	}
+	for deadline := time.Now().Add(5 * time.Second); !has() && time.Now().Before(deadline); {
+		d.lateToPrevious(ctx, r, "alice")
+	}
+	if !has() {
+		t.Errorf("the late 404 was not attached to the step before it: %+v", r.Steps[0].NetworkFaults)
+	}
+}
+
+// A PAGE'S OWN 5XX IS NEVER LOST TO A CAPTURE: the page fetches a 500 just
+// after load, so it lands around the capture of that step, and the watchdog
+// still holds it as its fault -- a capture makes no request, so no response
+// is ever bracketed out. Driven at several delays, so whichever moment the
+// response lands in, it is kept.
+func TestAPages5xxIsNeverLostToACapture(t *testing.T) {
+	ctx, d, base := capSession(t)
+	w, err := d.WatchFor(ctx, "alice", capTok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := w.Close(context.Background()); err != nil {
+			t.Errorf("closing the watch: %v", err)
+		}
+	}()
+	r := &Recorder{Dir: t.TempDir(), Sensitive: []string{"#status"}, Screenshots: true}
+	d.Record(r)
+	defer d.Record(nil)
+	if _, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("look",
+		nav("/fivehundred"), map[string]any{"step": "wait", "until": "status"})); err != nil {
+		t.Fatal(err)
+	}
+	// THE 500 IS WAITED FOR, BOUNDED, rather than slept for: boundaries are
+	// taken until it is in hand or five seconds pass, and a duplicate would
+	// still be counted, so "exactly one" holds both ways.
+	var faults []Fault
+	n := 0
+	for deadline := time.Now().Add(5 * time.Second); n == 0 && time.Now().Before(deadline); {
+		got, err := w.Since(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		faults = append(faults, got...)
+		n = 0
+		for _, f := range faults {
+			if f.Kind == "response" && f.Status == 500 {
+				n++
+			}
+		}
+	}
+	if n != 1 {
+		t.Errorf("the watchdog holds %d 500s, want exactly 1: %v", n, faults)
 	}
 }

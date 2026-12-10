@@ -87,6 +87,11 @@ type Frame struct {
 	Invalid []string `json:"invalid"`
 	// Residue is what this frame's masking could not reach, always said.
 	Residue string `json:"residue"`
+	// CaptureConsole is every console error that arrived while this frame was
+	// being captured. It is held out of the step because the capture's own
+	// reads may have provoked it, and said here because it may be the page's
+	// own, arriving by chance -- never silently dropped.
+	CaptureConsole []NetworkFault `json:"capture_console,omitempty"`
 	// Error is a capture call that failed for any other reason. The flow's
 	// verdict never depends on it; it is recorded so a missing file is never
 	// silent.
@@ -121,27 +126,34 @@ type StepCapture struct {
 	Wait   *Wait `json:"wait"`
 	Before Frame `json:"before"`
 	After  Frame `json:"after"`
-	// NetworkFaults is every console error and non-2xx response during the
-	// step, and UIObservations every `ui` observation read in it beside the
-	// value the engine expected. d1b fills both (rook, coop r12.1/2); they are
-	// declared now, always empty here, so the shape d2 builds on never moves.
+	// NetworkFaults is every console error and non-2xx response heard during
+	// the step, its capture windows excluded. NIL MEANS UNHEARD -- the actor
+	// had no Watch -- and an empty list means heard and quiet, so a reader is
+	// never told a step was clean when nobody was listening (R12 d1b).
+	//
+	// UIObservations is, for an "observe" step, what the page read beside
+	// what the engine expected (Recorder.Expect); empty for a flow step.
 	NetworkFaults  []NetworkFault  `json:"network_faults"`
 	UIObservations []UIObservation `json:"ui_observations"`
 }
 
 // NetworkFault is one console error or non-2xx response during a step. It is
 // its own type and not Fault because Fault carries no JSON names and the
-// watchdog's 5xx filter is a finding's rule, not a capture's. Declared for d1b,
-// which fills it.
+// watchdog's 5xx filter is a finding's rule, not a capture's.
 type NetworkFault struct {
 	Kind   string `json:"kind"`
 	Text   string `json:"text"`
 	Status int    `json:"status,omitempty"`
 }
 
-// UIObservation is one `ui` observation in a step: what the page read beside
-// what the engine expected. Declared for d1b, which fills it.
+// UIObservation is one `ui` observation: what the page read beside what the
+// engine expected. Observed is the element's text, or null when the page did
+// not carry the element -- absent, which is not the same as empty. Expected is
+// null until the engine pairs it (Recorder.Expect).
 type UIObservation struct {
+	// ID is the handle ReadObserved answered for this observation, so the
+	// engine's expected value pairs with it by identity (Recorder.Expect).
+	ID       int    `json:"id"`
 	Element  string `json:"element"`
 	Observed any    `json:"observed"`
 	Expected any    `json:"expected"`
@@ -180,6 +192,8 @@ type Recorder struct {
 	position int
 	clock    *int64
 	seq      int
+	obs      int
+	paired   map[ObsHandle]bool
 
 	// Steps is every step captured, in the order driven.
 	Steps []StepCapture
@@ -200,7 +214,44 @@ func (r *Recorder) bound() time.Duration {
 
 // Record has the driver capture every step its flows perform from here on;
 // nil stops it.
-func (d *Driver) Record(r *Recorder) { d.recorder = r }
+func (d *Driver) Record(r *Recorder) {
+	d.recorder = r
+	for _, w := range d.watches {
+		w.setKeepSeen(r != nil)
+	}
+}
+
+// ObsHandle names one captured observation. It is how the engine's expected
+// value is paired with the observation it judged: by IDENTITY, never by which
+// was latest (rook, coop r12.1/25). Zero names nothing.
+type ObsHandle int
+
+// Expect pairs the value the engine expected with the observation h names,
+// which only the engine knows, and only after it has judged (the walk calls
+// it, d4). A handle no captured observation carries, or one already paired,
+// is refused by name: a second pairing would overwrite the first silently.
+func (r *Recorder) Expect(h ObsHandle, expected any) error {
+	if r.paired == nil {
+		r.paired = map[ObsHandle]bool{}
+	}
+	for i := range r.Steps {
+		obs := r.Steps[i].UIObservations
+		for j := range obs {
+			if ObsHandle(obs[j].ID) != h || h == 0 {
+				continue
+			}
+			if r.paired[h] {
+				return fmt.Errorf("observation %d already carries its expected value; a second Expect "+
+					"would overwrite the engine's first answer", h)
+			}
+			obs[j].Expected = expected
+			r.paired[h] = true
+			return nil
+		}
+	}
+	return fmt.Errorf("no captured observation carries handle %d, so there is nothing to pair the "+
+		"expected value with", h)
+}
 
 // rectScript reads, in the CURRENT browsing context and its open shadow roots,
 // the viewport rectangle of every password field and every declared
@@ -257,13 +308,14 @@ func (b box) clip(c box) (box, bool) {
 // name.png, masked. It never fails the caller: a hang or an error is recorded
 // in the frame, because a capture observes and must not change what a flow
 // answers.
-func (d *Driver) frame(ctx context.Context, r *Recorder, actor, session, token, name, outline string) Frame {
-	f := Frame{HTML: name + ".html", Residue: DOMResidue}
+func (d *Driver) frame(ctx context.Context, r *Recorder, actor, session, token, name, outline string) (f Frame) {
+	f = Frame{HTML: name + ".html", Residue: DOMResidue}
 	// A FAULT THIS CAPTURE PROVOKES IS NOT THE STEP'S (quill C1, rook's ruling
 	// at coop r12.1/10-12): the step's faults so far are kept aside, the
 	// capture's window is drained and dropped, and the kept ones are put back.
 	if w := d.watches[actor]; w != nil {
-		defer w.bracket(ctx, r.bound())()
+		done := w.bracket(ctx, r.bound())
+		defer func() { f.CaptureConsole = done() }()
 	}
 	call := func(what string, run func(context.Context) error) bool {
 		bound := r.bound()
@@ -836,4 +888,48 @@ func (d *Driver) shadowMarkup(ctx context.Context, session, find string) (string
 		}
 	}
 	return b.String(), nil
+}
+
+// stepHeard takes what the actor's Watch heard since the last boundary, or nil
+// -- unheard -- when the actor has no Watch or it would not answer in time.
+func (d *Driver) stepHeard(ctx context.Context, r *Recorder, actor string) []NetworkFault {
+	w := d.watches[actor]
+	if w == nil {
+		return nil
+	}
+	c, cancel := context.WithTimeout(ctx, r.bound())
+	defer cancel()
+	got, err := w.takeSeen(c)
+	if err != nil {
+		return nil
+	}
+	return got
+}
+
+// lateToPrevious is the start of a step's hearing: what the Watch heard since
+// the last boundary arrived AFTER the previous step's action -- a page's
+// response landing late -- so it is that step's, appended to the actor's last
+// captured step, never dropped. Heard before any captured step, it belongs to
+// none and is discarded.
+func (d *Driver) lateToPrevious(ctx context.Context, r *Recorder, actor string) {
+	late := d.stepHeard(ctx, r, actor)
+	if len(late) == 0 {
+		return
+	}
+	for i := len(r.Steps) - 1; i >= 0; i-- {
+		if r.Steps[i].Actor == actor {
+			r.Steps[i].NetworkFaults = joinHeard(r.Steps[i].NetworkFaults, late)
+			return
+		}
+	}
+}
+
+// joinHeard appends what was heard, keeping nil -- unheard -- only when both
+// sides are unheard.
+func joinHeard(a, b []NetworkFault) []NetworkFault {
+	if a == nil && b == nil {
+		return nil
+	}
+	out := append([]NetworkFault{}, a...)
+	return append(out, b...)
 }

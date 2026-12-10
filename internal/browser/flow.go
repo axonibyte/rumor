@@ -162,8 +162,9 @@ func (d *Driver) Flow(ctx context.Context, actor, base, token string,
 			r.seq++
 			rec = StepCapture{Action: req.Action, Actor: actor, Position: r.position, Clock: r.clock,
 				Step: i + 1, Kind: kind, Selector: stepSelector(st),
-				NetworkFaults: []NetworkFault{}, UIObservations: []UIObservation{}}
+				UIObservations: []UIObservation{}}
 			rec.Before = d.frame(ctx, r, actor, session, token, frameName(r.seq, actor, i+1, "before"), rec.Selector)
+			d.lateToPrevious(ctx, r, actor)
 		}
 		var waited *Wait
 		resp, detail, ferr, stop := func() (wire.FlowResponse, string, error, bool) {
@@ -252,7 +253,9 @@ func (d *Driver) Flow(ctx context.Context, actor, base, token string,
 		if capturing {
 			r := d.recorder
 			rec.Wait = waited
+			rec.NetworkFaults = d.stepHeard(ctx, r, actor)
 			rec.After = d.frame(ctx, r, actor, session, token, frameName(r.seq, actor, i+1, "after"), "")
+			rec.NetworkFaults = joinHeard(rec.NetworkFaults, d.stepHeard(ctx, r, actor))
 			r.Steps = append(r.Steps, rec)
 		}
 		if stop {
