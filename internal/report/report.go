@@ -60,6 +60,11 @@ type Report struct {
 	Timeline []Entry   `json:"timeline"`
 	Actors   []Actor   `json:"actors"`
 	Appendix Appendix  `json:"appendix"`
+
+	// Timings is d6's per-action timing of the original run beside the replay
+	// (SideBySide), set by the caller that ran both (d4). Nil: no replay was
+	// compared, and the report says so rather than showing an empty table.
+	Timings []TimingRow `json:"timings"`
 }
 
 // Cover is what a reader sees first.
@@ -194,6 +199,14 @@ type Appendix struct {
 	Unmatched []string `json:"unmatched"`
 	// Frames is every frame file a capture wrote, in timeline order.
 	Frames []string `json:"frames"`
+
+	// Venire, Platform and Bindings are the epic's appendix (rumor#1, R11
+	// layout 5): the actors the run drew, the project's platform.toml, and the
+	// bindings' versions. Nil: not recorded by this run -- d4 supplies them
+	// (rook, coop r12.3/1).
+	Venire   *[]string `json:"venire"`
+	Platform *string   `json:"platform_toml"`
+	Bindings *string   `json:"binding_versions"`
 }
 
 // Meta is what the run knows about itself.
@@ -204,6 +217,10 @@ type Meta struct {
 	Stages  []string
 	Profile string
 	Mode    string
+
+	Venire   *[]string // nil: not recorded by this run
+	Platform *string   // the project's platform.toml; nil: not recorded
+	Bindings *string   // the bindings' versions; nil: not recorded
 }
 
 // FindingInput is one finding with what explaining it needs. Ledger is the
@@ -256,7 +273,8 @@ func Build(in Input) (*Report, error) {
 			Hung:              []HungFrame{},
 		},
 		Findings: []Finding{},
-		Appendix: Appendix{Unmatched: []string{}, Frames: []string{}},
+		Appendix: Appendix{Unmatched: []string{}, Frames: []string{},
+			Venire: in.Meta.Venire, Platform: in.Meta.Platform, Bindings: in.Meta.Bindings},
 	}
 
 	if len(in.API) > 0 {

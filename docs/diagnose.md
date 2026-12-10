@@ -59,7 +59,37 @@ embeds that type. A change in the model's output after a change to
 
 ## Reading a visual diagnosis report
 
-Not yet written.
+**`report.Render` writes one self-contained `report.html`** from the report
+model: styles inline, every frame a data URI, no script and no address outside
+the file, so the page reads the same anywhere and prints as it reads. Every
+string from the run -- page text, selectors, notes, a tell's target -- goes
+through `html/template` and is escaped. The page follows the epic's order:
+
+  1. **The cover**: seed, version, project commit, stages, profile, mode and
+     the reproduction verdict, then what makes the report incomplete or unsafe
+     -- sources not recorded by this run, invalid selectors that masked
+     nothing, hung frames, console errors held mid-capture, and what an api
+     body is scrubbed of.
+  2. **Findings**, one to a printed page: the rule, the verdict beside the
+     value observed, what the statute held and on which lines -- a default row
+     is named as "no clause matched" -- and every actor's after-frame side by
+     side.
+  3. **The timeline** in position order, each entry by its kind -- a frame
+     pair for a step or an observe, a card for a tell with planted ones
+     marked, request and response for an api exchange, a table for a `direct`
+     observation, a banner for the clock -- each actor in one colour
+     throughout, and each finding linked to its position and back.
+  4. **Per-actor sections**, linking into the timeline.
+  5. **The appendix**: the venire, `platform.toml`, the binding versions,
+     selectors that matched nothing, and the frame index.
+
+**A frame is shown as legible as it was captured.** A viewport capture is
+embedded at its own resolution and never reduced; only a frame wider than
+1280 pixels -- a full-page capture -- is scaled, to that width, and its caption
+says so and names the full file under `frames/`. A frame with no file shows
+why where the picture would be. **A DOM snapshot is linked and never
+rendered**, so no captured page's markup or styles can reach the report's own
+layout. Two renders of one report are byte-identical.
 
 ## The reproduction check
 
