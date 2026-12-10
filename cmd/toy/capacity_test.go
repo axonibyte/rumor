@@ -14,7 +14,12 @@ import (
 	"forge.axonibyte.com/axonibyte/rumor/internal/pair"
 )
 
-var paintedRE = regexp.MustCompile(`p:has\(> #count\)::after\{content:"(\d+) of (\d+)"`)
+var paintedRE = regexp.MustCompile(`p:has\(> #count\)::after\{content:" of (\d+)"`)
+
+// countShaped is DELIBERATELY LOOSER than the adapter's pageCountRe -- digits,
+// an optional closing tag, " of ", digits -- so it finds any string a loosened
+// reader could take for the count sentence (quill, coop r12/16).
+var countShaped = regexp.MustCompile(`[0-9]+(</span>)?\s*of\s*[0-9]+`)
 
 // THE PHASE'S PLANT, served: a guest's page carries a style that hides the
 // count sentence and paints it back with a capacity other than the event's,
@@ -57,12 +62,12 @@ func TestTheCapacityPaintsWrongForAGuestOnly(t *testing.T) {
 	if m == nil {
 		t.Fatalf("a guest's page carries no painted count sentence, so the plant is GONE:\n%s", guest)
 	}
-	if painted, _ := strconv.Atoi(m[2]); painted == capacity {
+	if painted, _ := strconv.Atoi(m[1]); painted == capacity {
 		t.Fatalf("a guest's page paints the true capacity %d, so the plant is GONE:\n%s", capacity, guest)
 	}
-	if m[1] != "1" {
-		t.Errorf("a guest's page paints the count as %s, want the rendered 1 beside the wrong "+
-			"capacity: this plant is the capacity alone", m[1])
+	if n := len(countShaped.FindAllString(guest, -1)); n != 1 {
+		t.Errorf("a guest's page carries %d count-shaped strings, want exactly the true one: a second "+
+			"is a planted figure any looser reader of the bytes would take (quill, r12/16):\n%s", n, guest)
 	}
 	if !strings.Contains(guest, renderedCount(1, capacity)) {
 		t.Fatalf("a guest's page BYTES no longer carry %q: the lie has reached what every reader "+

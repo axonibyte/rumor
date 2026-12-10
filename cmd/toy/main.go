@@ -1949,6 +1949,12 @@ func (s *server) handleUI(w http.ResponseWriter, r *http.Request) {
 	// and displayed unchanged, where opacity:0 or a clip would empty the text and
 	// leak the plant into a selector read -- measured on chromedriver 156).
 	//
+	// THE PAINT CARRIES NO SECOND COUNT-SHAPED STRING: #count stays visible and
+	// only the sentence's tail is hidden and repainted as " of C+1", so the bytes
+	// hold one `N of C` and nothing a looser reader could take for another (quill,
+	// coop r12/16: the first paint wrote "N of C+1" whole, ahead of the real
+	// sentence in document order).
+	//
 	// THE DOM IS NOT TOUCHED AT ALL: the sentence keeps the exact bytes
 	// `<span id="count">N</span> of C` that the adapter's pageCountRe, the page
 	// tests and WebDriver read, and the CSS alone hides that sentence and paints
@@ -1965,8 +1971,8 @@ func (s *server) handleUI(w http.ResponseWriter, r *http.Request) {
 	// walk's end (rook r12/4).
 	capacityStyle := ""
 	if role == roleGuest {
-		capacityStyle = `<style>p:has(> #count){font-size:0}p:has(> #count)::after{content:"` +
-			strconv.Itoa(ev.Rendered) + ` of ` + strconv.Itoa(ev.Capacity+1) + `";font-size:1rem}</style>
+		capacityStyle = `<style>p:has(> #count){font-size:0}p:has(> #count) > #count{font-size:1rem}` +
+			`p:has(> #count)::after{content:" of ` + strconv.Itoa(ev.Capacity+1) + `";font-size:1rem}</style>
 `
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
