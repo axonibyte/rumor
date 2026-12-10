@@ -6,6 +6,53 @@
 > describe is not mapped.
 
 
+## The report model
+
+**A report is data before it is a page.** `internal/report` builds one run's
+diagnosis as a `Report` value -- a cover, the findings, a timeline, one section
+per actor, and an appendix -- and the HTML and PDF render that value without
+deciding anything of their own. `report.Build` takes an `Input` naming every
+producer explicitly:
+
+  * the run's `Meta`: seed, version, the project's commit, stages, profile, and
+    the mode, `shrunk` or `full` (any other mode is refused by name);
+  * each finding with the check behind it, and, where the run kept one, the
+    sealed ledger it was checked against, from which `Build` calls
+    `explain.Build` itself -- the finding's derivation is explain's own value,
+    not a copy, so the two cannot drift;
+  * the ledger's facts, for the timeline's tells;
+  * a `browser.Recorder`'s captured steps;
+  * the API transcript, the `direct` observations and the clock's advances.
+
+**Not recorded is said, never invented.** A nil input means this run did not
+record it, and an empty one means it recorded nothing; the cover's
+`not_recorded` names each missing source, and an unrecorded version or commit
+reads `null`. At this release no run produces the API transcript, the `direct`
+observations, the advances, the version or the commit -- `rumor run` wires
+them in a later step -- so a report says so on its cover rather than showing
+empty sections a reader would take for quiet ones. The same holds one level
+down: a captured step's `network_faults` reads `null` when nothing listened
+and `[]` when the step was heard and quiet.
+
+**The timeline's order is a declared key, not a sort's luck.** Entries sort by
+position, then by kind in the order world, tell, api, direct, observe, step,
+then by `recorded`, the order the entry's own source recorded it in. `restart`
+is not a kind: it is a rollback provider and not a walk event, so a report that
+showed one would be inventing it. A tell is flagged `planted` when the claim it
+passes on was planted -- the ledger marks claims, not tells, so `Build` follows
+the tell's claim. Each actor's section lists indexes into the ordered timeline.
+
+**The cover carries what makes the report incomplete or unsafe:** each selector
+that was invalid on a frame, as a redaction failure, since it masked nothing
+there; every frame whose capture call hung, by actor and step; and the count of
+console errors held out of steps because they arrived mid-capture. A selector
+that merely matched nothing is in the appendix, since the field may not be on
+that page. `ledger.json` is the ledger's own `Dump`, written as is.
+
+**The model's bytes move when `explain.Derivation` moves**, because a finding
+embeds that type. A change in the model's output after a change to
+`internal/explain` is that change, not a change to the report.
+
 ## Reading a visual diagnosis report
 
 Not yet written.

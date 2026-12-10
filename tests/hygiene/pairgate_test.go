@@ -71,7 +71,10 @@ func TestNoArmSkipsForAMissingPairOnItsOwn(t *testing.T) {
 	// still untracked, and this scan reads TRACKED files only, so the first
 	// commit carried 37 and went red the moment it was committed (coop
 	// r12.1): a gate run before `git add` cannot see a new test file here.
-	const want = 39
+	// 41 at R12 d2: internal/report/live_test.go builds the model from a live
+	// capture (quill, coop r12.2/11 C1) and guards both halves of the pair the
+	// same way, +2.
+	const want = 41
 	if sites != want {
 		t.Fatalf("%d browser arm(s) call internal/pair, want %d: an arm was added or removed "+
 			"without this figure, or lost its guard", sites, want)
