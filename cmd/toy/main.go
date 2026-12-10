@@ -1939,9 +1939,40 @@ func (s *server) handleUI(w http.ResponseWriter, r *http.Request) {
 	for _, a := range ev.Attendees {
 		attendees += "<li>" + html.EscapeString(a) + "</li>\n"
 	}
+	// THE PHASE'S PLANT (R12): FOR A GUEST, THE CAPACITY'S PIXELS DISAGREE WITH
+	// ITS TEXT. The element's DOM text is the true capacity, so every reader that
+	// asks the DOM -- a ui observation, WebDriver's element text, the store, the
+	// API, a `direct` read -- gets the right number; a CSS rule hides that text
+	// and paints a different figure in its place, so only the PIXELS are wrong.
+	// It is the one defect in this file that no count catches and a screenshot
+	// does (rook, coop r12/3-/4: font-size:0 plus ::after leaves element text
+	// and displayed unchanged, where opacity:0 or a clip would empty the text and
+	// leak the plant into a selector read -- measured on chromedriver 156).
+	//
+	// THE DOM IS NOT TOUCHED AT ALL: the sentence keeps the exact bytes
+	// `<span id="count">N</span> of C` that the adapter's pageCountRe, the page
+	// tests and WebDriver read, and the CSS alone hides that sentence and paints
+	// it back with another capacity. A first cut wrapped the capacity in its own
+	// element and broke every one of those readers (nine reds, rook's gate) --
+	// which is the point the plant has to keep: no reader of the page's bytes may
+	// see it.
+	//
+	// ONE TEMPLATE WIDE, this file's rule: the visibility gate above is
+	// untouched, and every other role renders the capacity honestly, so a clean
+	// report is clean because the page was right (the real negative). GUEST is
+	// the trigger because it is the only first render a committed seed reaches:
+	// profile=planted seeds 13 and 38 each render one page, as a guest, at the
+	// walk's end (rook r12/4).
+	capacityStyle := ""
+	if role == roleGuest {
+		capacityStyle = `<style>p:has(> #count){font-size:0}p:has(> #count)::after{content:"` +
+			strconv.Itoa(ev.Rendered) + ` of ` + strconv.Itoa(ev.Capacity+1) + `";font-size:1rem}</style>
+`
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	page := `<!doctype html>
 <title>` + html.EscapeString(ev.Title) + `</title>
+` + capacityStyle + `
 <h1 id="title">` + html.EscapeString(ev.Title) + `</h1>
 <p id="role">` + role + `</p>
 <p><span id="count">` + strconv.Itoa(ev.Rendered) + `</span> of ` + strconv.Itoa(ev.Capacity) + `</p>

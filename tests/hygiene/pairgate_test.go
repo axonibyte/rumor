@@ -66,8 +66,11 @@ func TestNoArmSkipsForAMissingPairOnItsOwn(t *testing.T) {
 	// internal/browser, 2 in cmd/rumor's watch seam) and 7 tests/run call
 	// sites reading the product's verdict (browserobserve 2, shrinkbudget 2,
 	// browserwalk 1, heardrows 1, snapRunIn 1). Retyped deliberately when it
-	// changes.
-	const want = 37
+	// changes. 39 on rook/r12-toybug: cmd/toy/capacity_test.go's live arm
+	// guards both halves of the pair, +2. Cut off main at 37, so on merge with
+	// the R12 heads that moved it on their own branches (d1a +2, d2 +2) the
+	// literal is the SUM of the moves, not either side's figure.
+	const want = 39
 	if sites != want {
 		t.Fatalf("%d browser arm(s) call internal/pair, want %d: an arm was added or removed "+
 			"without this figure, or lost its guard", sites, want)
