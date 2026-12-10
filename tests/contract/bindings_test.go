@@ -49,8 +49,12 @@ func TestEveryExampleCarriesBindingsThatAgreeWithItsCases(t *testing.T) {
 	// R5.2 THE TOY. The literal is the claim: a package without bindings, or a
 	// bindings file for a package that no longer exists, fails here rather than
 	// passing quietly.
-	if len(pkgs) != 5 {
-		t.Fatalf("%d bindings file(s) under examples/, want 5: %v", len(pkgs), pkgs)
+	// 5 -> 6 FOR R11 d5's examples/wrong-rule (issue 132). Its STATUTE is
+	// deliberately wrong and its BINDINGS are not: the agreement checked below
+	// is what keeps the fixture's error confined to the one clause that carries
+	// it, so a wrong-rule package is held to this arm exactly like a right one.
+	if len(pkgs) != 6 {
+		t.Fatalf("%d bindings file(s) under examples/, want 6: %v", len(pkgs), pkgs)
 	}
 
 	for _, path := range pkgs {

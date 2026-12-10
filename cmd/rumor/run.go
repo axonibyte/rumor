@@ -1508,15 +1508,30 @@ func (d watchingDriver) WatchFor(ctx context.Context, actor, token string) (sche
 type pageWatch struct{ w *webdriver.Watch }
 
 func (p pageWatch) Since(ctx context.Context) ([]schedule.PageFault, error) {
-	heard, err := p.w.Since(ctx)
+	faults, _, err := p.Window(ctx)
+	return faults, err
+}
+
+// Window carries the realms across the seam beside the faults, which is what
+// lets the walk attribute a late throw to the step whose document raised it.
+func (p pageWatch) Window(ctx context.Context) ([]schedule.PageFault, []string, error) {
+	heard, realms, err := p.w.Window(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	out := make([]schedule.PageFault, 0, len(heard))
 	for _, f := range heard {
-		out = append(out, schedule.PageFault{Kind: f.Kind, Text: f.Text, Status: f.Status})
+		out = append(out, pageFault(f))
 	}
-	return out, nil
+	return out, realms, nil
+}
+
+// pageFault is the one conversion across the seam, a function so an arm can
+// hold it to every field the driver's Fault carries: Unplaced (coop r11/166)
+// was the fifth, and a field dropped here reaches the walk as its zero value
+// with nothing red.
+func pageFault(f webdriver.Fault) schedule.PageFault {
+	return schedule.PageFault{Kind: f.Kind, Text: f.Text, Status: f.Status, Realm: f.Realm, Unplaced: f.Unplaced}
 }
 
 func (p pageWatch) Close(ctx context.Context) error { return p.w.Close(ctx) }
