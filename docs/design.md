@@ -1963,6 +1963,34 @@ barrier, such as a timer or a slow fetch. That fault lands in the next step's
 window. The alternative would be waiting for it, which is a fixed sleep, and
 this stage has none.
 
+**SO A CONSOLE FAULT IS ATTRIBUTED BY THE DOCUMENT THAT RAISED IT, NOT BY THE
+WINDOW IT ARRIVES IN** (coop r11/70-73). Measured on real chromium 2026-11-30,
+a page's uncaught throw was heard in its own step 4 times in 15 idle and 0
+times in 15 under load; `console.error` landed in its own step 15 of 15 both
+ways. A throw is therefore usually heard a step late, and how late depends on
+the box. Every BiDi console entry carries the REALM of its document, new on
+every page load, and the step's closing barrier ASKS which documents exist
+(`script.getRealms`, documents only, never a driver's sandbox) and places each
+one the first time a boundary returns it. The walk records those, and a
+console fault naming one is that step's, marked LATE when it was heard after
+the step closed (and AHEAD in the one drain that can run under an earlier
+step, a resume's).
+
+**THE REALMS ARE ASKED FOR AT THE BARRIER, NOT LISTENED FOR** (coop r11/166).
+They were first taken from `script.realmCreated` events, and that event
+passes through chromedriver's BiDi mapper, which can lag the barrier's own
+reply: under load a navigation's realm arrived in the next window, and the
+walk stamped it -- and every fault carrying it -- to the next step without a
+word (CI run 857). A command's answer is the browser's state at the barrier,
+so placement is by query. The event still says a document was created: a
+console fault naming a realm an event announced and no boundary ever returned
+-- a page a multi-page flow passed through -- is kept and said to be
+UNPLACED, at the step it was heard in. One naming a realm the run never heard
+of at all -- a document visited before a step's opening boundary -- is
+UNATTRIBUTED. Neither is ever moved to the nearest step by time. **What remains is the limit for
+a response or a rate fault**, which names no document: those are still
+attributed by the window they arrive in.
+
 **AND THE TOY PLANTS EXACTLY ONE SCRIPT, BECAUSE THE CONSOLE PATH CANNOT BE
 REACHED WITHOUT ONE** (R9.3's deliverable 3; fable's ruling at coop r9/330 on
 the measurement at r9/329 and r9/331). `cmd/toy`'s page carried no script at
