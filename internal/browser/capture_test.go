@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -1059,8 +1060,11 @@ func TestTheLatencyFixtureDivergesUnderCaptureAlone(t *testing.T) {
 		framesSayWhy(t, r.Steps)
 		return resp
 	}
-	figures := func(off, on *Recorder) (time.Duration, time.Duration) {
-		return off.Steps[1].Timing.Action, (*on.Steps[0].Timing.Capture + *on.Steps[1].Timing.Capture) / 2
+	// halfCaptures is the navigate's and the click's captures halved: the
+	// after frame of the one and the before frame of the other, which is what
+	// stands between the page loading and the click under capture.
+	halfCaptures := func(on *Recorder) time.Duration {
+		return (*on.Steps[0].Timing.Capture + *on.Steps[1].Timing.Capture) / 2
 	}
 	refuse := func(when string, T, uncaptured, between time.Duration) {
 		t.Fatalf("THIS BOX DID NOT SATISFY THE FIXTURE'S PREMISE %s, so no verdict on latency is given: T=%v "+
@@ -1068,12 +1072,23 @@ func TestTheLatencyFixtureDivergesUnderCaptureAlone(t *testing.T) {
 			"%vT (measured %v)", when, T, fleetingMargin, uncaptured, fleetingMargin, between)
 	}
 
-	calOff, calOn := &Recorder{Dir: t.TempDir(), NoFrames: true}, &Recorder{Dir: t.TempDir(), Screenshots: true}
-	drive("/fleeting", calOff)
+	// THE UNCAPTURED CLICK IS THE MEDIAN OF THREE (quill, coop r12.6/12): it is
+	// tens of milliseconds and noisy, and a spike in it can only shrink the
+	// window, so one slow sample was enough to refuse a box that fits. That is
+	// the one calibration refusal seen in ~25 runs, named from ten clean ones.
+	var clicks []time.Duration
+	for range 3 {
+		calOff := &Recorder{Dir: t.TempDir(), NoFrames: true}
+		drive("/fleeting", calOff)
+		clicks = append(clicks, calOff.Steps[1].Timing.Action)
+	}
+	slices.Sort(clicks)
+	calOn := &Recorder{Dir: t.TempDir(), Screenshots: true}
 	drive("/fleeting", calOn)
-	u0, h0 := figures(calOff, calOn)
+	h0 := halfCaptures(calOn)
+	u0 := clicks[1]
 	T, ok := fleetingT(u0, h0)
-	t.Logf("calibrated: uncaptured click %v, half-captures %v -> T=%v", u0, h0, T)
+	t.Logf("calibrated: uncaptured clicks %v (median %v), half-captures %v -> T=%v", clicks, u0, h0, T)
 	if !ok {
 		refuse("WHEN CALIBRATED (no T fits)", T, u0, h0)
 	}
@@ -1082,7 +1097,7 @@ func TestTheLatencyFixtureDivergesUnderCaptureAlone(t *testing.T) {
 	off, on := &Recorder{Dir: t.TempDir(), NoFrames: true}, &Recorder{Dir: t.TempDir(), Screenshots: true}
 	offResp := drive(page, off)
 	onResp := drive(page, on)
-	u, h := figures(off, on)
+	u, h := off.Steps[1].Timing.Action, halfCaptures(on)
 	t.Logf("at T=%v: uncaptured click %v, half-captures %v", T, u, h)
 	if float64(u)*fleetingMargin > float64(T) || float64(h) < float64(T)*fleetingMargin {
 		refuse("IN THE RUN", T, u, h)

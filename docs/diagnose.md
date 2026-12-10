@@ -99,8 +99,9 @@ is removed T after load, and a flow that opens it and clicks `#go` reaches
 the click with capture off and stops there with capture on, because the
 navigate's after frame and the click's before frame outlast the form. T IS
 DERIVED IN THE RUN, never fixed: the arm first drives the same page with no
-timer, capture off and on, reads the uncaptured click and the half-captures
-around it, and sets T between them (the geometric mean of the one times 1.5
+timer, capture off and on, reads the uncaptured click (the median of three:
+it is small and noisy, and one slow sample would close the window) and the
+half-captures around it, and sets T between them (the geometric mean of the one times 1.5
 and the other over 1.5). A fixed T held only on boxes slow enough to capture,
 so a faster box failed the arm for being fast. The fixture's own run is held
 to the same margins, and a box where no T fits, or where the run drifted
