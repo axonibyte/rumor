@@ -98,6 +98,19 @@ screenshots are asked for, a PNG. Both carry the mask.
   no mask. A declaration here can only narrow what a report shows, never widen
   it.
 
+**An api exchange is recorded as it crossed the wire, and only the token is
+redacted from it (R12 d4b, `internal/wire/transcript.go`).** Per execute, the
+step and actor, the action and args sent, and the ids and response the adapter
+answered -- or the error, with ids and response null. The actor's token is
+redacted wherever it appears, in a key or a value, at any depth; a key merely
+NAMED like a token keeps its value. Nothing the wire does not carry is
+recorded: an HTTP method, path or status is the adapter's own knowledge, so a
+transcript has none (a report that needs them is a contract revision of its
+own). And `[redaction].sensitive` does NOT reach an api body: it names CSS
+selectors on pages, and a response is not a page, so a field the project
+counts as sensitive travels in the transcript as answered. Share a report with
+that in mind.
+
 **What each frame says, so nothing is quiet.** Per selector and per browsing
 context, how many elements it matched; every accepted selector that matched
 nothing anywhere, listed by name as `unmatched` (reported, not refused --
