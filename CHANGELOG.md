@@ -3,6 +3,40 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.1.67 — 2026-12-10
+
+**The reproduction check's first half: a replay compared to its run, every
+recorded step timed, and a page built to diverge under capture alone** -- R12
+d6 parts 1 and 2 (rumor#142, moved to ratchet under rule 3 at coop r12/24),
+cleared by quill at 835e45a (coop r12.6/15), with docs/design.md's record
+of the design at 7687380. Cut off v0.1.66 (4f76002), so
+it lands after 0.1.66 (PR 150). Part 3 -- the replay path and the two
+report-level arms -- waits on d4 and lands as its own bump, d6's second half
+(fable, coop r12.6/19).
+
+- **THE COMPARISON.** `report.Compare` states a replay against its original
+  in the cut's three verdicts -- exactly, different, none -- and lists what
+  was LOST, GAINED and MOVED. A finding that landed at another position, same
+  rule and same actor, is MOVED with both positions, never one lost and one
+  gained (quill, coop r12.6/4). Capture latency is named as the likely
+  variable only when either run captured; with capture off in both it is
+  ruled out, never guessed. The cover's `reproduction` is this type; null
+  still reads "not checked".
+- **EVERY RECORDED STEP IS TIMED.** A `StepCapture` carries `timing`:
+  `action_ns`, the step's own call, and `capture_ns`, its before and after
+  frames; null timing is unmeasured. `Recorder.NoFrames` records and times a
+  run with its capture off: its `capture_ns` is null, never zero (quill,
+  coop r12.6/3), and each frame says "not captured: this run's capture was
+  off" and writes no file. `report.SideBySide` sets two runs' timings beside
+  each other by actor and place, a step only one run drove showing a null.
+- **THE LATENCY FIXTURE** is a test page whose form a timer removes after T:
+  a flow that clicks it reaches the click with capture off and stops there
+  with capture on. T is DERIVED IN THE RUN from what the box measures --
+  quill's faster box refused a fixed T (coop r12.6/9) -- calibrating the
+  uncaptured click on the median of three samples (coop r12.6/12), and a box
+  where no T fits refuses by name with every figure rather than giving a
+  verdict about latency. A frame with no file always says why.
+
 ## 0.1.66 — 2026-12-10
 
 **The diagnosis report as data, built from the run's explicit producers** —
