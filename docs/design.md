@@ -2104,6 +2104,20 @@ synchronous layout, so a captured replay is not timing-neutral, and a
 layout-sensitive race can read differently with capture on than off. That
 latency is what the reproduction check exists to name.
 
+**THE REPRODUCTION CHECK TIMES A RUN WITHOUT CAPTURING IT** (R12 d6,
+`capture.go`, `internal/report/reproduce.go`). To name latency, a replay with
+capture off must be timed beside one with it on, so a `Recorder` with
+`NoFrames` records and times every step and takes no frame: the action and the
+capture are timed apart, and a capture that did not happen is a null
+`capture_ns`, never a zero (quill, coop r12.6/3). FRAMES STAY VALUES. Making
+`Before` and `After` pointers, null when not captured, was REJECTED because it
+ripples into every reader of a frame for one state; instead a frame with no
+file always carries a note saying why -- capture off, a hang, a withheld
+screenshot -- and an arm holds every recorded frame to that, so a blank frame
+with a blank note cannot reach a report (quill, coop r12.6/10). And the check
+names latency only where capture ran: two capture-off runs that differ have
+latency RULED OUT, never guessed.
+
 **A SNAPSHOT KEEPS THE DOM ALWAYS AND THE SCREENSHOT ONLY WHEN ASKED**
 (issue 124's deliverable 2, fable's ruling at coop r9/191; `snapshot.go`).
 The DOM is text, so the same `redact()` takes the actor's token out of it, and
