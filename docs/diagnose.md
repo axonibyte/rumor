@@ -95,14 +95,22 @@ run drove has a `null` on the other side.
 
 **The latency fixture is a page built to diverge under capture and only under
 capture** (`internal/browser/capture_test.go`, `fleetingPage`): its `#go` form
-is removed 200ms after load, and a flow that opens it and clicks `#go`
-reaches the click with capture off and stops there with capture on, because
-the navigate's after frame and the click's before frame outlast the form. It
-checks its own premise in the same run -- T must sit 1.5 times above the
-uncaptured click and 1.5 times below the half-captures around it -- and on a
-box where it does not, it REFUSES by name with every figure rather than
-giving a verdict about latency. It is d6's own designed divergence, nothing
-of any phase's planted defect.
+is removed T after load, and a flow that opens it and clicks `#go` reaches
+the click with capture off and stops there with capture on, because the
+navigate's after frame and the click's before frame outlast the form. T IS
+DERIVED IN THE RUN, never fixed: the arm first drives the same page with no
+timer, capture off and on, reads the uncaptured click and the half-captures
+around it, and sets T between them (the geometric mean of the one times 1.5
+and the other over 1.5). A fixed T held only on boxes slow enough to capture,
+so a faster box failed the arm for being fast. The fixture's own run is held
+to the same margins, and a box where no T fits, or where the run drifted
+outside it, REFUSES by name with every figure rather than giving a verdict
+about latency. It is d6's own designed divergence, nothing of any phase's
+planted defect.
+
+A frame with no file always says why in its note -- capture off, a hang, a
+withheld screenshot -- so an empty frame with an empty note never reaches a
+report.
 
 The replay itself is run by the command line (d4); until then the comparison,
 the timings and the fixture are what d6 provides.
