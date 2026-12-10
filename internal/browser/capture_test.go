@@ -773,9 +773,9 @@ func TestLateTrafficJoinsThePreviousStep(t *testing.T) {
 }
 
 // A PAGE'S OWN 5XX IS NEVER LOST TO A CAPTURE: the page fetches a 500 just
-// after load, so it lands around the capture of that step, and the watchdog
-// still holds it as its fault -- a capture makes no request, so no response
-// is ever bracketed out. Driven at several delays, so whichever moment the
+// after load, so it lands around the capture of that step; the watchdog still
+// holds it as its fault AND a captured step names it -- a capture makes no
+// request, so no response is ever bracketed out of either buffer. Driven at several delays, so whichever moment the
 // response lands in, it is kept.
 func TestAPages5xxIsNeverLostToACapture(t *testing.T) {
 	ctx, d, base := capSession(t)
@@ -815,5 +815,24 @@ func TestAPages5xxIsNeverLostToACapture(t *testing.T) {
 	}
 	if n != 1 {
 		t.Errorf("the watchdog holds %d 500s, want exactly 1: %v", n, faults)
+	}
+	// AND THE CAPTURE'S OWN RECORD NAMES IT (rook, coop r12.1/38): the 500 is
+	// in a step's NetworkFaults, attached as it lands -- late traffic joins
+	// the step before it -- so a capture never hides what the page answered.
+	named := func() bool {
+		for _, s := range r.Steps {
+			for _, f := range s.NetworkFaults {
+				if f.Kind == "response" && f.Status == 500 && strings.Contains(f.Text, "/boom") {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	for deadline := time.Now().Add(5 * time.Second); !named() && time.Now().Before(deadline); {
+		d.lateToPrevious(ctx, r, "alice")
+	}
+	if !named() {
+		t.Errorf("no captured step names the page's 500: %+v", r.Steps)
 	}
 }
