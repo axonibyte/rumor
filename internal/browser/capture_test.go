@@ -770,7 +770,7 @@ func TestLateTrafficJoinsThePreviousStep(t *testing.T) {
 		return false
 	}
 	for deadline := time.Now().Add(5 * time.Second); !has() && time.Now().Before(deadline); {
-		d.lateToPrevious(ctx, r, "alice")
+		d.lateToPrevious(ctx, r, "alice", &StepCapture{})
 	}
 	if !has() {
 		t.Errorf("the late 404 was not attached to the step before it: %+v", r.Steps[0].NetworkFaults)
@@ -835,7 +835,7 @@ func TestAPages5xxIsNeverLostToACapture(t *testing.T) {
 		return false
 	}
 	for deadline := time.Now().Add(5 * time.Second); !named() && time.Now().Before(deadline); {
-		d.lateToPrevious(ctx, r, "alice")
+		d.lateToPrevious(ctx, r, "alice", &StepCapture{})
 	}
 	if !named() {
 		t.Errorf("no captured step names the page's 500: %+v", r.Steps)

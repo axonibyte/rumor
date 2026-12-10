@@ -65,6 +65,20 @@ func Render(w io.Writer, r *Report, framesDir string) error {
 	for i, f := range r.Findings {
 		findingAt[f.Position] = append(findingAt[f.Position], i)
 	}
+	// owner is the timeline entry whose step placed each document, so a
+	// console fault is read against the step that raised it (R12 d4a). It is
+	// keyed by actor and realm: each actor's capture places a document ONCE
+	// (Watch.capPlaced), so at most one of an actor's steps lists it, and a
+	// realm is never read against another actor's step.
+	owner := map[[2]string]int{}
+	for i, e := range r.Timeline {
+		if e.Step == nil {
+			continue
+		}
+		for _, realm := range e.Step.Realms {
+			owner[[2]string{e.Step.Actor, realm}] = i
+		}
+	}
 	// anchor marks the FIRST timeline entry at each position a finding sits
 	// at, so id="pos-N" is emitted once (quill, coop r12.3/10 O4).
 	anchor := map[int]bool{}
@@ -91,6 +105,7 @@ func Render(w io.Writer, r *Report, framesDir string) error {
 		},
 		"findingsAt": func(pos int) []int { return findingAt[pos] },
 		"anchor":     func(i int) bool { return anchor[i] },
+		"place":      func(i int, f browser.NetworkFault) string { return placement(r.Timeline, owner, i, f) },
 		"unheard":    func(s *browser.StepCapture) bool { return s.NetworkFaults == nil },
 		"show":       func(v any) string { return fmt.Sprint(v) },
 		"timing":     timing,
@@ -193,6 +208,36 @@ func shrink(src image.Image, w int) *image.RGBA {
 	return dst
 }
 
+// placement says which step's document raised a fault heard in entry at's
+// window, by the fault's realm and never by the window (R12 d4a; quill, coop
+// r12.4/10-11). A response or a rate fault carries no realm, so it is placed
+// by the window it was heard in and the page says exactly that, borrowing no
+// precision it never had. A realm the capture placed before any captured step
+// existed belongs to no step, and says so rather than taking this one.
+func placement(timeline []Entry, owner map[[2]string]int, at int, f browser.NetworkFault) string {
+	if f.Realm == "" {
+		return "placed by window: it names no document"
+	}
+	// THE OWNER IS READ FIRST. Unplaced and Unknown were judged when the fault
+	// was HEARD, and a throw can be heard before its document is placed -- the
+	// boundary's query lagging the navigation -- then placed on its step at a
+	// later boundary. The flags speak only for a realm no step ever placed
+	// (ratchet r12.4/14, rook /17-/19).
+	i, ok := owner[[2]string{timeline[at].Step.Actor, f.Realm}]
+	switch {
+	case ok && i == at:
+		return "this step's document"
+	case ok:
+		s := timeline[i].Step
+		return fmt.Sprintf("raised by the document of %s's step %d at position %d", s.Actor, s.Step, s.Position)
+	case f.Unknown:
+		return "an unknown document: nothing in this run saw it created"
+	case f.Unplaced:
+		return "an unplaced document: the run saw it created, and no captured step's boundary placed it"
+	}
+	return "a document no captured step recorded"
+}
+
 // timing is one side of a d6 timing row in words. fmt's default printed a
 // struct dump -- "&{14ms <nil>}" -- with the capture-off state as "<nil>";
 // d6's distinction between "took no time" and "took no frame" (quill, coop
@@ -287,7 +332,7 @@ pre{white-space:pre-wrap;background:#f7f7f7;padding:.5em}
 {{with $e.Direct}}<table><tr><th>query</th><th>of</th><th>value</th></tr><tr><td>{{.Query}}</td><td>{{.Of}}</td><td>{{show .Value}}</td></tr></table>{{end}}
 {{with $e.Step}}<div>{{.Action}} step {{.Step}} ({{.Kind}}){{if .Selector}} on <code>{{.Selector}}</code>{{end}}</div>
 <div class="frames">{{$b := frame .Before}}<figure>{{if $b.URI}}<img src="{{$b.URI}}" alt="before">{{end}}<figcaption>before: {{$b.Label}}{{if $b.Snippet}} -- <a href="frames/{{$b.Snippet}}">DOM snapshot</a>{{end}}</figcaption></figure>{{$a := frame .After}}<figure>{{if $a.URI}}<img src="{{$a.URI}}" alt="after">{{end}}<figcaption>after: {{$a.Label}}{{if $a.Snippet}} -- <a href="frames/{{$a.Snippet}}">DOM snapshot</a>{{end}}</figcaption></figure></div>
-{{if unheard .}}<div>network: not listened to</div>{{else}}{{range .NetworkFaults}}<div>network: {{.Kind}} {{.Status}} {{.Text}}</div>{{else}}<div>network: listened, quiet</div>{{end}}{{end}}
+{{if unheard .}}<div>network: not listened to</div>{{else}}{{range .NetworkFaults}}<div>network: {{.Kind}} {{.Status}} {{.Text}} -- {{place $i .}}</div>{{else}}<div>network: listened, quiet</div>{{end}}{{end}}
 {{range .UIObservations}}<div>{{.Element}}: observed {{show .Observed}}, expected {{show .Expected}}</div>{{end}}{{end}}
 </div>{{end}}
 

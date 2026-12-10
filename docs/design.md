@@ -1991,6 +1991,27 @@ UNATTRIBUTED. Neither is ever moved to the nearest step by time. **What remains 
 a response or a rate fault**, which names no document: those are still
 attributed by the window they arrive in.
 
+**THE DRIVER'S OWN FAULT SAYS UNKNOWN, AND THE CAPTURE PLACES BY DOCUMENT TOO**
+(R12 d4a; quill, coop r12.1/52 and r12.4/10-11). `Fault` had two states where
+the run has three: a realm neither placed nor announced read exactly as a
+placed one, with no step behind it. `Fault.Unknown` now says so; the walk
+still calls it UNATTRIBUTED. The diagnosis capture had the older defect
+outright: a step's `network_faults` were what its WINDOW heard, and a
+`NetworkFault` carried no realm, so a late throw would have printed under
+the next step's frames. Now a console `NetworkFault` carries its `realm`, and
+`unplaced` or `unknown` as judged at the capture's own boundary, and each
+`StepCapture` records the `realms` its boundaries placed first -- in the
+CAPTURE's own map, so the walk's boundary still places every document a
+captured step loads. A document first seen at the next step's opening
+boundary existed before that step acted, so it is recorded on the step
+before -- unless the actor has no captured step yet, when that document and
+any console fault naming it go to the step being captured, never dropped (a
+response there names no document and is still discarded; quill, coop
+r12.4/15-16). The report reads each fault against the step whose document
+raised it, looking for that step FIRST: a throw heard before its document was
+placed is flagged unplaced or unknown at the boundary that heard it, and the
+flag speaks only when no step ever placed the realm.
+
 **AND THE TOY PLANTS EXACTLY ONE SCRIPT, BECAUSE THE CONSOLE PATH CANNOT BE
 REACHED WITHOUT ONE** (R9.3's deliverable 3; fable's ruling at coop r9/330 on
 the measurement at r9/329 and r9/331). `cmd/toy`'s page carried no script at

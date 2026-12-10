@@ -83,6 +83,13 @@ through `html/template` and is escaped. The page follows the epic's order:
   5. **The appendix**: the venire, `platform.toml`, the binding versions,
      selectors that matched nothing, and the frame index.
 
+**A fault under a step says whose document raised it**, never assuming the
+window it was heard in: this step's document, another step's (named by actor,
+step and position), an unplaced document, an unknown one, or -- for a
+response, which names no document -- "placed by window", said as exactly
+that. A realm the capture placed before any captured step existed reads as a
+document no captured step recorded.
+
 **A frame is shown as legible as it was captured.** A viewport capture is
 embedded at its own resolution and never reduced, on a hidpi display too:
 the bound is 1280 CSS pixels, not device pixels. Only a frame wider than that

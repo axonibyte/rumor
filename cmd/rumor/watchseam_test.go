@@ -169,7 +169,9 @@ func TestTheStageHandsTheWalkARefusalAndNoWatchWhenTheDriverCannotListen(t *test
 // DRIVER's type, so a field added there later fails here until the seam
 // carries it, rather than reaching the walk as its zero value.
 func TestTheSeamCarriesEveryFieldOfTheDriversFault(t *testing.T) {
-	in := webdriver.Fault{Kind: "console", Text: "t", Status: 503, Realm: "R", Unplaced: true}
+	// Unplaced and Unknown are never both true of one real fault; this arm
+	// asks only that each is CARRIED, so each must be non-zero here.
+	in := webdriver.Fault{Kind: "console", Text: "t", Status: 503, Realm: "R", Unplaced: true, Unknown: true}
 	src := reflect.ValueOf(in)
 	out := reflect.ValueOf(pageFault(in))
 	for i := 0; i < src.NumField(); i++ {
