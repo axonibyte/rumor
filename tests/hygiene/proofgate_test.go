@@ -160,7 +160,12 @@ func TestEveryProofLineGoesThroughTheHelper(t *testing.T) {
 	// Both existing resolver arms were green through it, because which Go a
 	// step CHOOSES and which Go its children INHERIT are different facts
 	// (fable, coop main/1019).
-	const sitesInTrackedTests = 236
+	// 236 -> 238 is R12 d7a's one validate test: six cells on copies of the
+	// twin for `[redaction].sensitive`, with one PROOF line for a refused cell
+	// and one for a cell that validates, so each half of "a malformed table is
+	// refused by name and a well-formed one validates" says what it drove
+	// (fable, coop r12.7/1).
+	const sitesInTrackedTests = 238
 	if sites != sitesInTrackedTests {
 		t.Errorf("%d call(s) of the helper in tracked test files, want %d: if that is "+
 			"deliberate, move the literal with it; if not, PROOF lines have been lost",

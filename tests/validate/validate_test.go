@@ -1967,3 +1967,64 @@ func TestArm19Cell8PairsOnlyTheBrowserContext(t *testing.T) {
 		})
 	}
 }
+
+// TestAMalformedSensitiveSelectorIsRefusedByNameAndAWellFormedOneValidates is
+// R12 d7a's half of `rumor validate`: `[redaction].sensitive` is TYPED at the
+// parse (docs/contract.md, Bindings schema), so a malformed table is refused as
+// any malformed bindings file is -- by the parser's own words, at the key's own
+// path -- and a well-formed one validates with every arm accounted. NO ARM IS
+// ADDED, deliberately: whether a selector matches anything is a fact about a
+// live page, which no static arm can read; the capture that has the page is the
+// reader (d1), and the fixture that proves a planted secret reaches no report
+// is d7b's in attaint.
+func TestAMalformedSensitiveSelectorIsRefusedByNameAndAWellFormedOneValidates(t *testing.T) {
+	twin := filepath.Join("..", "..", "examples", "twin")
+	cases := []struct {
+		what, add, named string
+		exit             int
+	}{
+		{"an empty selector", "\n[redaction]\nsensitive = [\"#card-number\", \"\"]\n", "redaction.sensitive[1]", 1},
+		{"a non-string element", "\n[redaction]\nsensitive = [\"#card-number\", 3]\n", "redaction.sensitive[1]", 1},
+		{"a scalar where the array was wanted", "\n[redaction]\nsensitive = \"#card-number\"\n", "redaction.sensitive", 1},
+		{"a selector declared twice", "\n[redaction]\nsensitive = [\"#card-number\", \".ssn\", \"#card-number\"]\n", "redaction.sensitive[2]", 1},
+		{"a well-formed declaration", "\n[redaction]\nsensitive = [\"#card-number\", \".ssn\", \"[data-secret]\"]\n", "", 0},
+		{"a bare table", "\n[redaction]\n", "", 0},
+	}
+	for _, c := range cases {
+		t.Run(c.what, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "twin")
+			if out, err := exec.Command("cp", "-r", twin, dir).CombinedOutput(); err != nil {
+				t.Fatalf("copying the twin: %v %s", err, out)
+			}
+			path := filepath.Join(dir, "bindings.toml")
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, append(raw, []byte(c.add)...), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			rep := validate.Run(dir)
+			if rep.Exit() != c.exit {
+				t.Fatalf("%s exits %d, want %d: %v %v", c.what, rep.Exit(), c.exit, rep.Refusals, rep.CouldNotRun)
+			}
+			if len(rep.CouldNotRun) != 0 {
+				t.Errorf("%s reported could-not-run %v: a file the reader READ and found wanting is the project's fault", c.what, rep.CouldNotRun)
+			}
+			if n := len(rep.Evaluated) + len(rep.Skipped); n != validate.TotalArms {
+				t.Errorf("%s accounts for %d arm(s), want %d", c.what, n, validate.TotalArms)
+			}
+			if c.exit == 0 {
+				proof.Logf(t, "PROOF %s -> validates, %d arm(s) evaluated", c.what, len(rep.Evaluated))
+				return
+			}
+			if len(rep.Refusals) != 1 || rep.Refusals[0].Arm != "bindings-refused" {
+				t.Fatalf("%s refused %v, want exactly one bindings-refused", c.what, rep.Refusals)
+			}
+			if !strings.Contains(rep.Refusals[0].Detail, c.named) {
+				t.Errorf("%s: the refusal does not name %s, so the author is sent looking: %q", c.what, c.named, rep.Refusals[0].Detail)
+			}
+			proof.Logf(t, "PROOF %s -> %s", c.what, rep.Refusals[0])
+		})
+	}
+}
