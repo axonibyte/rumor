@@ -56,9 +56,26 @@ func fixture() Input {
 // encoding/json sorts map keys; the hazard is a slice assembled by ranging over
 // a map, which can differ between two BUILDS. So the arm builds twice here, then
 // re-executes this test binary to build in a fresh process, and compares bytes.
+// ambiguous is the fixture with the case where order is NOT settled by
+// position: same-kind entries tied at one position, from steps and from api.
+// A stability arm over an input with no ties cannot fail, whatever assembles
+// the timeline (quill, coop r12.2/18).
+func ambiguous() Input {
+	in := fixture()
+	for i := 0; i < 12; i++ {
+		k := "navigate"
+		if i%2 == 1 {
+			k = "observe"
+		}
+		in.Steps = append(in.Steps, browser.StepCapture{Actor: fmt.Sprintf("a%d", i%3), Position: 6, Step: 10 + i, Kind: k})
+		in.API = append(in.API, Positioned[API]{Position: 6, Actor: fmt.Sprintf("a%d", i%3), Value: API{Action: fmt.Sprintf("x%02d", i)}})
+	}
+	return in
+}
+
 func TestTheModelBuildsByteStablyAcrossProcesses(t *testing.T) {
 	if os.Getenv("REPORT_PRINT_FIXTURE") == "1" {
-		r, err := Build(fixture())
+		r, err := Build(ambiguous())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -67,11 +84,11 @@ func TestTheModelBuildsByteStablyAcrossProcesses(t *testing.T) {
 		}
 		return
 	}
-	a, err := Build(fixture())
+	a, err := Build(ambiguous())
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := Build(fixture())
+	b, err := Build(ambiguous())
 	if err != nil {
 		t.Fatal(err)
 	}
