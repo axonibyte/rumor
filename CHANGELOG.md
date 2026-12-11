@@ -3,6 +3,38 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.1.69 — 2026-12-11
+
+**A console fault on the report says whose document raised it, never the
+window it was heard in** -- R12 d4a (rumor#142), cleared by quill at 42c2b16
+(coop r12.4/29-30). Cut off v0.1.68's d3 (4f9126b) and carrying v0.1.68
+(84315fe) by merge, so it lands after 0.1.68 (PR 152).
+
+- **THE DRIVER'S FAULT HAS ITS THIRD STATE.** `browser.Fault.Unknown` is a
+  realm neither placed by a boundary's query nor announced by an event; it
+  read as a placed one before (quill, coop r12.1/52). It crosses the seam to
+  `schedule.PageFault`, and the walk still calls it UNATTRIBUTED, never folded
+  into the step it was heard in.
+- **THE DIAGNOSIS CAPTURE PLACES BY DOCUMENT.** A step's `network_faults` were
+  what its window heard and carried no realm, so a late throw would have
+  printed under the next step's frames -- the attribution late-throw removed
+  from findings (r11/72), back on the page a reader reads. Now a console
+  fault carries its `realm`, and `unplaced` or `unknown`; the capture's
+  boundary asks which documents exist and places them in its OWN map, so the
+  walk's boundary still places every one a captured step loads; each step
+  records the `realms` it placed first. An actor's first step keeps a throw
+  heard before it acts instead of dropping it; a response there names no
+  document and is still discarded.
+- **THE REPORT SAYS IT IN FIVE STATES**, owner first: this step's document,
+  another step's (named by actor, step and position), unplaced, unknown, or
+  -- for a response, which names no document -- "placed by window", said as
+  exactly that (quill, coop r12.4/10-11).
+- **ARMED ON THE REALM, NEVER THE TEXT.** The late throw is driven through a
+  fake BiDi peer, so it is exact rather than 4 in 15 on real Chromium; quill's
+  vacuity control -- realms carried, attribution removed -- dies at the report
+  arm. Template swept again at the cleared head: 51 of 51 blocks, 96 of 98
+  leaves, the two alive the exempted colour attributes.
+
 ## 0.1.68 — 2026-12-10
 
 **The diagnosis report as a page: one self-contained HTML file, every block of
