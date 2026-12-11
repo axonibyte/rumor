@@ -117,6 +117,14 @@ cover states the comparison in one of three verdicts:
   never shown as one lost and one gained;
 * **none** -- the replay found nothing.
 
+A diagnosis compares TWO REPLAYS of the reported trace, one with capture off
+and one with it on, never the walk against a replay, since the walk is the
+unshrunk run and differs for reasons that are not latency. But two empty
+replays of a run that DID find something are not an exact reproduction: the
+cover then reads "none", says neither replay reproduced the finding the walk
+reported, and lists the walk's findings as lost (`CheckReplays`). That is the
+flaky finding a shrink preserved -- the case a reader most needs told.
+
 When the verdict is not exactly, the cover names capture latency as the
 likely variable ONLY if at least one of the two runs captured. When neither
 did, it says latency is ruled out, never guessed.

@@ -362,7 +362,7 @@ pre{white-space:pre-wrap;background:#f7f7f7;padding:.5em}
 <tr><th>stages</th><td>{{range $i, $s := .Cover.Stages}}{{if $i}}, {{end}}{{$s}}{{end}}</td></tr>
 <tr><th>profile</th><td>{{.Cover.Profile}}</td></tr>
 <tr><th>mode</th><td>{{.Cover.Mode}}</td></tr>
-<tr><th>reproduction</th><td>{{with .Cover.Reproduction}}{{.Verdict}}{{if .Latency}} -- {{.Latency}}{{end}}{{range .Lost}}<br>lost: {{.Rule}} {{.Actor}} at {{.Position}}{{end}}{{range .Gained}}<br>gained: {{.Rule}} {{.Actor}} at {{.Position}}{{end}}{{range .Moved}}<br>moved: {{.Rule}} {{.Actor}} from {{.Original}} to {{.Replay}}{{end}}{{else}}not checked{{end}}</td></tr>
+<tr><th>reproduction</th><td>{{with .Cover.Reproduction}}{{.Verdict}}{{if .Note}} -- {{.Note}}{{end}}{{if .Latency}} -- {{.Latency}}{{end}}{{range .Lost}}<br>lost: {{.Rule}} {{.Actor}} at {{.Position}}{{end}}{{range .Gained}}<br>gained: {{.Rule}} {{.Actor}} at {{.Position}}{{end}}{{range .Moved}}<br>moved: {{.Rule}} {{.Actor}} from {{.Original}} to {{.Replay}}{{end}}{{else}}not checked{{end}}</td></tr>
 {{if .Cover.NotRecorded}}<tr><th>not recorded by this run</th><td>{{range $i, $s := .Cover.NotRecorded}}{{if $i}}, {{end}}{{$s}}{{end}}</td></tr>{{end}}
 {{if .Cover.RedactionFailures}}<tr><th>redaction failures</th><td>{{range .Cover.RedactionFailures}}{{.Selector}} was invalid on {{.Frames}} frame(s) and masked nothing there<br>{{end}}</td></tr>{{end}}
 {{if .Cover.Hung}}<tr><th>incomplete: hung frames</th><td>{{range .Cover.Hung}}{{.Actor}} step {{.Step}} {{.Frame}}: {{.Hang}}<br>{{end}}</td></tr>{{end}}

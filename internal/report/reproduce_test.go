@@ -1,6 +1,7 @@
 package report
 
 import (
+	"bytes"
 	"encoding/json"
 	"reflect"
 	"strings"
@@ -196,5 +197,64 @@ func TestADrivenUntimedStepIsNotNotDriven(t *testing.T) {
 	}
 	if r := rows[1]; r.OriginalDrove || !r.ReplayDrove {
 		t.Errorf("a step only the replay drove reads drove=%v/%v, want false/true", r.OriginalDrove, r.ReplayDrove)
+	}
+}
+
+// TWO EMPTY REPLAYS OF A RUN THAT FOUND SOMETHING ARE "none", NEVER "exactly"
+// (quill, coop r12.6/28-29): the walk's findings are listed as lost and the
+// cover says neither replay reproduced them. Beside it, the two cases that
+// must NOT take that path: a walk that found nothing (two empties are then an
+// exact reproduction, as Compare tests), and replays that did reproduce (the
+// verdict is Compare's).
+func TestTwoEmptyReplaysOfAFindingAreNone(t *testing.T) {
+	walk := []FindingKey{fk("cap", "alice", 4)}
+	off := ReproductionRun{Captured: false}
+	on := ReproductionRun{Captured: true}
+	r := CheckReplays(walk, off, on)
+	if r.Verdict != wantNone || !reflect.DeepEqual(r.Lost, walk) ||
+		r.Note != "neither replay reproduced the finding the walk reported" || !strings.HasPrefix(r.Latency, wantLikely) {
+		t.Errorf("two empty replays of a finding read %+v", r)
+	}
+	if r := CheckReplays(nil, off, on); r.Verdict != wantExactly || r.Note != "" {
+		t.Errorf("a walk with no finding and two empty replays read %+v", r)
+	}
+	// ONE replay found it and the other did not: that is a real difference
+	// between the two -- Compare's "different", gained, latency named -- and
+	// not "neither reproduced".
+	r = CheckReplays(walk, off, ReproductionRun{Findings: walk, Captured: true})
+	if r.Verdict != wantDifferent || r.Note != "" || len(r.Gained) != 1 {
+		t.Errorf("one replay reproducing read %+v", r)
+	}
+	// And the other way: capture off found it, capture on did not -- lost,
+	// which is the latency case the check exists to name.
+	r = CheckReplays(walk, ReproductionRun{Findings: walk}, on)
+	if r.Verdict != wantNone || r.Note != "" || len(r.Lost) != 1 || !strings.HasPrefix(r.Latency, wantLikely) {
+		t.Errorf("only the capture-off replay reproducing read %+v", r)
+	}
+	both := []FindingKey{fk("cap", "alice", 4)}
+	r = CheckReplays(walk, ReproductionRun{Findings: both}, ReproductionRun{Findings: both, Captured: true})
+	if r.Verdict != wantExactly || r.Note != "" {
+		t.Errorf("replays that reproduced read %+v", r)
+	}
+}
+
+// THE COVER SAYS IT, as a whole line: a report whose reproduction is two empty
+// replays of a finding reads "none -- neither replay reproduced the finding
+// the walk reported" on its cover, and the lost finding beneath it.
+func TestTheCoverSaysNeitherReplayReproduced(t *testing.T) {
+	in := fixture()
+	in.Steps = nil
+	r := must(Build(in))
+	rep := CheckReplays([]FindingKey{fk("cap", "alice", 4)}, ReproductionRun{}, ReproductionRun{Captured: true})
+	r.Cover.Reproduction = &rep
+	var page bytes.Buffer
+	if err := Render(&page, r, t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	want := "<tr><th>reproduction</th><td>none -- neither replay reproduced the finding the walk reported -- " +
+		"capture latency is the likely variable: capture ran in at least one of the two runs, and a capture " +
+		"delays every step it frames<br>lost: cap alice at 4</td></tr>"
+	if !strings.Contains(page.String(), want) {
+		t.Errorf("the cover does not read, whole:\n%s", want)
 	}
 }
