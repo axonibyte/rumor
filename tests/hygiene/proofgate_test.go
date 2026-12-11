@@ -177,7 +177,9 @@ func TestEveryProofLineGoesThroughTheHelper(t *testing.T) {
 	// 240 -> 241 is R12 d4d-1's diagnosis arm (tests/run/diagnose_test.go):
 	// one PROOF line saying stdout was byte-equal to the plain run and every
 	// frame file was indexed. One added, none removed, by diff against 3cb9051.
-	const sitesInTrackedTests = 241
+	// 241 -> 242 is R12 d4d-2's shrunk diagnosis arm: one PROOF line saying
+	// the report was shrunk, stdout byte-equal and the frames one run's.
+	const sitesInTrackedTests = 242
 	if sites != sitesInTrackedTests {
 		t.Errorf("%d call(s) of the helper in tracked test files, want %d: if that is "+
 			"deliberate, move the literal with it; if not, PROOF lines have been lost",

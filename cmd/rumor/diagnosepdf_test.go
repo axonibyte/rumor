@@ -18,7 +18,7 @@ import (
 // report.html present so the absence is not a write that never happened.
 func TestAPDFWithNoBrowserIsSaidAndNotWritten(t *testing.T) {
 	out := t.TempDir()
-	g, err := newDiagnosis(out, t.TempDir(), nil, "p", 7, nil, nil)
+	g, err := newDiagnosis(out, t.TempDir(), nil, "p", 7, nil, nil, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,6 +27,11 @@ func TestAPDFWithNoBrowserIsSaidAndNotWritten(t *testing.T) {
 	err = g.write(t.TempDir(), schedule.Project{}, schedule.Record{}, &stderr)
 	if err == nil || !strings.Contains(err.Error(), "report.pdf was asked for and no browser started to print it") {
 		t.Errorf("write with no browser answered %v", err)
+	}
+	// THE RUN MUST NOT COUNT IT AS WRITTEN: wrote is what the exit decision
+	// reads, and a report asked for as a PDF and not printed never exits 0.
+	if g.wrote {
+		t.Errorf("a PDF asked for and not printed counts as a written diagnosis, so the run could exit 0")
 	}
 	if _, serr := os.Stat(filepath.Join(out, "report.html")); serr != nil {
 		t.Fatalf("report.html was not written, so the PDF's absence below proves nothing: %v", serr)

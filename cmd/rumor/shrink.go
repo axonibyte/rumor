@@ -9,6 +9,7 @@ import (
 
 	"forge.axonibyte.com/axonibyte/rumor/internal/bindings"
 	"forge.axonibyte.com/axonibyte/rumor/internal/decl"
+	"forge.axonibyte.com/axonibyte/rumor/internal/engine"
 	"forge.axonibyte.com/axonibyte/rumor/internal/platform"
 	"forge.axonibyte.com/axonibyte/rumor/internal/quiesce"
 	"forge.axonibyte.com/axonibyte/rumor/internal/rollback"
@@ -48,7 +49,21 @@ import (
 // print and return a refusal rather than a could-not-run: the declarations say
 // a world can be put back and the pieces to do it are missing or ambiguous.
 func shrinkFound(ctx context.Context, dir string, prep platform.Report, p schedule.Project,
-	probes []bindings.Probe, br schedule.Browser, seed uint64, rec schedule.Record, stdout io.Writer) (int, error) {
+	probes []bindings.Probe, br schedule.Browser, seed uint64, rec schedule.Record, diag *diagnosis,
+	stdout, stderr io.Writer) (int, error) {
+
+	// A SHRUNK DIAGNOSIS EXISTS ONLY IF THE SHRINK REACHES A VERIFIED FINAL
+	// TRACE (R12 d4d-2). Every way out of this function that does not reach
+	// one -- a refusal, an error, a gate that did not reproduce, a budget stop
+	// -- leaves a reason, so the run says why there is no report rather than
+	// substituting the walk (fable, coop r12.4/63).
+	if diag != nil && !diag.full {
+		defer func() {
+			if !diag.wrote && diag.notWritten == "" {
+				diag.notWritten = "the shrink did not reach a verified final trace, so there is no shrunk run to report"
+			}
+		}()
+	}
 
 	// THE BROWSER COMES TOO, and each candidate gets fresh sessions (issue
 	// 124's deliverable 4). A finding the walk made through a page is
@@ -268,7 +283,74 @@ func shrinkFound(ctx context.Context, dir string, prep platform.Report, p schedu
 			return 2, err
 		}
 	}
+	if diag != nil && !diag.full {
+		diagnoseShrunk(ctx, dir, p, probes, br, seed, prov, cp, *rec.Finding, res, sessionNow, reset, diag, stderr)
+	}
 	return 0, nil
+}
+
+// diagnoseShrunk writes the shrunk report: the shrink's verified final shape --
+// its reduced length, with the kinds it removed -- replayed ONCE MORE through
+// shrink.Once, so it is restored to the clean checkpoint and checked to still
+// reproduce, with the recorders attached for this replay alone (rook, coop
+// r12.4/62; fable /63). It prints nothing to stdout: the extra replay is a
+// cost of --diagnose, never a change to what `rumor run` says.
+func diagnoseShrunk(ctx context.Context, dir string, p schedule.Project, probes []bindings.Probe,
+	br schedule.Browser, seed uint64, prov rollback.Provider, cp rollback.Checkpoint, want engine.Finding,
+	res shrink.Result, sessionNow func() (*wire.Session, error), reset func(context.Context) error,
+	diag *diagnosis, stderr io.Writer) {
+	switch {
+	case !res.Stable:
+		diag.notWritten = "the shrink's gate did not reproduce the finding (" + res.Why + "), so there is no shrunk run"
+		return
+	case res.Stopped:
+		diag.notWritten = fmt.Sprintf("the shrink stopped at its budget of %d candidate(s) before a verified final trace, so there is no shrunk run", res.Budget)
+		return
+	}
+	var final schedule.Record
+	proj := p
+	v, err := shrink.Once(ctx, prov, cp, shrink.StatuteVerdict{Finding: want},
+		func(c context.Context) (shrink.Candidate, error) {
+			if reset != nil {
+				if rerr := reset(c); rerr != nil {
+					return shrink.Candidate{}, rerr
+				}
+			}
+			s, oerr := sessionNow()
+			if oerr != nil {
+				return shrink.Candidate{}, oerr
+			}
+			defer func() { _ = s.Close() }()
+			if len(probes) > 0 {
+				pr, qerr := quiesce.New(probes, s)
+				if qerr != nil {
+					return shrink.Candidate{}, qerr
+				}
+				proj.Prober = pr
+			}
+			s.Transcribe(diag.transcript)
+			diag.pickUp()
+			defer diag.putDown()
+			r, rerr := schedule.ReplayRecord(c, proj, s, schedule.Browser{Driver: br.Driver,
+				Recorder: diag.stamps, Transcript: diag.transcript}, seed, 1, res.Reduction.Steps, res.Kinds.Removed)
+			final = r
+			if rerr != nil || r.Finding == nil {
+				return shrink.Candidate{Steps: r.Steps, PendingOpen: r.PendingOpen}, rerr
+			}
+			return shrink.Candidate{Finding: *r.Finding, Steps: r.Steps, PendingOpen: r.PendingOpen}, nil
+		})
+	switch {
+	case err != nil:
+		diag.notWritten = "the shrunk trace could not be replayed for the report: " + err.Error()
+		return
+	case !v.Reproduced:
+		diag.notWritten = "the shrunk trace did not reproduce on the report's replay (" + v.Why + "), so it is not reported as shrunk"
+		return
+	}
+	diag.meta.Mode = "shrunk"
+	if werr := diag.write(dir, proj, final, stderr); werr != nil {
+		diag.notWritten = werr.Error()
+	}
 }
 
 // kindsDrawn is the action kinds a trace actually drew, in the order it drew

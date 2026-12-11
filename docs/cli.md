@@ -443,7 +443,7 @@ go test ./tests/attaint/ -v
 ```
 rumor run PROJECT [--seed N] [--steps N] [--headed] [--browser-check]
           [--snapshots DIR [--snapshot-screenshots]]
-          [--diagnose DIR --diagnose-full [--diagnose-format html|pdf]]
+          [--diagnose DIR [--diagnose-full] [--diagnose-format html|pdf]]
 ```
 
 Walks the project: draws an actor, draws what it does from the actions its
@@ -537,10 +537,16 @@ is refused by name before the walk, saying the PDF is lost and the diagnosis
 kept. A run whose browser did not start writes `report.html` and no PDF, and
 says the PDF was not printed. Without `--diagnose` the format is refused.
 
-`--diagnose` without `--diagnose-full` is refused by name for now. The shrunk
-run is the default the epic names, and this build cannot record it yet: it
-needs the shrink's final replay recorded. Reporting the unshrunk walk under the
-shrunk name would be the misreading the flag exists to prevent.
+`--diagnose DIR` alone reports the SHRUNK run, the default the epic names: the
+shrink's verified final trace -- its reduced length, with the kinds it removed
+-- replayed once more on the shrink's restored clean world, checked to still
+reproduce, and recorded for the report alone. The walk is not captured, and
+the cover's mode reads `shrunk`. That replay is the flag's one extra cost; it
+prints nothing, so stdout is still the same run's without the flag. When there
+is no shrunk run -- the walk found nothing, the shrink's gate did not
+reproduce, or it stopped at its candidate budget -- no report is written,
+stderr says which, and the walk is never substituted under the shrunk name;
+`--diagnose-full` reports the walk as run.
 
 | status | meaning |
 |---|---|

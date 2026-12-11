@@ -1047,11 +1047,11 @@ func TestTheSnapshotFlagsAreParsedAndRefusedByName(t *testing.T) {
 	}
 }
 
-// --diagnose's SURFACE (R12 d4d-1): it wants an existing directory, like
-// --snapshots; it drives the browser, so it sets browserCheck; --diagnose-full
-// alone says nothing about which run and is refused; and --diagnose WITHOUT
-// --diagnose-full is refused BY NAME, since the shrunk default is not built
-// yet and reporting the unshrunk walk under the shrunk name would be the lie.
+// --diagnose's SURFACE (R12 d4d-1, d4d-2): it wants an existing directory,
+// like --snapshots; it drives the browser, so it sets browserCheck;
+// --diagnose-full alone says nothing about which run and is refused; and
+// --diagnose WITHOUT --diagnose-full is the shrunk default -- refused by name
+// in d4d-1 while it was not built, and accepted now that d4d-2 records it.
 func TestTheDiagnoseFlagsAreParsedAndRefusedByName(t *testing.T) {
 	dir := t.TempDir()
 	for _, c := range []struct {
@@ -1061,7 +1061,7 @@ func TestTheDiagnoseFlagsAreParsedAndRefusedByName(t *testing.T) {
 	}{
 		{[]string{"proj", "--diagnose", dir, "--diagnose-full"}, "", true},
 		{[]string{"--diagnose-full", "--diagnose", dir, "proj"}, "", true},
-		{[]string{"proj", "--diagnose", dir}, "shrunk run by default", false},
+		{[]string{"proj", "--diagnose", dir}, "", true},
 		{[]string{"proj", "--diagnose-full"}, "--diagnose-full needs --diagnose", false},
 		{[]string{"proj", "--diagnose", filepath.Join(dir, "absent"), "--diagnose-full"}, "not an existing directory", false},
 		{[]string{"proj", "--diagnose"}, "--diagnose wants a directory", false},
@@ -1076,7 +1076,11 @@ func TestTheDiagnoseFlagsAreParsedAndRefusedByName(t *testing.T) {
 		if bad != "" {
 			t.Fatalf("%v was refused: %s", c.args, bad)
 		}
-		if opts.diagnose != dir || !opts.diagnoseFull || opts.browserCheck != c.check {
+		full := false
+		for _, a := range c.args {
+			full = full || a == "--diagnose-full"
+		}
+		if opts.diagnose != dir || opts.diagnoseFull != full || opts.browserCheck != c.check {
 			t.Errorf("%v parsed diagnose=%q full=%t browserCheck=%t", c.args, opts.diagnose, opts.diagnoseFull, opts.browserCheck)
 		}
 	}
