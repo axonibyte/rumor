@@ -3,6 +3,48 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.1.70 — 2026-12-11
+
+**The report prints to a bookmarked PDF through the stage's own browser** --
+R12 d5 part 1 (rumor#142, ratchet), cleared by quill at 1058c9d (coop
+r12.5/29-30). Cut off v0.1.69 (655fb98), so it lands after d4a's PR. The
+`--diagnose-format pdf` flag is NOT in this release: it lands with d4d's
+command line, together with the firefox refusal, and the format does not ship
+before both (fable, coop r12.5/13).
+
+- **ONE CALL WAIVED FROM r9/73** (fable, coop r12.5/10). The W3C Print
+  command has no outline parameter in the spec, so bookmarks cannot come
+  through WebDriver on any driver; `Driver.PrintPDF` prints the report through
+  ChromeDriver's CDP passthrough, `Page.printToPDF` with
+  `generateDocumentOutline`, in a session of its own. The waiver's conditions,
+  as they stand in this release: (1) CARRIED, docs/design.md records it beside
+  r9/73 with the fact it turns on; (2) CARRIED, a hygiene arm pins the
+  passthrough to print.go's one call and the fake driver's one answer; (3)
+  PENDING, firefox refused by name before the walk, with d4d's flag; (4)
+  CARRIED, the arms' outline reader answers "no /Outlines" apart from "an
+  /Outlines with no item"; (5) CARRIED, the range headings, with both template
+  sweeps re-driven on THIS release's tree by two differently written sweepers
+  that agree exactly -- 52 of 52 blocks and 100 of 102 leaves, the two
+  survivors the exempted colour attributes. The tree is the merge with
+  v0.1.69, which brings d4a's placement leaf in; at d5's own head, 1058c9d,
+  the same sweeps read 99 of 101 (quill, coop r12.5/35).
+- **THE BOOKMARKS ARE THE PAGE'S HEADINGS**: an h3 per finding and per actor
+  (d3's), and now an h3 per range of 50 positions in the timeline, one only
+  where the range holds an entry. A live arm prints a rendered report and
+  reads the outline back against the model.
+- **A PRINT IS "CANNOT PRINT BOOKMARKS" ONLY WHEN THE DRIVER REFUSED THE
+  COMMAND** (quill, coop r12.5/18-19): a driver call's non-2xx is now a typed
+  `StatusError` carrying the status and the W3C error name, and a timeout, an
+  interrupted run or a 404 naming another error is returned as itself.
+- **CARRIED FROM d6: the latency fixture refuses by name when its click races
+  the form's timer.** THE DEFECT IS IN v0.1.67, at PR 151's head (1a2b446):
+  under two full gates on one box the fixture's timed click could find the form
+  and lose it to the timer, and died as a raw "stale element reference" rather
+  than refusing as a premise failure. Fixed at 1058c9d and carried here, not
+  moved into PR 151 (fable, coop r12.5/28). Until this release lands, a raw
+  stale-element red in internal/browser under two gates on one box is this
+  known case.
+
 ## 0.1.69 — 2026-12-11
 
 **A console fault on the report says whose document raised it, never the
