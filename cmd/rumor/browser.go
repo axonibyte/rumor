@@ -383,9 +383,8 @@ type runOpts struct {
 
 	// diagnose is the directory --diagnose writes report.html and frames/
 	// into, which must already exist, like --snapshots (R12 d4d).
-	// diagnoseFull reports the walk as run; the shrunk default lands with
-	// the shrink's final replay recorded, and until then --diagnose without
-	// it is refused by name.
+	// diagnoseFull reports the walk as run; without it --diagnose reports the
+	// SHRUNK run, the shrink's verified final replay recorded for the report.
 	diagnose     string
 	diagnoseFull bool
 	// diagnosePDF prints report.html to DIR/report.pdf beside it, with a

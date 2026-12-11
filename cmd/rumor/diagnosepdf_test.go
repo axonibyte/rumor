@@ -18,7 +18,7 @@ import (
 // report.html present so the absence is not a write that never happened.
 func TestAPDFWithNoBrowserIsSaidAndNotWritten(t *testing.T) {
 	out := t.TempDir()
-	g, err := newDiagnosis(out, t.TempDir(), nil, "p", 7, nil, nil)
+	g, err := newDiagnosis(out, t.TempDir(), nil, "p", 7, nil, nil, true)
 	if err != nil {
 		t.Fatal(err)
 	}
