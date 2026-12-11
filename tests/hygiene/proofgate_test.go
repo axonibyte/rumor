@@ -170,7 +170,11 @@ func TestEveryProofLineGoesThroughTheHelper(t *testing.T) {
 	// on their rebuilt ledgers, over which seals, against which end -- so a
 	// green run says what it drove. One line added, none removed, checked by
 	// diff against 42c2b16.
-	const sitesInTrackedTests = 239
+	// 239 -> 240 is d4c's second part, the transcript-stamping arm
+	// (tests/wire/stamp_test.go): one PROOF line counting the exchanges that
+	// named their own step. One added, none removed, checked by diff against
+	// d056d1a.
+	const sitesInTrackedTests = 240
 	if sites != sitesInTrackedTests {
 		t.Errorf("%d call(s) of the helper in tracked test files, want %d: if that is "+
 			"deliberate, move the literal with it; if not, PROOF lines have been lost",

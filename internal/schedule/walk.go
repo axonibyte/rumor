@@ -699,6 +699,16 @@ type runClock struct {
 	t       int64
 }
 
+// now is the run's clock for a capture's stamp: a copy of the instant, or nil
+// for a run with no clock control, which has no instant to give.
+func (c *runClock) now() *int64 {
+	if !c.control {
+		return nil
+	}
+	t := c.t
+	return &t
+}
+
 // clockAsker is the half of the adapter session a clocked seal uses.
 //
 // IT IS AN INTERFACE SO THE SEAL CAN BE DRIVEN WITHOUT A PROCESS. The refusals
@@ -1240,6 +1250,21 @@ func Walk(ctx context.Context, p Project, sess *wire.Session, br Browser,
 		}
 
 		step := Step{N: n, Actor: actor, Kind: kind}
+		// THE CAPTURE AND THE TRANSCRIPT ARE STAMPED BEFORE THE STEP ACTS, the
+		// only moment that can name it: a browser step is captured WHILE it
+		// acts, and its outcome lands in the ledger after. The position is
+		// the ledger's last BEFORE this step, so a capture sorts after the
+		// previous step's facts and before this step's own -- the order they
+		// happened in. Stamping the NEXT position instead would, for a step
+		// that writes nothing, tie with the following step's facts and sort
+		// after them. Both are nil in a run that records nothing, and the walk
+		// is then byte-for-byte what it was (R12 d4c).
+		if br.Recorder != nil {
+			br.Recorder.Stamp(l.Len(), clk.now())
+		}
+		if br.Transcript != nil {
+			br.Transcript.Stamp(n, actor)
+		}
 		if err := take(ctx, p, sess, sessions, l, table, mint, src, known, clk, landings, &pend, &step); err != nil {
 			return rec, fmt.Errorf("schedule: step %d: %s taking %s: %w", n, actor, kind, err)
 		}
