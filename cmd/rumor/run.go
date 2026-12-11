@@ -384,6 +384,7 @@ func runProject(dir string, seed uint64, haveSeed bool, steps int, profile strin
 	// reports no base is a named refusal at the walk, which is where a flow
 	// that needs one finds out.
 	var browser schedule.Browser
+	var started *webdriver.Driver
 	if opts.browserCheck {
 		if b, drv, _ := browserDriver(); b != "" {
 			d, derr := webdriver.Start(ctx, drv, b, !opts.headed)
@@ -395,6 +396,7 @@ func runProject(dir string, seed uint64, haveSeed bool, steps int, profile strin
 				_, _ = fmt.Fprintf(stderr, "run: no browser for this run: %v\n", derr)
 			} else {
 				defer func() { _ = d.Close(context.WithoutCancel(ctx)) }()
+				started = d
 				browser = schedule.Browser{Driver: watchingDriver{d},
 					SnapshotDir: opts.snapshots, Screenshots: opts.screenshots}
 				// THE FLAG SAYS WHAT ITS CHECK CANNOT SEE, to the person who
@@ -408,10 +410,24 @@ func runProject(dir string, seed uint64, haveSeed bool, steps int, profile strin
 		}
 	}
 
+	// THE DIAGNOSIS IS MADE ONCE THE BROWSER IS KNOWN (R12 d4d): its recorder
+	// rides the started driver, and a run whose browser would not start still
+	// gets a report, which then says its steps were not recorded.
+	var diag *diagnosis
+	if opts.diagnose != "" {
+		g, gerr := newDiagnosis(opts.diagnose, dir, stages, profile, seed, brep.Bindings.RedactionSensitive, started)
+		if gerr != nil {
+			_, _ = fmt.Fprintf(stderr, "run: could not run: --diagnose: %v\n", gerr)
+			return 2
+		}
+		diag = g
+		browser.Recorder, browser.Transcript = g.stamps, g.transcript
+	}
+
 	runners := map[string]func() int{
 		stage.API: func() int {
 			return walkStage(ctx, dir, prep, brep.Bindings.Probes, p, clockStartLevel, browser,
-				seed, steps, stdout, stderr)
+				seed, steps, diag, stdout, stderr)
 		},
 		stage.Concurrency: func() int {
 			return concurrencyStage(ctx, dir, prep, brep.Bindings, seed, profile, stdout, stderr)
@@ -523,7 +539,7 @@ func missingRunners(stages []string, runners map[string]func() int) []string {
 // resolved in two places silently does nothing in one of them.
 func walkStage(ctx context.Context, dir string, prep platform.Report, probes []bindings.Probe,
 	p schedule.Project, clockStartLevel platform.ClockStartLevel, br schedule.Browser,
-	seed uint64, steps int, stdout, stderr io.Writer) int {
+	seed uint64, steps int, diag *diagnosis, stdout, stderr io.Writer) int {
 
 	sess, err := wire.Open(ctx, wire.Spawn{
 		Command: prep.Platform.Adapter.Command,
@@ -537,6 +553,9 @@ func walkStage(ctx context.Context, dir string, prep platform.Report, probes []b
 		return 2
 	}
 	defer func() { _ = sess.Close() }()
+	if br.Transcript != nil {
+		sess.Transcribe(br.Transcript)
+	}
 
 	// THE PROBER IS BUILT HERE AND NOT ABOVE because it asks the ADAPTER: a
 	// probe is an `observe` with source `direct`, so it needs the session, and
@@ -611,6 +630,22 @@ func walkStage(ctx context.Context, dir string, prep platform.Report, probes []b
 	if werr != nil {
 		_, _ = fmt.Fprintf(stderr, "run: could not run: %v\n", werr)
 		return 2
+	}
+	// THE DIAGNOSIS IS WRITTEN FROM THE WALK, before the shrink (R12 d4d-1),
+	// and then the recorder is detached from the driver: the shrink's
+	// candidates replay through the browser and would otherwise be captured
+	// too, writing frames the report never names (measured: frames/0006-...
+	// appeared unindexed with putDown removed). The walk's stamps and
+	// transcript need no clearing -- once detached, a stamp moves nothing,
+	// and the transcript rides only the walk's own session. A report asked
+	// for and not written is said on stderr and never exits 0.
+	diagFailed := false
+	if diag != nil {
+		if err := diag.write(dir, p, rec, stderr); err != nil {
+			_, _ = fmt.Fprintf(stderr, "run: the diagnosis was not written: %v\n", err)
+			diagFailed = true
+		}
+		diag.putDown()
 	}
 	// A FINDING IS THE RUN'S PRODUCT, AND THE VERB HAS TO SAY SO. The walk
 	// carries the first `bug` and the step it came after (fable, coop r5/152
@@ -973,7 +1008,10 @@ func walkStage(ctx context.Context, dir string, prep platform.Report, probes []b
 	// `page_fault` is a finding by v9's definition. Returning 0 here would say
 	// the opposite of what the record holds, and a fourth code would widen the
 	// contract to carry a distinction the record already carries.
-	return findingExit(rec)
+	if st := findingExit(rec); st != 0 || !diagFailed {
+		return st
+	}
+	return 2
 }
 
 // parseRunArgs reads
@@ -1068,6 +1106,19 @@ func parseRunArgs(args []string) (dir string, seed uint64, haveSeed bool, steps 
 		case rest[0] == "--snapshot-screenshots":
 			opts.screenshots = true
 			rest = rest[1:]
+		case rest[0] == "--diagnose":
+			// THE DIRECTORY MUST ALREADY EXIST, for --snapshots' reason.
+			if len(rest) < 2 || rest[1] == "" {
+				return "", 0, false, 0, "", runOpts{}, "--diagnose wants a directory"
+			}
+			if fi, err := os.Stat(rest[1]); err != nil || !fi.IsDir() {
+				return "", 0, false, 0, "", runOpts{}, fmt.Sprintf("--diagnose %s: not an existing directory", rest[1])
+			}
+			opts.diagnose = rest[1]
+			rest = rest[2:]
+		case rest[0] == "--diagnose-full":
+			opts.diagnoseFull = true
+			rest = rest[1:]
 		case len(rest[0]) > 2 && rest[0][:2] == "--":
 			return "", 0, false, 0, "", runOpts{}, fmt.Sprintf("%s is not a flag of run", rest[0])
 		default:
@@ -1089,6 +1140,21 @@ func parseRunArgs(args []string) (dir string, seed uint64, haveSeed bool, steps 
 	}
 	if opts.screenshots && opts.snapshots == "" {
 		return "", 0, false, 0, "", runOpts{}, "--snapshot-screenshots needs --snapshots: a screenshot is kept beside the DOM, never instead of it"
+	}
+	if opts.diagnoseFull && opts.diagnose == "" {
+		return "", 0, false, 0, "", runOpts{}, "--diagnose-full needs --diagnose: it says which run the report is of"
+	}
+	// THE SHRUNK REPORT IS THE DEFAULT AND IS NOT BUILT YET (R12 d4d-1;
+	// rook, coop r12.4/40): it needs the shrink's final candidate replayed
+	// with the recorders. Refused by name rather than quietly reporting the
+	// unshrunk walk under the shrunk name.
+	if opts.diagnose != "" && !opts.diagnoseFull {
+		return "", 0, false, 0, "", runOpts{}, "--diagnose reports the shrunk run by default, which this build cannot record yet; pass --diagnose-full to report the walk as run"
+	}
+	// A DIAGNOSIS DRIVES THE BROWSER (rook, coop r12.1): a UI defect lives in
+	// a page, so the report is of a run that drove one.
+	if opts.diagnose != "" {
+		opts.browserCheck = true
 	}
 	return dir, seed, haveSeed, steps, profile, opts, ""
 }

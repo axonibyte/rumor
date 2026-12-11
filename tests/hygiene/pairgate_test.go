@@ -78,7 +78,10 @@ func TestNoArmSkipsForAMissingPairOnItsOwn(t *testing.T) {
 	// through the stage's own browser to read its bookmarks, and guards both
 	// halves of the pair the same way, +2. Staged before its gate, and still
 	// missed: the figure was not raised with the arm (coop r12.5).
-	const want = 43
+	// 44 at R12 d4d-1, re-cut onto v0.1.75: tests/run/diagnose_test.go drives
+	// --diagnose through a real browser and guards the pair once, +1 on d5's 43,
+	// the sum the first cut predicted (coop main/1410, the one-PR rule).
+	const want = 44
 	if sites != want {
 		t.Fatalf("%d browser arm(s) call internal/pair, want %d: an arm was added or removed "+
 			"without this figure, or lost its guard", sites, want)

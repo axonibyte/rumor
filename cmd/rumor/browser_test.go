@@ -1046,3 +1046,38 @@ func TestTheSnapshotFlagsAreParsedAndRefusedByName(t *testing.T) {
 		t.Errorf("the screenshot flag's help does not name what the check cannot see: %q", ScreenshotsHelp)
 	}
 }
+
+// --diagnose's SURFACE (R12 d4d-1): it wants an existing directory, like
+// --snapshots; it drives the browser, so it sets browserCheck; --diagnose-full
+// alone says nothing about which run and is refused; and --diagnose WITHOUT
+// --diagnose-full is refused BY NAME, since the shrunk default is not built
+// yet and reporting the unshrunk walk under the shrunk name would be the lie.
+func TestTheDiagnoseFlagsAreParsedAndRefusedByName(t *testing.T) {
+	dir := t.TempDir()
+	for _, c := range []struct {
+		args  []string
+		want  string // a substring of the refusal; empty means accepted
+		check bool
+	}{
+		{[]string{"proj", "--diagnose", dir, "--diagnose-full"}, "", true},
+		{[]string{"--diagnose-full", "--diagnose", dir, "proj"}, "", true},
+		{[]string{"proj", "--diagnose", dir}, "shrunk run by default", false},
+		{[]string{"proj", "--diagnose-full"}, "--diagnose-full needs --diagnose", false},
+		{[]string{"proj", "--diagnose", filepath.Join(dir, "absent"), "--diagnose-full"}, "not an existing directory", false},
+		{[]string{"proj", "--diagnose"}, "--diagnose wants a directory", false},
+	} {
+		_, _, _, _, _, opts, bad := parseRunArgs(c.args)
+		if c.want != "" {
+			if !strings.Contains(bad, c.want) {
+				t.Errorf("%v: refusal %q, want one containing %q", c.args, bad, c.want)
+			}
+			continue
+		}
+		if bad != "" {
+			t.Fatalf("%v was refused: %s", c.args, bad)
+		}
+		if opts.diagnose != dir || !opts.diagnoseFull || opts.browserCheck != c.check {
+			t.Errorf("%v parsed diagnose=%q full=%t browserCheck=%t", c.args, opts.diagnose, opts.diagnoseFull, opts.browserCheck)
+		}
+	}
+}

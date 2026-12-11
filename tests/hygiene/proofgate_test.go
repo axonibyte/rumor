@@ -177,7 +177,10 @@ func TestEveryProofLineGoesThroughTheHelper(t *testing.T) {
 	// 240 -> 241 is the latency fixture's retry (coop main/1389-1392): a
 	// premise refusal the retry clears prints both attempts' figures on one
 	// PROOF line, so a box growing slower shows its rate before both refuse.
-	const sitesInTrackedTests = 241
+	// 241 -> 242 is R12 d4d-1's diagnosis arm (tests/run/diagnose_test.go):
+	// one PROOF line saying stdout was byte-equal to the plain run and every
+	// frame file was indexed. One added, none removed.
+	const sitesInTrackedTests = 242
 	if sites != sitesInTrackedTests {
 		t.Errorf("%d call(s) of the helper in tracked test files, want %d: if that is "+
 			"deliberate, move the literal with it; if not, PROOF lines have been lost",
