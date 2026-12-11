@@ -54,6 +54,36 @@ type Reproduction struct {
 	// Latency is empty when the replay reproduced exactly, and otherwise one
 	// of LatencyLikely or LatencyRuledOut.
 	Latency string `json:"latency,omitempty"`
+	// Note is a sentence the verdict alone cannot carry: NeitherReproduced
+	// when the walk reported findings and neither replay found any. Empty
+	// otherwise.
+	Note string `json:"note,omitempty"`
+}
+
+// NeitherReproduced is the cover's sentence when the walk reported findings
+// and BOTH replays found none: the reported trace reproduced nothing, which a
+// verdict of "exactly" over two empty sets would hide (quill, coop
+// r12.6/28-29).
+const NeitherReproduced = "neither replay reproduced the finding the walk reported"
+
+// CheckReplays is a diagnosis's reproduction check (R12 d6 part 3): the
+// reported trace replayed twice, capture OFF and capture ON, and the two
+// compared (coop r12.6/24-27). The walk's own findings are handed in beside
+// them for ONE case Compare cannot see: two empty replays of a run that found
+// something. Compare reads two empty sets as an exact reproduction -- right
+// for operands that truly held nothing -- so here that case is "none", the
+// walk's findings LOST, and the cover says neither replay reproduced them. It
+// is the flaky finding a shrink preserved, where "exactly" would be worst.
+func CheckReplays(walk []FindingKey, off, on ReproductionRun) Reproduction {
+	if len(walk) > 0 && len(off.Findings) == 0 && len(on.Findings) == 0 {
+		r := Reproduction{Verdict: ReproducedNone, Lost: expand(countKeys(walk)), Gained: []FindingKey{},
+			Moved: []MovedFinding{}, Note: NeitherReproduced, Latency: LatencyRuledOut}
+		if off.Captured || on.Captured {
+			r.Latency = LatencyLikely
+		}
+		return r
+	}
+	return Compare(off, on)
 }
 
 // ReproductionRun is one side of the comparison: the findings a run produced
