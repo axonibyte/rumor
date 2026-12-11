@@ -23,9 +23,11 @@ before both (fable, coop r12.5/13).
   PENDING, firefox refused by name before the walk, with d4d's flag; (4)
   CARRIED, the arms' outline reader answers "no /Outlines" apart from "an
   /Outlines with no item"; (5) CARRIED, the range headings, with both template
-  sweeps re-driven by two differently written sweepers that agree exactly --
-  52 of 52 blocks and 99 of 101 leaves, the two survivors the exempted colour
-  attributes.
+  sweeps re-driven on THIS release's tree by two differently written sweepers
+  that agree exactly -- 52 of 52 blocks and 100 of 102 leaves, the two
+  survivors the exempted colour attributes. The tree is the merge with
+  v0.1.69, which brings d4a's placement leaf in; at d5's own head, 1058c9d,
+  the same sweeps read 99 of 101 (quill, coop r12.5/35).
 - **THE BOOKMARKS ARE THE PAGE'S HEADINGS**: an h3 per finding and per actor
   (d3's), and now an h3 per range of 50 positions in the timeline, one only
   where the range holds an entry. A live arm prints a rendered report and
