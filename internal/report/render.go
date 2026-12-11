@@ -117,11 +117,11 @@ func Render(w io.Writer, r *Report, framesDir string) error {
 			}
 			return fmt.Sprint(v)
 		},
-		"expected": func(v any) string {
+		"judged": func(v any) string {
 			if v == nil {
-				return "not judged against an expected value"
+				return "not judged"
 			}
-			return fmt.Sprint(v)
+			return "judged: " + fmt.Sprint(v)
 		},
 		"recorded": func(s *string) string {
 			if s == nil {
@@ -368,7 +368,7 @@ pre{white-space:pre-wrap;background:#f7f7f7;padding:.5em}
 {{with $e.Step}}<div>{{stepLine .}}{{if .Selector}} on <code>{{.Selector}}</code>{{end}}</div>
 <div class="frames">{{$b := frame .Before}}<figure>{{if $b.URI}}<img src="{{$b.URI}}" alt="before">{{end}}<figcaption>before: {{$b.Label}}{{if $b.Snippet}} -- <a href="frames/{{$b.Snippet}}">DOM snapshot</a>{{end}}</figcaption></figure>{{$a := frame .After}}<figure>{{if $a.URI}}<img src="{{$a.URI}}" alt="after">{{end}}<figcaption>after: {{$a.Label}}{{if $a.Snippet}} -- <a href="frames/{{$a.Snippet}}">DOM snapshot</a>{{end}}</figcaption></figure></div>
 {{if unheard .}}<div>network: not listened to</div>{{else}}{{range .NetworkFaults}}<div>network: {{.Kind}} {{.Status}} {{.Text}} -- {{place $i .}}</div>{{else}}<div>network: listened, quiet</div>{{end}}{{end}}
-{{range .UIObservations}}<div>{{.Element}}: observed {{observed .Observed}}, expected {{expected .Expected}}</div>{{end}}{{end}}
+{{range .UIObservations}}<div>{{.Element}}: observed {{observed .Observed}}, {{judged .Judged}}</div>{{end}}{{end}}
 </div>{{end}}
 
 <h2 id="actors">Actors</h2>
