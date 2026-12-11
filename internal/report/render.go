@@ -131,6 +131,20 @@ func Render(w io.Writer, r *Report, framesDir string) error {
 		"unheard":    func(s *browser.StepCapture) bool { return s.NetworkFaults == nil },
 		"show":       func(v any) string { return fmt.Sprint(v) },
 		"timing":     timing,
+		"after":      after,
+		"stepLine":   stepLine,
+		"observed": func(v any) string {
+			if v == nil {
+				return "absent: the page did not carry it"
+			}
+			return fmt.Sprint(v)
+		},
+		"expected": func(v any) string {
+			if v == nil {
+				return "not judged against an expected value"
+			}
+			return fmt.Sprint(v)
+		},
 		"recorded": func(s *string) string {
 			if s == nil {
 				return "not recorded by this run"
@@ -260,6 +274,27 @@ func placement(timeline []Entry, owner map[[2]string]int, at int, f browser.Netw
 	return "a document no captured step recorded"
 }
 
+// after names what a frame was taken after. An observe capture has no flow
+// step -- StepCapture.Step is 0 for one -- so it reads as an observation and
+// never as "step 0", which named a step that never happened (rook's
+// readability read, coop r12.4/54).
+func after(step int) string {
+	if step == 0 {
+		return "after an observation"
+	}
+	return fmt.Sprintf("after step %d", step)
+}
+
+// stepLine is a captured step's head: a flow step by its action, number and
+// kind; an observe capture, which has neither action nor number, as what it
+// observed.
+func stepLine(s *browser.StepCapture) string {
+	if s.Kind == "observe" && s.Step == 0 {
+		return "observed " + strings.TrimPrefix(s.Selector, "#")
+	}
+	return fmt.Sprintf("%s step %d (%s)", s.Action, s.Step, s.Kind)
+}
+
 // timing is one side of a d6 timing row in words. fmt's default printed a
 // struct dump -- "&{14ms <nil>}" -- with the capture-off state as "<nil>";
 // d6's distinction between "took no time" and "took no frame" (quill, coop
@@ -341,7 +376,7 @@ pre{white-space:pre-wrap;background:#f7f7f7;padding:.5em}
 <h3>{{$f.Rule}} -- <span class="actor" style="color:{{colour $f.Actor}}">{{$f.Actor}}</span> at <a href="#pos-{{$f.Position}}">position {{$f.Position}}</a></h3>
 <p>verdict <b>{{show $f.Verdict}}</b>; observed <b>{{show $f.Observed}}</b></p>
 {{with $f.Derivation}}<p>the statute says {{.Verdict.Says}}{{range .Verdict.Rules}}; {{.Module}}:{{.Row}}{{if .Default}} (default row: no clause matched){{end}}{{end}}</p>{{else}}<p>not derived: the run handed in no ledger for this finding</p>{{end}}
-<div class="frames">{{range $f.AfterFrames}}{{$im := frame .Frame}}<figure>{{if $im.URI}}<img src="{{$im.URI}}" alt="{{.Actor}} after step {{.Step}}">{{end}}<figcaption><span style="color:{{colour .Actor}}">{{.Actor}}</span>, after step {{.Step}}: {{$im.Label}}{{if $im.Snippet}} -- <a href="frames/{{$im.Snippet}}">DOM snapshot</a>{{end}}</figcaption></figure>{{end}}</div>
+<div class="frames">{{range $f.AfterFrames}}{{$im := frame .Frame}}<figure>{{if $im.URI}}<img src="{{$im.URI}}" alt="{{.Actor}} {{after .Step}}">{{end}}<figcaption><span style="color:{{colour .Actor}}">{{.Actor}}</span>, {{after .Step}}: {{$im.Label}}{{if $im.Snippet}} -- <a href="frames/{{$im.Snippet}}">DOM snapshot</a>{{end}}</figcaption></figure>{{end}}</div>
 </div>{{end}}
 
 <h2 id="timeline">Timeline</h2>
@@ -353,10 +388,10 @@ pre{white-space:pre-wrap;background:#f7f7f7;padding:.5em}
 {{with $e.Tell}}<div>told {{.To}} of {{.ClaimRef}}{{if .Planted}} <span class="tag planted">PLANTED</span>{{end}}</div>{{end}}
 {{with $e.API}}<div>request: {{.Action}} {{show .Args}}<br>response: {{show .Response}}{{if .Error}}<br>error: {{.Error}}{{end}}</div>{{end}}
 {{with $e.Direct}}<table><tr><th>query</th><th>of</th><th>value</th></tr><tr><td>{{.Query}}</td><td>{{.Of}}</td><td>{{show .Value}}</td></tr></table>{{end}}
-{{with $e.Step}}<div>{{.Action}} step {{.Step}} ({{.Kind}}){{if .Selector}} on <code>{{.Selector}}</code>{{end}}</div>
+{{with $e.Step}}<div>{{stepLine .}}{{if .Selector}} on <code>{{.Selector}}</code>{{end}}</div>
 <div class="frames">{{$b := frame .Before}}<figure>{{if $b.URI}}<img src="{{$b.URI}}" alt="before">{{end}}<figcaption>before: {{$b.Label}}{{if $b.Snippet}} -- <a href="frames/{{$b.Snippet}}">DOM snapshot</a>{{end}}</figcaption></figure>{{$a := frame .After}}<figure>{{if $a.URI}}<img src="{{$a.URI}}" alt="after">{{end}}<figcaption>after: {{$a.Label}}{{if $a.Snippet}} -- <a href="frames/{{$a.Snippet}}">DOM snapshot</a>{{end}}</figcaption></figure></div>
 {{if unheard .}}<div>network: not listened to</div>{{else}}{{range .NetworkFaults}}<div>network: {{.Kind}} {{.Status}} {{.Text}} -- {{place $i .}}</div>{{else}}<div>network: listened, quiet</div>{{end}}{{end}}
-{{range .UIObservations}}<div>{{.Element}}: observed {{show .Observed}}, expected {{show .Expected}}</div>{{end}}{{end}}
+{{range .UIObservations}}<div>{{.Element}}: observed {{observed .Observed}}, expected {{expected .Expected}}</div>{{end}}{{end}}
 </div>{{end}}
 
 <h2 id="actors">Actors</h2>
