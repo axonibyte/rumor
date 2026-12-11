@@ -1045,12 +1045,23 @@ func framesSayWhy(t *testing.T, steps []StepCapture) {
 // waits on the replay path (d4). This proves the page diverges and why.
 func TestTheLatencyFixtureDivergesUnderCaptureAlone(t *testing.T) {
 	ctx, d, base := capSession(t)
-	drive := func(page string, r *Recorder) wire.FlowResponse {
+	drive := func(page string, r *Recorder, T time.Duration) wire.FlowResponse {
 		t.Helper()
 		d.Record(r)
 		defer d.Record(nil)
 		resp, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("fleeting", nav(page),
 			map[string]any{"step": "click", "target": "go"}))
+		// A STALE CLICK ON THE TIMED PAGE IS THE PREMISE FAILING, NOT A FAULT:
+		// the click found #go and the timer removed it before the click landed,
+		// so the uncaptured click took as long as T. Measured once, in a full
+		// gate beside another full gate on this box (coop r12.5), where it died
+		// as a raw error. It refuses by name with T instead, and gives no
+		// verdict about latency. NOT driven deterministically: the race is
+		// timing's, and no page here can lose it on demand.
+		if err != nil && T > 0 && isStale(err) {
+			t.Fatalf("THIS BOX DID NOT SATISFY THE FIXTURE'S PREMISE IN THE RUN, so no verdict on latency is "+
+				"given: at T=%v the click raced the form's timer and found it gone (%v)", T, err)
+		}
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1079,12 +1090,12 @@ func TestTheLatencyFixtureDivergesUnderCaptureAlone(t *testing.T) {
 	var clicks []time.Duration
 	for range 3 {
 		calOff := &Recorder{Dir: t.TempDir(), NoFrames: true}
-		drive("/fleeting", calOff)
+		drive("/fleeting", calOff, 0)
 		clicks = append(clicks, calOff.Steps[1].Timing.Action)
 	}
 	slices.Sort(clicks)
 	calOn := &Recorder{Dir: t.TempDir(), Screenshots: true}
-	drive("/fleeting", calOn)
+	drive("/fleeting", calOn, 0)
 	h0 := halfCaptures(calOn)
 	u0 := clicks[1]
 	T, ok := fleetingT(u0, h0)
@@ -1095,8 +1106,8 @@ func TestTheLatencyFixtureDivergesUnderCaptureAlone(t *testing.T) {
 
 	page := fmt.Sprintf("/fleeting?t=%d", T.Milliseconds())
 	off, on := &Recorder{Dir: t.TempDir(), NoFrames: true}, &Recorder{Dir: t.TempDir(), Screenshots: true}
-	offResp := drive(page, off)
-	onResp := drive(page, on)
+	offResp := drive(page, off, T)
+	onResp := drive(page, on, T)
 	u, h := off.Steps[1].Timing.Action, halfCaptures(on)
 	t.Logf("at T=%v: uncaptured click %v, half-captures %v", T, u, h)
 	if float64(u)*fleetingMargin > float64(T) || float64(h) < float64(T)*fleetingMargin {
