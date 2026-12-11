@@ -61,21 +61,34 @@ func Replay(ctx context.Context, p Project, sess *wire.Session, br Browser,
 	seed uint64, attempt, steps int,
 	without []string) (*engine.Finding, []Step, int, error) {
 
-	if steps <= 0 {
-		return nil, nil, 0, fmt.Errorf("schedule: a replay of %d steps is not a replay", steps)
-	}
-	if len(without) > 0 {
-		dropped, err := withoutKinds(p.Weights, without)
-		if err != nil {
-			return nil, nil, 0, err
-		}
-		p.Weights = dropped
-	}
-	rec, err := Walk(ctx, p, sess, br, seed, steps, attempt)
+	rec, err := ReplayRecord(ctx, p, sess, br, seed, attempt, steps, without)
 	if err != nil {
 		return nil, nil, 0, err
 	}
 	return rec.Finding, rec.Steps, rec.PendingOpen, nil
+}
+
+// ReplayRecord is Replay keeping the whole Record -- the judgements, the
+// facts, everything the walk kept -- where Replay hands back only the finding,
+// the steps and the open pendings a shrink judges by. A diagnosis of the
+// SHRUNK run needs the whole record of its final replay (R12 d4d-2; rook, coop
+// r12.4/40), and d6's reproduction check replays the same trace twice through
+// it (ratchet, coop r12.6/24-27). Replay is this, narrowed, so the two can
+// never walk differently.
+func ReplayRecord(ctx context.Context, p Project, sess *wire.Session, br Browser,
+	seed uint64, attempt, steps int, without []string) (Record, error) {
+
+	if steps <= 0 {
+		return Record{}, fmt.Errorf("schedule: a replay of %d steps is not a replay", steps)
+	}
+	if len(without) > 0 {
+		dropped, err := withoutKinds(p.Weights, without)
+		if err != nil {
+			return Record{}, err
+		}
+		p.Weights = dropped
+	}
+	return Walk(ctx, p, sess, br, seed, steps, attempt)
 }
 
 // withoutKinds is the weight table with each named kind set to ZERO at every

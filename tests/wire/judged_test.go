@@ -2,6 +2,7 @@ package wire_test
 
 import (
 	"context"
+	"reflect"
 	"testing"
 	"time"
 
@@ -133,5 +134,77 @@ func TestAStoppingFindingNamesItsJudgement(t *testing.T) {
 	if j.Finding.Says() != rec.Finding.Says() || j.At != rec.FoundAt || j.Reconciliation {
 		t.Errorf("the named judgement is %q at step %d (reconciliation %v); the finding is %q at step %d",
 			j.Finding.Says(), j.At, j.Reconciliation, rec.Finding.Says(), rec.FoundAt)
+	}
+}
+
+// A REPLAY KEEPS ITS WHOLE RECORD (R12 d4d-2; rook, coop r12.4/40): the shrunk
+// diagnosis reports the shrink's final replay, and d6's reproduction check
+// replays one trace twice (ratchet, coop r12.6/24-27), so both need the
+// judgements and facts a replay walked, not Replay's narrowed tuple. Three
+// runs of one seed, each on its own session: Walk, ReplayRecord and Replay.
+// ReplayRecord's record IS the walk's -- same steps, facts and judgements --
+// and Replay hands back exactly ReplayRecord's finding, steps and open
+// pendings, so the two can never walk differently.
+func TestAReplayKeepsItsWholeRecord(t *testing.T) {
+	ctx := context.Background()
+	p := walkProject(t)
+	p.Statute = countingStatute
+	p.Observations = []bindings.Observation{{Name: "event", Source: wire.SourceDirect}}
+	open := func() *wire.Session {
+		t.Helper()
+		sess, err := wire.Open(ctx, fakeSpawn("--id-salt", "replayrecord"), 20*time.Second)
+		if err != nil {
+			t.Fatalf("Open: %v", err)
+		}
+		t.Cleanup(func() { _ = sess.Close() })
+		return sess
+	}
+	walked, err := schedule.Walk(ctx, p, open(), schedule.Browser{}, 20261023, 6, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replayed, err := schedule.ReplayRecord(ctx, p, open(), schedule.Browser{}, 20261023, 1, 6, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(replayed.Judgements) == 0 {
+		t.Fatalf("the replay kept no judgements: the shrunk diagnosis would have nothing to derive")
+	}
+	for name, pair := range map[string][2]any{
+		"steps":      {walked.Steps, replayed.Steps},
+		"facts":      {walked.Facts, replayed.Facts},
+		"judgements": {walked.Judgements, replayed.Judgements},
+	} {
+		if !reflect.DeepEqual(pair[0], pair[1]) {
+			t.Errorf("ReplayRecord's %s differ from the walk's for one seed", name)
+		}
+	}
+	finding, steps, pending, err := schedule.Replay(ctx, p, open(), schedule.Browser{}, 20261023, 1, 6, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(finding, replayed.Finding) || !reflect.DeepEqual(steps, replayed.Steps) || pending != replayed.PendingOpen {
+		t.Errorf("Replay's tuple is not ReplayRecord's record narrowed")
+	}
+
+	// AND WHERE THE REPLAY FINDS: the toy's statute defaults an unrecognised
+	// query to `bug`, so this replay stops with a finding -- and Replay must
+	// hand back that same finding. Against the counting statute both sides
+	// were nil, and a Replay that dropped its finding passed unseen.
+	p.Statute = walkProject(t).Statute
+	bug, err := schedule.ReplayRecord(ctx, p, open(), schedule.Browser{}, 20261023, 1, 6, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bug.Finding == nil || bug.FindingJudgement == 0 {
+		t.Fatalf("the toy-statute replay found nothing (finding %v, judgement %d): this half needs a finding",
+			bug.Finding, bug.FindingJudgement)
+	}
+	finding, _, _, err = schedule.Replay(ctx, p, open(), schedule.Browser{}, 20261023, 1, 6, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if finding == nil || finding.Says() != bug.Finding.Says() {
+		t.Errorf("Replay handed back %v where ReplayRecord found %q", finding, bug.Finding.Says())
 	}
 }
