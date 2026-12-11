@@ -42,6 +42,10 @@ type sessionKey struct {
 // adapter issued for something else, and an adapter that happened to accept it
 // would make the contexts indistinguishable from the engine's side.
 type Sessions struct {
+	// judger pairs a verdict with the observation it judged, nil when the
+	// caller handed the walk no recorder that can (R12 d4d-2 iii).
+	judger Judger
+
 	sess *wire.Session
 	held map[sessionKey]string
 
@@ -367,6 +371,21 @@ type Browser struct {
 // Stamper is the half of a browser.Recorder the walk uses.
 type Stamper interface {
 	Stamp(position int, clock *int64)
+}
+
+// HandleReader is a browser Read that also answers the handle of the
+// observation it captured, 0 when nothing captured it. A driver offering it
+// lets the walk pair the verdict it reaches with that observation BY IDENTITY
+// (rook, coop r12.1/25); a driver without it reads as before.
+type HandleReader interface {
+	ReadHandled(ctx context.Context, actor, base, page, element, token string) (
+		text string, children int, present bool, handle int, err error)
+}
+
+// Judger pairs a verdict with the observation a handle names -- the half of a
+// browser.Recorder that Judge is (R12 d4d-2 iii).
+type Judger interface {
+	Judge(handle int, verdict string) error
 }
 
 // NewSessions holds tokens against one adapter session.

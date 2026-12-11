@@ -36,8 +36,8 @@ func (d *Driver) Read(ctx context.Context, actor, base, page, element, token str
 }
 
 // ReadObserved is Read, and under a Recorder it also answers the handle of the
-// observation it captured, which Recorder.Expect pairs the engine's expected
-// value with (rook, coop r12.1/25). Zero with no Recorder.
+// observation it captured, which Recorder.Judge pairs the engine's verdict
+// with (rook, coop r12.1/25; ratchet r12.4/70). Zero with no Recorder.
 func (d *Driver) ReadObserved(ctx context.Context, actor, base, page, element, token string) (
 	text string, children int, present bool, h ObsHandle, err error) {
 	// REFUSED HERE AND NAMED AT THE WALK. The walk refuses a browser

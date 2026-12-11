@@ -1042,6 +1042,9 @@ func Walk(ctx context.Context, p Project, sess *wire.Session, br Browser,
 	// Nothing in between gets to substitute a host: there is no parameter here
 	// to put one in.
 	sessions.UseBrowser(br.Driver, sess.Described().Base)
+	if j, ok := br.Recorder.(Judger); ok {
+		sessions.judger = j
+	}
 	sessions.UseSnapshots(br.SnapshotDir, br.Screenshots)
 	// ONE REGISTER FOR THE WHOLE ATTEMPT, for the reason the holder is one: a
 	// `pending` opened at step 2 is re-checked at the actor's next observation
@@ -2012,6 +2015,9 @@ func observeOne(ctx context.Context, statute string, sess *wire.Session, session
 	// every run did before R9.1b and what a box without a drivable pair does.
 	var observed any
 	var unservable bool
+	// handle is the captured observation this check judges, 0 when none was
+	// captured; the verdict is paired with it below (R12 d4d-2 iii).
+	var handle int
 	if br, base := sessions.Browser(); br != nil && decl.Source == wire.SourceBrowser {
 		page, element, kind, perr := pageOf(sess.Described(), decl, args)
 		if perr != nil {
@@ -2019,7 +2025,15 @@ func observeOne(ctx context.Context, statute string, sess *wire.Session, session
 		}
 		sessions.noteBrowserToken(actor, token)
 		sessions.lastRead = &pageRead{page: page, element: element}
-		text, children, present, rerr := br.Read(ctx, actor, base, page, element, token)
+		var text string
+		var children int
+		var present bool
+		var rerr error
+		if hr, ok := br.(HandleReader); ok {
+			text, children, present, handle, rerr = hr.ReadHandled(ctx, actor, base, page, element, token)
+		} else {
+			text, children, present, rerr = br.Read(ctx, actor, base, page, element, token)
+		}
 		if rerr != nil {
 			return engine.Finding{}, nil, false, fmt.Errorf("observing %s (%s) %s through the "+
 				"browser: %w", decl.Name, decl.Source, when, rerr)
@@ -2136,6 +2150,15 @@ func observeOne(ctx context.Context, statute string, sess *wire.Session, session
 	}
 	if out != nil {
 		*out = Judgement{Actor: actor, Check: check, Seal: seal, Finding: found}
+	}
+	// THE VERDICT IS PAIRED WITH THE OBSERVATION IT JUDGED, by its handle and
+	// never "the latest read" (ratchet, coop r12.4/56-/57, /70). A refused
+	// pairing is an error: the recorder refuses an unknown or repeated handle
+	// by name, and either means the walk and the capture disagree.
+	if handle != 0 && sessions.judger != nil {
+		if jerr := sessions.judger.Judge(handle, found.Says()); jerr != nil {
+			return engine.Finding{}, nil, false, fmt.Errorf("pairing %s's verdict with its observation: %w", decl.Name, jerr)
+		}
 	}
 	return found, value, true, nil
 }

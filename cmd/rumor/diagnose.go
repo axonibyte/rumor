@@ -59,6 +59,16 @@ type stepStamps struct {
 	positions []int
 }
 
+// Judge pairs the walk's verdict with the observation the handle names, on the
+// recorder (schedule.Judger). With no recorder there is nothing captured to
+// pair, and nothing is said: the handle was 0 and the walk never calls.
+func (s *stepStamps) Judge(handle int, verdict string) error {
+	if s.inner == nil {
+		return nil
+	}
+	return s.inner.Judge(webdriver.ObsHandle(handle), verdict)
+}
+
 func (s *stepStamps) Stamp(position int, clock *int64) {
 	s.positions = append(s.positions, position)
 	if s.inner != nil {
