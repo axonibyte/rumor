@@ -443,6 +443,7 @@ go test ./tests/attaint/ -v
 ```
 rumor run PROJECT [--seed N] [--steps N] [--headed] [--browser-check]
           [--snapshots DIR [--snapshot-screenshots]]
+          [--diagnose DIR --diagnose-full]
 ```
 
 Walks the project: draws an actor, draws what it does from the actions its
@@ -514,6 +515,22 @@ The places checked are the page source, any form control's live value, any
 frame, and any shadow root. Asked for, the flag says on stderr what that check
 cannot see: canvas and image pixels, and a closed shadow root the driver will
 not hand back.
+
+`--diagnose DIR --diagnose-full` writes a diagnosis report of the walk into
+`DIR`, which must already exist: `DIR/report.html` -- one self-contained page,
+described in docs/diagnose.md -- and the frames it embeds or links under
+`DIR/frames/`. It drives the browser, so it implies `--browser-check`; a run
+whose browser will not start still gets a report, which then says its steps
+were not recorded. It is written from the walk as run, before the shrink, and
+stderr says where it went and about how many pages it would print to. Recording
+changes nothing the walk does: stdout is byte-for-byte the same run's without
+the flag. A report asked for and not written is said on stderr, and the run
+then never exits 0.
+
+`--diagnose` without `--diagnose-full` is refused by name for now. The shrunk
+run is the default the epic names, and this build cannot record it yet: it
+needs the shrink's final replay recorded. Reporting the unshrunk walk under the
+shrunk name would be the misreading the flag exists to prevent.
 
 | status | meaning |
 |---|---|

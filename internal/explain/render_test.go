@@ -526,3 +526,34 @@ func TestReproductionNamesThePathItRan(t *testing.T) {
 		t.Errorf("with no path given the reproduction does not fall back to the package's name:\n%s", b.String())
 	}
 }
+
+// A RUN'S EXPLANATION SAYS IT IS A RUN, NOT A CASE (quill, coop r12.4/6-7; R12
+// d4d). A finding from `rumor run` has no package and no case, and the report
+// leaves both empty rather than synthesize an identity nobody could look up.
+// Both print sites then SAY the absence -- the heading and the reproduction
+// line -- naming the project directory, never two blanks. A declared case,
+// the control, still prints its package and case.
+func TestARunsExplanationSaysItIsARunNotACase(t *testing.T) {
+	text, lc, d := renderOf(t, "toy", "stale-count")
+	if !strings.HasPrefix(text, fmt.Sprintf("EXPLAIN %s %s\n", lc.pkg, lc.name)) {
+		t.Fatalf("a declared case's heading changed: %q", strings.SplitN(text, "\n", 2)[0])
+	}
+	run := *d
+	run.Reproduction.Package, run.Reproduction.Case, run.Reproduction.Dir = "", "", "/work/toy"
+	var b bytes.Buffer
+	if err := Render(&b, &run); err != nil {
+		t.Fatal(err)
+	}
+	out := b.String()
+	for _, want := range []string{
+		"EXPLAIN a run of /work/toy, not a declared case\n",
+		"a run of /work/toy, not a declared case at seal ",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the run's explanation lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "EXPLAIN  ") || strings.Contains(out, "/work/toy  at seal") {
+		t.Errorf("a print site printed the absent package or case as blanks:\n%s", out)
+	}
+}

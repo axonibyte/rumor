@@ -36,7 +36,7 @@ func Render(w io.Writer, d *Derivation) error {
 
 	// THE HEADING NAMES THE FINDING, because nothing in a finding identifies
 	// it and a reader with two explanations open needs to tell them apart.
-	fmt.Fprintf(&b, "EXPLAIN %s %s\n", d.Reproduction.Package, d.Reproduction.Case)
+	fmt.Fprintf(&b, "EXPLAIN %s\n", identity(d.Reproduction))
 	fmt.Fprintf(&b, "  %s\n\n", selectorLine(d.Selector))
 
 	// 1. WHAT THE STATUTE HELD, and the line that held it.
@@ -456,6 +456,9 @@ func reproductionLine(r Reproduction) string {
 		where = r.Dir
 	}
 	s := fmt.Sprintf("%s %s at seal %d", where, r.Case, r.Seal)
+	if r.Case == "" {
+		s = fmt.Sprintf("%s at seal %d", identity(r), r.Seal)
+	}
 	if r.StatuteSHA != "" {
 		s += fmt.Sprintf(", statute %s", r.StatuteSHA)
 	}
@@ -478,4 +481,20 @@ func instant(ns int64) string {
 // span renders a length of run time the same way, its raw value in ns beside.
 func span(ns int64) string {
 	return fmt.Sprintf("%s (%dns)", time.Duration(ns), ns)
+}
+
+// identity names what an explanation is of. A declared case has a package and
+// a case; a finding from a RUN has neither -- a run is not a case -- and the
+// report leaves both empty rather than synthesize an identity a reader could
+// look up and never find (quill, coop r12.4/6-7; R12 d4d). So the absence is
+// SAID, naming the project directory the run walked, never printed as blanks.
+func identity(r Reproduction) string {
+	if r.Package == "" && r.Case == "" {
+		where := r.Dir
+		if where == "" {
+			where = "an unnamed project"
+		}
+		return "a run of " + where + ", not a declared case"
+	}
+	return r.Package + " " + r.Case
 }

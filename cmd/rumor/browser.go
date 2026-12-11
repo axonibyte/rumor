@@ -380,6 +380,14 @@ type runOpts struct {
 	// browser drove the step, which is a run with --browser-check.
 	snapshots   string
 	screenshots bool
+
+	// diagnose is the directory --diagnose writes report.html and frames/
+	// into, which must already exist, like --snapshots (R12 d4d).
+	// diagnoseFull reports the walk as run; the shrunk default lands with
+	// the shrink's final replay recorded, and until then --diagnose without
+	// it is refused by name.
+	diagnose     string
+	diagnoseFull bool
 }
 
 // ScreenshotsHelp is the --snapshot-screenshots line of the usage, and it names
