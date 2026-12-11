@@ -292,6 +292,13 @@ type PageFault struct {
 	// Unplaced is true when the run knows Realm's document was created but
 	// no boundary placed it on a step (browser.Fault.Unplaced; coop r11/166).
 	Unplaced bool
+	// Unknown is true when nothing in the run saw Realm's document at all --
+	// no boundary placed it and no event announced it (browser.Fault.Unknown;
+	// R12 d4a). TakeHeard needs no case for it: such a realm is in no step's
+	// record and is not Unplaced, so its default case already says
+	// UNATTRIBUTED, never the step it was heard in. It is carried so the
+	// state reaches the walk named rather than inferred.
+	Unknown bool
 }
 
 // Words is the fault in ITS OWN WORDS -- "console error: <text>", or "response

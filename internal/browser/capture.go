@@ -138,6 +138,12 @@ type StepCapture struct {
 	// what the engine expected (Recorder.Expect); empty for a flow step.
 	NetworkFaults  []NetworkFault  `json:"network_faults"`
 	UIObservations []UIObservation `json:"ui_observations"`
+	// Realms is every document first placed at this step's capture
+	// boundaries -- the page its action loaded -- so a console fault heard in
+	// any step's window is read against the step whose document raised it,
+	// never the window (R12 d4a). Documents existing before the step acted
+	// belong to the step before it.
+	Realms []string `json:"realms"`
 }
 
 // NetworkFault is one console error or non-2xx response during a step. It is
@@ -147,6 +153,15 @@ type NetworkFault struct {
 	Kind   string `json:"kind"`
 	Text   string `json:"text"`
 	Status int    `json:"status,omitempty"`
+	// Realm is the document that raised a console fault, empty for a
+	// response, which carries none -- so a response is placed by the window
+	// it was heard in and nothing finer, and a reader is told so. Unplaced and
+	// Unknown are Fault's states, judged at the capture's own boundary: a
+	// realm announced but never placed, and a realm nothing in the run saw
+	// (R12 d4a; quill, coop r12.4/10-11).
+	Realm    string `json:"realm,omitempty"`
+	Unplaced bool   `json:"unplaced,omitempty"`
+	Unknown  bool   `json:"unknown,omitempty"`
 }
 
 // UIObservation is one `ui` observation: what the page read beside what the
@@ -925,37 +940,76 @@ func (d *Driver) shadowMarkup(ctx context.Context, session, find string) (string
 }
 
 // stepHeard takes what the actor's Watch heard since the last boundary, or nil
-// -- unheard -- when the actor has no Watch or it would not answer in time.
-func (d *Driver) stepHeard(ctx context.Context, r *Recorder, actor string) []NetworkFault {
+// -- unheard -- when the actor has no Watch or it would not answer in time,
+// and the documents that boundary placed first.
+func (d *Driver) stepHeard(ctx context.Context, r *Recorder, actor string) ([]NetworkFault, []string) {
 	w := d.watches[actor]
 	if w == nil {
-		return nil
+		return nil, nil
 	}
 	c, cancel := context.WithTimeout(ctx, r.bound())
 	defer cancel()
-	got, err := w.takeSeen(c)
+	got, realms, err := w.takeSeen(c)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
-	return got
+	return got, realms
+}
+
+// hear joins one boundary's hearing onto a step: its faults, and the
+// documents that boundary placed first.
+func (rec *StepCapture) hear(faults []NetworkFault, realms []string) {
+	rec.NetworkFaults = joinHeard(rec.NetworkFaults, faults)
+	rec.Realms = append(rec.Realms, realms...)
+}
+
+// hearStep is a captured step's boundary after it acts, and after its after
+// frame: what the watch heard, JOINED onto the step -- never assigned, since
+// lateToPrevious may already have given an actor's first step a throw heard
+// before it acted (quill, coop r12.4/15-16, /20). Flow and observe both cross
+// it here, so the arm that drives it drives the path they take.
+func (d *Driver) hearStep(ctx context.Context, r *Recorder, actor string, rec *StepCapture) {
+	rec.hear(d.stepHeard(ctx, r, actor))
 }
 
 // lateToPrevious is the start of a step's hearing: what the Watch heard since
 // the last boundary arrived AFTER the previous step's action -- a page's
 // response landing late -- so it is that step's, appended to the actor's last
-// captured step, never dropped. Heard before any captured step, it belongs to
-// none and is discarded.
-func (d *Driver) lateToPrevious(ctx context.Context, r *Recorder, actor string) {
-	late := d.stepHeard(ctx, r, actor)
-	if len(late) == 0 {
+// captured step, never dropped. THE DOCUMENTS IT PLACES are the previous
+// step's too: they existed before this step acted.
+//
+// BEFORE ANY CAPTURED STEP of this actor there is no previous card, and what
+// it heard -- up to a barrier AFTER this step's before frame, before the step
+// acts (quill, coop r12.4/20) -- splits by whether it names a document (quill,
+// r12.4/15-16). A console fault carries its realm, and the documents placed
+// here are the ones THIS step's before frame shows, so both go to this step -- never
+// dropped, which would lose a fault with nothing on the page to hint it
+// existed. A response names no document and has only its window, which
+// belongs to no captured step, so it is still discarded.
+func (d *Driver) lateToPrevious(ctx context.Context, r *Recorder, actor string, rec *StepCapture) {
+	late, realms := d.stepHeard(ctx, r, actor)
+	if len(late) == 0 && len(realms) == 0 {
 		return
 	}
 	for i := len(r.Steps) - 1; i >= 0; i-- {
 		if r.Steps[i].Actor == actor {
-			r.Steps[i].NetworkFaults = joinHeard(r.Steps[i].NetworkFaults, late)
+			if len(late) > 0 {
+				r.Steps[i].NetworkFaults = joinHeard(r.Steps[i].NetworkFaults, late)
+			}
+			r.Steps[i].Realms = append(r.Steps[i].Realms, realms...)
 			return
 		}
 	}
+	var named []NetworkFault
+	for _, f := range late {
+		if f.Realm != "" {
+			named = append(named, f)
+		}
+	}
+	if len(named) > 0 {
+		rec.NetworkFaults = joinHeard(rec.NetworkFaults, named)
+	}
+	rec.Realms = append(rec.Realms, realms...)
 }
 
 // joinHeard appends what was heard, keeping nil -- unheard -- only when both

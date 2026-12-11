@@ -75,7 +75,7 @@ func (d *Driver) ReadObserved(ctx context.Context, actor, base, page, element, t
 		began := time.Now()
 		rec.Before = d.frame(ctx, r, actor, session, token, frameName(r.seq, actor, 0, "before"), "")
 		capTook := time.Since(began)
-		d.lateToPrevious(ctx, r, actor)
+		d.lateToPrevious(ctx, r, actor, &rec)
 		acted := time.Now()
 		defer func() {
 			actTook := time.Since(acted)
@@ -84,11 +84,11 @@ func (d *Driver) ReadObserved(ctx context.Context, actor, base, page, element, t
 				obs.Observed = text
 			}
 			rec.UIObservations = append(rec.UIObservations, obs)
-			rec.NetworkFaults = d.stepHeard(ctx, r, actor)
+			d.hearStep(ctx, r, actor, &rec)
 			began := time.Now()
 			rec.After = d.frame(ctx, r, actor, session, token, frameName(r.seq, actor, 0, "after"), "#"+element)
 			rec.Timing = r.timing(actTook, capTook+time.Since(began))
-			rec.NetworkFaults = joinHeard(rec.NetworkFaults, d.stepHeard(ctx, r, actor))
+			d.hearStep(ctx, r, actor, &rec)
 			r.Steps = append(r.Steps, rec)
 		}()
 	}

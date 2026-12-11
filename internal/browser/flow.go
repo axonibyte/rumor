@@ -167,7 +167,7 @@ func (d *Driver) Flow(ctx context.Context, actor, base, token string,
 			began := time.Now()
 			rec.Before = d.frame(ctx, r, actor, session, token, frameName(r.seq, actor, i+1, "before"), rec.Selector)
 			capTook = time.Since(began)
-			d.lateToPrevious(ctx, r, actor)
+			d.lateToPrevious(ctx, r, actor, &rec)
 		}
 		var waited *Wait
 		acted := time.Now()
@@ -258,11 +258,11 @@ func (d *Driver) Flow(ctx context.Context, actor, base, token string,
 		if capturing {
 			r := d.recorder
 			rec.Wait = waited
-			rec.NetworkFaults = d.stepHeard(ctx, r, actor)
+			d.hearStep(ctx, r, actor, &rec)
 			began := time.Now()
 			rec.After = d.frame(ctx, r, actor, session, token, frameName(r.seq, actor, i+1, "after"), "")
 			rec.Timing = r.timing(actTook, capTook+time.Since(began))
-			rec.NetworkFaults = joinHeard(rec.NetworkFaults, d.stepHeard(ctx, r, actor))
+			d.hearStep(ctx, r, actor, &rec)
 			r.Steps = append(r.Steps, rec)
 		}
 		if stop {

@@ -423,7 +423,7 @@ func wholeLines(t *testing.T, r *Report, page string) {
 		// a step: which ran, its before picture, what the network said
 		`<div>look step 1 \(navigate\) on <code>#seat-button</code></div>`,
 		`<figure><img src="data:image/png;base64,[A-Za-z0-9+/=&#;]+" alt="before"><figcaption>before: full capture`,
-		`<div>network: http 503 FAULT-TEXT</div>`,
+		`<div>network: http 503 FAULT-TEXT -- placed by window: it names no document</div>`,
 		// d6's timings, all three states of a side
 		`<tr><td>dana</td><td>1</td><td>look</td><td>navigate</td><td>action 12ms, capture 3ms</td><td>action 14ms, capture off</td></tr>`,
 		`<tr><td>dana</td><td>2</td><td>count</td><td>read</td><td>action 5ms, capture off</td><td>not driven in this run</td></tr>`,
@@ -449,5 +449,56 @@ func wholeLines(t *testing.T, r *Report, page string) {
 		if !strings.Contains(page, ">"+a.Name+"</h3><p>"+want.String()+"</p>") {
 			t.Errorf("actor %s's section does not link its entries %v", a.Name, a.Entries)
 		}
+	}
+}
+
+// A FAULT IS READ AGAINST THE STEP WHOSE DOCUMENT RAISED IT, NEVER ITS WINDOW
+// (R12 d4a; quill, coop r12.4/10-11). Step 1 placed R1; step 2 placed R2, and
+// step 2's window heard R1's LATE throw beside its own. The late throw must
+// read as step 1's, named, and NOT as this step's -- the window naming the
+// step is exactly what late-throw removed from findings (r11/72). Each of the
+// five states is read by realm and flag, never by text alone; a response,
+// which names no document, says it is placed by window.
+func TestAFaultIsPlacedByItsDocumentNotItsWindow(t *testing.T) {
+	in := fixture()
+	in.Steps = []browser.StepCapture{
+		{Action: "look", Actor: "dana", Position: 4, Step: 1, Kind: "navigate", Realms: []string{"R1"},
+			NetworkFaults: []browser.NetworkFault{}},
+		{Action: "look", Actor: "dana", Position: 5, Step: 2, Kind: "navigate", Realms: []string{"R2"},
+			NetworkFaults: []browser.NetworkFault{
+				{Kind: "console", Text: "LATE-THROW", Realm: "R1"},
+				{Kind: "console", Text: "OWN-THROW", Realm: "R2"},
+				{Kind: "console", Text: "UNSEEN-THROW", Realm: "Rx", Unknown: true},
+				{Kind: "console", Text: "PASSING-THROW", Realm: "Rmid", Unplaced: true},
+				{Kind: "console", Text: "ORPHAN-THROW", Realm: "R0"},
+				{Kind: "response", Status: 503, Text: "/boom"},
+				{Kind: "console", Text: "ERIN-REALM-THROW", Realm: "RE"},
+				// heard before its document was placed -- flagged unknown then --
+				// and placed on THIS step at a later boundary: the owner wins
+				{Kind: "console", Text: "EARLY-THROW", Realm: "R2", Unknown: true},
+			}},
+		// another actor's step placed RE: dana's fault naming RE is not erin's
+		{Action: "look", Actor: "erin", Position: 6, Step: 1, Kind: "navigate", Realms: []string{"RE"},
+			NetworkFaults: []browser.NetworkFault{}},
+	}
+	page := renderString(t, must(Build(in)), t.TempDir())
+	for _, want := range []string{
+		"<div>network: console 0 LATE-THROW -- raised by the document of dana&#39;s step 1 at position 4</div>",
+		"<div>network: console 0 OWN-THROW -- this step&#39;s document</div>",
+		"<div>network: console 0 UNSEEN-THROW -- an unknown document: nothing in this run saw it created</div>",
+		"<div>network: console 0 PASSING-THROW -- an unplaced document: the run saw it created, and no captured step&#39;s boundary placed it</div>",
+		"<div>network: console 0 ORPHAN-THROW -- a document no captured step recorded</div>",
+		"<div>network: response 503 /boom -- placed by window: it names no document</div>",
+		"<div>network: console 0 ERIN-REALM-THROW -- a document no captured step recorded</div>",
+		"<div>network: console 0 EARLY-THROW -- this step&#39;s document</div>",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page lacks %q", want)
+		}
+	}
+	// THE ABSENCE, asserted beside the presence: the late throw is NOT this
+	// step's.
+	if strings.Contains(page, "LATE-THROW -- this step") {
+		t.Errorf("R1's late throw reads as step 2's own: the window named the step")
 	}
 }

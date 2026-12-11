@@ -40,6 +40,14 @@ type Fault struct {
 	// (fable's ruling, coop r11/166). It is said by name and never stamped to
 	// the step whose window the event happened to arrive in.
 	Unplaced bool
+	// Unknown is true when Realm names a document the run never saw at all:
+	// no boundary's getRealms returned it AND no script.realmCreated
+	// announced it -- the event lost, filtered as a worker or sandbox, or
+	// raised before the watch subscribed. Without it such a fault read as
+	// neither unplaced nor anything else, which is placed's appearance with
+	// no step behind it (quill, coop r12.1/52; rook's ruling /53). It is never
+	// folded into the step it was heard in.
+	Unknown bool
 }
 
 func (f Fault) String() string {
@@ -108,10 +116,16 @@ type Watch struct {
 	// fault naming a never-placed realm be called Unplaced rather than
 	// unattributed.
 	placed, announced map[string]bool
-	nextID            int
-	replies           map[int]chan json.RawMessage
-	readErr           error
-	done              chan struct{}
+	// capPlaced is the CAPTURE's placement, kept apart from placed: the walk's
+	// boundary (Window) must still place each document a captured step loads
+	// (TestACapturePlacesNoRealm), so the capture places into its own map and
+	// never consumes the walk's. Each document is placed on the first capture
+	// boundary that sees it (R12 d4a; quill, coop r12.4/10).
+	capPlaced map[string]bool
+	nextID    int
+	replies   map[int]chan json.RawMessage
+	readErr   error
+	done      chan struct{}
 }
 
 // WatchFor opens a BiDi connection for the actor's session and subscribes it to
@@ -306,22 +320,10 @@ func (w *Watch) Window(ctx context.Context) ([]Fault, []string, error) {
 	if _, err := w.command(ctx, "session.status", map[string]any{}); err != nil {
 		return nil, nil, err
 	}
-	raw, err := w.command(ctx, "script.getRealms", map[string]any{"type": "window"})
-	if err != nil {
-		return nil, nil, fmt.Errorf("asking which documents exist at the boundary: %w", err)
-	}
 	// command answers the WHOLE reply, so the realms sit under its result.
-	var res struct {
-		Result struct {
-			Realms []struct {
-				Realm   string `json:"realm"`
-				Type    string `json:"type"`
-				Sandbox string `json:"sandbox"`
-			} `json:"realms"`
-		} `json:"result"`
-	}
-	if err := json.Unmarshal(raw, &res); err != nil {
-		return nil, nil, fmt.Errorf("script.getRealms answered %s: %w", raw, err)
+	docs, err := w.documents(ctx)
+	if err != nil {
+		return nil, nil, err
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -329,17 +331,17 @@ func (w *Watch) Window(ctx context.Context) ([]Fault, []string, error) {
 		w.placed = map[string]bool{}
 	}
 	var realms []string
-	for _, r := range res.Result.Realms {
-		if r.Type == "window" && r.Sandbox == "" && r.Realm != "" && !w.placed[r.Realm] {
-			w.placed[r.Realm] = true
-			realms = append(realms, r.Realm)
+	for _, r := range docs {
+		if !w.placed[r] {
+			w.placed[r] = true
+			realms = append(realms, r)
 		}
 	}
 	faults := w.faults
 	w.faults = nil
 	for i := range faults {
-		if r := faults[i].Realm; r != "" && !w.placed[r] && w.announced[r] {
-			faults[i].Unplaced = true
+		if r := faults[i].Realm; r != "" && !w.placed[r] {
+			faults[i].Unplaced, faults[i].Unknown = w.announced[r], !w.announced[r]
 		}
 	}
 	return faults, realms, nil
@@ -438,13 +440,16 @@ func heard(method string, params json.RawMessage, token string) (NetworkFault, b
 	switch method {
 	case "log.entryAdded":
 		var p struct {
-			Level string `json:"level"`
-			Text  string `json:"text"`
+			Level  string `json:"level"`
+			Text   string `json:"text"`
+			Source struct {
+				Realm string `json:"realm"`
+			} `json:"source"`
 		}
 		if json.Unmarshal(params, &p) != nil || p.Level != "error" {
 			return NetworkFault{}, false
 		}
-		return NetworkFault{Kind: "console", Text: redact(p.Text, token)}, true
+		return NetworkFault{Kind: "console", Text: redact(p.Text, token), Realm: p.Source.Realm}, true
 	case "network.responseCompleted":
 		var p struct {
 			Response struct {
@@ -472,16 +477,70 @@ func (w *Watch) setKeepSeen(on bool) {
 // takeSeen is the capture's step boundary, the same barrier as Since: a round
 // trip, then everything heard up to it, which it empties. It never touches
 // the watchdog's faults.
-func (w *Watch) takeSeen(ctx context.Context) ([]NetworkFault, error) {
+//
+// IT ALSO PLACES DOCUMENTS, into the capture's own map (capPlaced), and
+// answers the ones first seen here, so a step's console fault can be read
+// against the step whose document raised it rather than the window it
+// arrived in (R12 d4a; quill, coop r12.4/10): a fault whose realm this
+// capture never placed is Unplaced when an event announced the realm, and
+// Unknown when nothing did -- the same states Window gives the walk.
+func (w *Watch) takeSeen(ctx context.Context) ([]NetworkFault, []string, error) {
 	if _, err := w.command(ctx, "session.status", map[string]any{}); err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	docs, err := w.documents(ctx)
+	if err != nil {
+		return nil, nil, err
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if w.capPlaced == nil {
+		w.capPlaced = map[string]bool{}
+	}
+	var realms []string
+	for _, r := range docs {
+		if !w.capPlaced[r] {
+			w.capPlaced[r] = true
+			realms = append(realms, r)
+		}
+	}
 	out := w.seen
 	w.seen = nil
 	if out == nil {
 		out = []NetworkFault{}
+	}
+	for i := range out {
+		if r := out[i].Realm; r != "" && !w.capPlaced[r] {
+			out[i].Unplaced, out[i].Unknown = w.announced[r], !w.announced[r]
+		}
+	}
+	return out, realms, nil
+}
+
+// documents asks which document realms exist now -- getRealms, window type,
+// no sandbox -- for a boundary to place. It is Window's query, shared.
+func (w *Watch) documents(ctx context.Context) ([]string, error) {
+	raw, err := w.command(ctx, "script.getRealms", map[string]any{"type": "window"})
+	if err != nil {
+		return nil, fmt.Errorf("asking which documents exist at the boundary: %w", err)
+	}
+	var res struct {
+		Result struct {
+			Realms []struct {
+				Realm   string `json:"realm"`
+				Type    string `json:"type"`
+				Sandbox string `json:"sandbox"`
+			} `json:"realms"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(raw, &res); err != nil {
+		return nil, fmt.Errorf("script.getRealms answered %s: %w", raw, err)
+	}
+	var out []string
+	for _, r := range res.Result.Realms {
+		if r.Type == "window" && r.Sandbox == "" && r.Realm != "" {
+			out = append(out, r.Realm)
+		}
 	}
 	return out, nil
 }
