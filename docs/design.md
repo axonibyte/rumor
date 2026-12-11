@@ -2012,6 +2012,22 @@ raised it, looking for that step FIRST: a throw heard before its document was
 placed is flagged unplaced or unknown at the boundary that heard it, and the
 flag speaks only when no step ever placed the realm.
 
+**A WALK KEEPS EVERY JUDGEMENT, WITH THE CHECK AND THE SEAL IT WAS JUDGED AT**
+(R12 d4c). The report's derivation needs the `engine.Check` a finding was
+judged on and the ledger that check read, and both were lost: the Check was a
+local in `observeOne`, and the walk seals on past a stopping finding into the
+end-of-run quiesce and reconciliation, so the END ledger is not the one
+judged. `Record.Judgements` now holds, for every check that produced a
+verdict, its step, its actor, the Check, the verdict, and the ledger's seal
+when `Judge` ran; the reconciliation's are marked, because they share
+`len(Steps)` with the last step's own. The ledger itself is never copied: it
+is append-only with a monotone seal (`AppendAt` refuses a write at or before
+the seal), so the facts a check read are exactly the end ledger's facts at or
+before its seal, and `schedule.JudgedLedger` rebuilds them.
+`Record.FindingJudgement` names the judgement a stopping finding came from, by
+index -- `FoundAt` cannot, for the same `len(Steps)` reason -- and is 0 for a
+finding no statute decided (a `ui_timeout`, a `quiesce_timeout`).
+
 **AND THE TOY PLANTS EXACTLY ONE SCRIPT, BECAUSE THE CONSOLE PATH CANNOT BE
 REACHED WITHOUT ONE** (R9.3's deliverable 3; fable's ruling at coop r9/330 on
 the measurement at r9/329 and r9/331). `cmd/toy`'s page carried no script at
