@@ -3,6 +3,32 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.1.71 — 2026-12-11
+
+**A walk keeps every judgement and stamps the recorders a caller hands it** --
+R12 d4c (rumor#142), cleared by quill at 3cb9051 (coop r12.4/47-48), both
+parts as /34 scoped them. Cut off v0.1.69's d4a and carrying v0.1.69 and
+v0.1.70 (62f51b6) by merge, so it lands after 0.1.70.
+
+- **EVERY JUDGEMENT, WITH ITS CHECK AND ITS SEAL.** `Record.Judgements` holds
+  every check that produced a verdict: its step, actor, the `engine.Check`, the
+  verdict and the ledger's seal when `Judge` ran. The ledger is NOT copied: it
+  is append-only with a monotone seal, measured before code (coop r12.4/25),
+  so `schedule.JudgedLedger` rebuilds exactly the facts the check read.
+  Armed with a statute whose verdict IS the claim count of the prefix, so a
+  rebuilt ledger agrees only when it holds exactly those claims.
+- **THE STOPPING FINDING NAMES ITS JUDGEMENT.** The last step and the end-of-run
+  reconciliation share `len(Steps)`, so a finding matched by step could take
+  the wrong judgement: the reconciliation's are marked, and
+  `Record.FindingJudgement` names the stopping finding's by index.
+- **THE CALLER'S RECORDERS ARE STAMPED, AND CHANGE NOTHING.** `schedule.Browser`
+  carries a `Recorder` (a `Stamper`) and a `wire.Transcript`, nil in a run that
+  records nothing. Before each step acts the walk stamps the transcript with
+  the step and actor, and the recorder with the ledger's last position BEFORE
+  the step -- so a capture sorts before its own facts -- read exactly against
+  the seals the judgements record. One seed walked with and without them takes
+  the same steps and writes the same facts.
+
 ## 0.1.70 — 2026-12-11
 
 **The report prints to a bookmarked PDF through the stage's own browser** --
