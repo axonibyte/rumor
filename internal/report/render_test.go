@@ -502,3 +502,36 @@ func TestAFaultIsPlacedByItsDocumentNotItsWindow(t *testing.T) {
 		t.Errorf("R1's late throw reads as step 2's own: the window named the step")
 	}
 }
+
+// THE PAGE SAYS ABSENT, UNPAIRED AND OBSERVED IN WORDS (rook's readability
+// read, coop r12.4/54). A real report printed "expected <nil>" on every ui
+// observation -- Go's spelling of an unpaired value -- and captioned every
+// observe capture "after step 0", a step that never happened. Each now reads
+// as what it is: an element the page did not carry is absent, an expected
+// value nobody paired says so, and an observe capture is an observation.
+func TestAbsentUnpairedAndObservedReadInWords(t *testing.T) {
+	dir := t.TempDir()
+	writePNG(t, dir, "0009-after.png", 300, 100)
+	in := fixture()
+	in.Steps = []browser.StepCapture{{Actor: "dana", Position: 4, Step: 0, Kind: "observe", Selector: "#count",
+		UIObservations: []browser.UIObservation{{ID: 1, Element: "count"}}}}
+	r := must(Build(in))
+	r.Findings = []Finding{{Rule: "seat-count", Actor: "dana", Position: 4, Verdict: "bug", Observed: "missing",
+		AfterFrames: []ActorFrame{{Actor: "dana", Step: 0, Frame: browser.Frame{PNG: "0009-after.png"}}}}}
+	page := renderString(t, r, dir)
+	for _, want := range []string{
+		"<div>count: observed absent: the page did not carry it, expected not judged against an expected value</div>",
+		"<div>observed count on <code>#count</code></div>",
+		`alt="dana after an observation"`,
+		"dana</span>, after an observation: full capture",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page lacks %q", want)
+		}
+	}
+	for _, bad := range []string{"&lt;nil&gt;", "after step 0", " step 0 (observe)"} {
+		if strings.Contains(page, bad) {
+			t.Errorf("the page still prints %q", bad)
+		}
+	}
+}
