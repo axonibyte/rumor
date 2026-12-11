@@ -74,11 +74,14 @@ func TestNoArmSkipsForAMissingPairOnItsOwn(t *testing.T) {
 	// 41 at R12 d2: internal/report/live_test.go builds the model from a live
 	// capture (quill, coop r12.2/11 C1) and guards both halves of the pair the
 	// same way, +2.
-	// 42 at R12 d4d-1: tests/run/diagnose_test.go drives --diagnose through a
-	// real browser and guards the pair once, +1; checked by diff against
-	// 3cb9051. d5's pdf_test.go raises its own branch to 43 (+2), so the two
-	// SUM at the merge: 44.
-	const want = 42
+	// 43 at R12 d5: internal/report/pdf_test.go prints a rendered report
+	// through the stage's own browser to read its bookmarks, and guards both
+	// halves of the pair the same way, +2. Staged before its gate, and still
+	// missed: the figure was not raised with the arm (coop r12.5).
+	// 42 at R12 d4d-1, on its own branch: tests/run/diagnose_test.go drives
+	// --diagnose through a real browser and guards the pair once, +1.
+	// 44 at their merge, the SUM: 41 + 2 (d5) + 1 (d4d-1).
+	const want = 44
 	if sites != want {
 		t.Fatalf("%d browser arm(s) call internal/pair, want %d: an arm was added or removed "+
 			"without this figure, or lost its guard", sites, want)

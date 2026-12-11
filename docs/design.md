@@ -1522,6 +1522,27 @@ serves WebDriver BiDi and it carries no CDP, and the jail holding it has neither
 driver, while forge-01's ci jail holds chromium 156 and `chromedriver` from the
 same package.
 
+**ONE CALL IS WAIVED FROM r9/73: THE REPORT'S PDF PRINT, AND NOTHING ELSE**
+(fable's ruling at coop r12.5/10, R12 d5; `internal/browser/print.go`). The
+diagnosis PDF carries bookmarks per finding, per actor and per position
+range, and the W3C Print command cannot make them: its parameters are
+orientation, scale, background, page, margin, shrinkToFit and pageRanges, and
+the SPEC has no outline parameter -- so no WebDriver driver can, on any
+browser, and the gap does not close with a driver release. Measured on
+Chromium and ChromeDriver 156: the W3C endpoint printed a PDF with no
+`/Outlines`, and ChromeDriver's CDP passthrough, `Page.printToPDF` with
+`generateDocumentOutline`, printed one bookmark per heading. So that one call
+goes through CDP. Its cost is bounded: on firefox the PDF stage is to be
+refused by name before the walk, saying it loses the bookmarked PDF and keeps
+`report.html`, the findings, frames and timings -- the diagnosis itself does not
+touch a driver. That refusal is part of the waiver and lands with
+`--diagnose-format pdf`, which needs d4's command line; until then nothing
+outside the arms calls the print. A PDF writer of our own, printing each section through
+WebDriver and building the outline from page counts, was REFUSED: code nothing
+else needs, with page destinations that drift from the whole document's. A
+hygiene arm (`tests/hygiene/cdpwaiver_test.go`) holds the passthrough to that
+ONE literal in the tree, so the waiver cannot widen without the arm changing.
+
 **SO A BROWSER WITHOUT ITS DRIVER IS FOUND, NOT DRIVABLE — a THIRD state, and
 never a met precondition.** The scan that shipped in v0.1.48 took the first
 browser name present, which on a firefox-only box would have selected a browser

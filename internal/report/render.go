@@ -43,6 +43,15 @@ type pageImage struct {
 // inlined), so a page's own CSS can never become the report's layout (quill,
 // coop r12.3/4). There is no script and no external URL: styles are inline and
 // frames are data URIs read from framesDir.
+// RangeSpan is how many positions one timeline range covers: range k is
+// positions k*RangeSpan through k*RangeSpan+RangeSpan-1. FIXED rather than cut
+// at each finding, so a long run with one finding is still bookmarked in
+// pieces a reader can jump between (R12 d5, coop r12.5/3).
+const RangeSpan = 50
+
+// posRange is one timeline range, as its heading names it.
+type posRange struct{ Lo, Hi int }
+
 func Render(w io.Writer, r *Report, framesDir string) error {
 	colour := map[string]string{}
 	for i, a := range r.Actors {
@@ -88,6 +97,18 @@ func Render(w io.Writer, r *Report, framesDir string) error {
 			anchor[i], seen[e.Position] = true, true
 		}
 	}
+	// rangeAt marks the FIRST timeline entry of each RangeSpan of positions
+	// that holds any entry, so the timeline carries one heading per range --
+	// which is what the PDF's outline makes a bookmark of (R12 d5, rook's
+	// conditions at coop r12.5/2). A range with no entry gets no heading.
+	rangeAt := map[int]*posRange{}
+	lastRange := -1
+	for i, e := range r.Timeline {
+		if k := e.Position / RangeSpan; k != lastRange {
+			rangeAt[i] = &posRange{Lo: k * RangeSpan, Hi: k*RangeSpan + RangeSpan - 1}
+			lastRange = k
+		}
+	}
 	var embedErr error
 	funcs := template.FuncMap{
 		"colour": func(actor string) template.CSS {
@@ -105,6 +126,7 @@ func Render(w io.Writer, r *Report, framesDir string) error {
 		},
 		"findingsAt": func(pos int) []int { return findingAt[pos] },
 		"anchor":     func(i int) bool { return anchor[i] },
+		"rangeAt":    func(i int) *posRange { return rangeAt[i] },
 		"place":      func(i int, f browser.NetworkFault) string { return placement(r.Timeline, owner, i, f) },
 		"unheard":    func(s *browser.StepCapture) bool { return s.NetworkFaults == nil },
 		"show":       func(v any) string { return fmt.Sprint(v) },
@@ -323,7 +345,8 @@ pre{white-space:pre-wrap;background:#f7f7f7;padding:.5em}
 </div>{{end}}
 
 <h2 id="timeline">Timeline</h2>
-{{range $i, $e := .Timeline}}<div class="row" id="entry-{{$i}}">{{if anchor $i}}<span id="pos-{{$e.Position}}"></span>{{end}}
+{{range $i, $e := .Timeline}}{{with rangeAt $i}}<h3 id="range-{{.Lo}}-{{.Hi}}">positions {{.Lo}}-{{.Hi}}</h3>
+{{end}}<div class="row" id="entry-{{$i}}">{{if anchor $i}}<span id="pos-{{$e.Position}}"></span>{{end}}
 <span class="tag">{{$e.Position}}</span> <span class="tag">{{$e.Kind}}</span> <span class="actor" style="color:{{colour $e.Actor}}">{{$e.Actor}}</span>
 {{range findingsAt $e.Position}} <a href="#finding-{{.}}">finding {{.}}</a>{{end}}
 {{with $e.Advance}}<div class="banner">the clock advanced to {{.To}}</div>{{end}}
