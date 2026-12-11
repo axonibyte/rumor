@@ -150,6 +150,21 @@ report.
 The replay itself is run by the command line (d4); until then the comparison,
 the timings and the fixture are what d6 provides.
 
+## The PDF
+
+**`report.pdf` is `report.html` printed by the stage's own browser, with a
+bookmark per finding, per actor and per range of positions** (R12 d5,
+`internal/browser/print.go`). The bookmarks are the page's headings: an h3
+per finding under Findings, per actor under Actors, and per range of 50
+positions under Timeline -- range k covers positions 50k to 50k+49, and a
+range with no timeline entry has no heading. The print goes through
+ChromeDriver's CDP passthrough, the one call waived from the WebDriver-only
+rule because the W3C Print command has no outline parameter (`docs/design.md`).
+On a browser with no such passthrough -- firefox -- the PDF is to be refused by
+name before the walk, with `report.html` and everything in it still written;
+that refusal lands with `--diagnose-format pdf`, after d4's command line. Until
+then the print is reached by its arms alone.
+
 ## Redaction
 
 **What a report must never show is declared by the project, once, in its
