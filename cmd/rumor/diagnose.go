@@ -39,6 +39,13 @@ type diagnosis struct {
 	meta       report.Meta
 	// driver is the started browser the recorder rides, nil when none.
 	driver *webdriver.Driver
+	// full reports the walk as run (--diagnose-full); otherwise the report is
+	// of the shrink's verified final replay, and the walk is not captured.
+	full bool
+	// wrote says the report was written; notWritten says why not, for the
+	// line stderr gives a run that asked for one and did not get it.
+	wrote      bool
+	notWritten string
 }
 
 // stepStamps is the walk's Stamper under --diagnose: it keeps the position the
@@ -59,19 +66,23 @@ func (s *stepStamps) Stamp(position int, clock *int64) {
 // newDiagnosis makes frames under out and the run's recorders, and reads what
 // the run knows about itself. d is the started browser, nil when none started.
 func newDiagnosis(out, dir string, stages []string, profile string, seed uint64,
-	sensitive []string, d *webdriver.Driver) (*diagnosis, error) {
+	sensitive []string, d *webdriver.Driver, full bool) (*diagnosis, error) {
 	frames := filepath.Join(out, "frames")
 	if err := os.MkdirAll(frames, 0o755); err != nil {
 		return nil, fmt.Errorf("making %s: %w", frames, err)
 	}
-	g := &diagnosis{out: out, frames: frames, transcript: &wire.Transcript{}, stamps: &stepStamps{}}
+	g := &diagnosis{out: out, frames: frames, transcript: &wire.Transcript{}, stamps: &stepStamps{}, full: full}
 	if d != nil {
 		g.recorder = &webdriver.Recorder{Dir: frames, Sensitive: sensitive, Screenshots: true}
-		d.Record(g.recorder)
 		g.stamps.inner, g.driver = g.recorder, d
 	}
+	// THE MODE SAYS WHAT WAS RECORDED, never what was asked for: "shrunk" is
+	// set only once a shrunk run exists (fable, coop r12.4/63).
 	g.meta = report.Meta{Seed: seed, Version: buildVersion(), Commit: projectCommit(dir),
 		Stages: stages, Profile: profile, Mode: "full"}
+	if full {
+		g.pickUp()
+	}
 	if raw, err := os.ReadFile(filepath.Join(dir, "platform.toml")); err == nil {
 		s := string(raw)
 		g.meta.Platform = &s
@@ -193,6 +204,15 @@ func (g *diagnosis) input(dir string, p schedule.Project, rec schedule.Record) (
 	return in, nil
 }
 
+// pickUp attaches the recorder to the driver: before the walk under
+// --diagnose-full, and before the shrink's final replay otherwise -- never
+// both, so the frames are only ever of the run the report is of.
+func (g *diagnosis) pickUp() {
+	if g.driver != nil {
+		g.driver.Record(g.recorder)
+	}
+}
+
 // putDown detaches the recorder from the driver once the report is written, so
 // nothing after the reported walk -- the shrink's candidates -- is captured
 // into a directory the report does not describe.
@@ -225,6 +245,7 @@ func (g *diagnosis) write(dir string, p schedule.Project, rec schedule.Record, s
 	if err := f.Close(); err != nil {
 		return err
 	}
+	g.wrote = true
 	_, _ = fmt.Fprintf(stderr, "run: diagnosis written to %s, about %d printed page(s)\n", path, report.EstimatePages(r))
 	return nil
 }

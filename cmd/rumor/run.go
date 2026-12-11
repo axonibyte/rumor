@@ -415,13 +415,18 @@ func runProject(dir string, seed uint64, haveSeed bool, steps int, profile strin
 	// gets a report, which then says its steps were not recorded.
 	var diag *diagnosis
 	if opts.diagnose != "" {
-		g, gerr := newDiagnosis(opts.diagnose, dir, stages, profile, seed, brep.Bindings.RedactionSensitive, started)
+		g, gerr := newDiagnosis(opts.diagnose, dir, stages, profile, seed, brep.Bindings.RedactionSensitive, started, opts.diagnoseFull)
 		if gerr != nil {
 			_, _ = fmt.Fprintf(stderr, "run: could not run: --diagnose: %v\n", gerr)
 			return 2
 		}
 		diag = g
-		browser.Recorder, browser.Transcript = g.stamps, g.transcript
+		// THE WALK CARRIES THE RECORDERS ONLY WHEN IT IS THE REPORTED RUN.
+		// Shrunk, the report is of the shrink's final replay, and the walk
+		// is not captured at all.
+		if g.full {
+			browser.Recorder, browser.Transcript = g.stamps, g.transcript
+		}
 	}
 
 	runners := map[string]func() int{
@@ -639,11 +644,9 @@ func walkStage(ctx context.Context, dir string, prep platform.Report, probes []b
 	// transcript need no clearing -- once detached, a stamp moves nothing,
 	// and the transcript rides only the walk's own session. A report asked
 	// for and not written is said on stderr and never exits 0.
-	diagFailed := false
-	if diag != nil {
+	if diag != nil && diag.full {
 		if err := diag.write(dir, p, rec, stderr); err != nil {
-			_, _ = fmt.Fprintf(stderr, "run: the diagnosis was not written: %v\n", err)
-			diagFailed = true
+			diag.notWritten = err.Error()
 		}
 		diag.putDown()
 	}
@@ -758,7 +761,7 @@ func walkStage(ctx context.Context, dir string, prep platform.Report, probes []b
 		// does not make a found bug unfound, and a gate reading the refusal's 1
 		// would lose a finding it exists to catch. The refusal prints, so the
 		// reader is told why there is no minimal trace.
-		if st, serr := shrinkFound(ctx, dir, prep, p, probes, br, seed, rec, stdout); serr != nil {
+		if st, serr := shrinkFound(ctx, dir, prep, p, probes, br, seed, rec, diag, stdout, stderr); serr != nil {
 			_, _ = fmt.Fprintf(stderr, "run: could not shrink: %v\n", serr)
 			_ = st
 		}
@@ -1008,10 +1011,23 @@ func walkStage(ctx context.Context, dir string, prep platform.Report, probes []b
 	// `page_fault` is a finding by v9's definition. Returning 0 here would say
 	// the opposite of what the record holds, and a fourth code would widen the
 	// contract to carry a distinction the record already carries.
-	if st := findingExit(rec); st != 0 || !diagFailed {
-		return st
+	// A REPORT ASKED FOR AND NOT WRITTEN IS SAID, and never exits 0. Shrunk,
+	// a walk with no finding has nothing to shrink and so no shrunk run.
+	if diag != nil && !diag.wrote {
+		why := diag.notWritten
+		if why == "" && rec.Finding == nil {
+			why = "the walk found nothing, so there is no shrunk run to report; --diagnose-full reports the walk as run"
+		}
+		if why == "" {
+			why = "no shrunk run was recorded"
+		}
+		_, _ = fmt.Fprintf(stderr, "run: the diagnosis was not written: %s\n", why)
+		if st := findingExit(rec); st != 0 {
+			return st
+		}
+		return 2
 	}
-	return 2
+	return findingExit(rec)
 }
 
 // parseRunArgs reads
@@ -1143,13 +1159,6 @@ func parseRunArgs(args []string) (dir string, seed uint64, haveSeed bool, steps 
 	}
 	if opts.diagnoseFull && opts.diagnose == "" {
 		return "", 0, false, 0, "", runOpts{}, "--diagnose-full needs --diagnose: it says which run the report is of"
-	}
-	// THE SHRUNK REPORT IS THE DEFAULT AND IS NOT BUILT YET (R12 d4d-1;
-	// rook, coop r12.4/40): it needs the shrink's final candidate replayed
-	// with the recorders. Refused by name rather than quietly reporting the
-	// unshrunk walk under the shrunk name.
-	if opts.diagnose != "" && !opts.diagnoseFull {
-		return "", 0, false, 0, "", runOpts{}, "--diagnose reports the shrunk run by default, which this build cannot record yet; pass --diagnose-full to report the walk as run"
 	}
 	// A DIAGNOSIS DRIVES THE BROWSER (rook, coop r12.1): a UI defect lives in
 	// a page, so the report is of a run that drove one.

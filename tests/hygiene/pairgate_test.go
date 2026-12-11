@@ -78,7 +78,9 @@ func TestNoArmSkipsForAMissingPairOnItsOwn(t *testing.T) {
 	// real browser and guards the pair once, +1; checked by diff against
 	// 3cb9051. d5's pdf_test.go raises its own branch to 43 (+2), so the two
 	// SUM at the merge: 44.
-	const want = 42
+	// 43 at R12 d4d-2: the shrunk diagnosis arm guards the pair once more,
+	// +1; checked by diff against e0e0d16.
+	const want = 43
 	if sites != want {
 		t.Fatalf("%d browser arm(s) call internal/pair, want %d: an arm was added or removed "+
 			"without this figure, or lost its guard", sites, want)

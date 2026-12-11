@@ -100,3 +100,93 @@ func TestADiagnosisIsWrittenFromTheWalkAndChangesNothingItDoes(t *testing.T) {
 	proof.Logf(t, "PROOF diagnosed seed 7: stdout byte-equal to the plain run (%d bytes), %d frame file(s) all indexed, report %d bytes",
 		len(plain), len(files), len(raw))
 }
+
+// THE SHRUNK REPORT IS OF THE SHRINK'S VERIFIED FINAL REPLAY (R12 d4d-2; rook,
+// coop r12.4/62, fable /63). The unmodified toy at seed 7 reaches R9's cached
+// count, and its shrink keeps all 12 steps ("NOT REDUCED"), so its final replay
+// is exactly one run long -- which is what makes the frame count an oracle: the
+// walk is NOT captured in shrunk mode, so the frames are one run's, the same
+// count a full diagnosis of the same seed writes. Had the walk been captured
+// too, there would be twice as many. stdout stays byte-equal to the plain run:
+// the report's replay is a cost of --diagnose and prints nothing.
+func TestAShrunkDiagnosisIsOfTheShrinksFinalReplay(t *testing.T) {
+	const toy = "../../examples/toy"
+	args := []string{"run", toy, "--profile", "clicking", "--seed", "7", "--steps", "20", "--browser-check"}
+	plain, plainErr, plainCode := run(t, args...)
+	pair.Require(t, plain, plainErr)
+	if plainCode != 3 || !strings.Contains(plain, "NOT REDUCED -- 12 step(s)") {
+		t.Fatalf("this arm needs seed 7's finding with an unreduced 12-step shrink; got exit %d\n%s", plainCode, plain)
+	}
+	full := t.TempDir()
+	if _, errb, code := run(t, append(args, "--diagnose", full, "--diagnose-full")...); code != 3 {
+		t.Fatalf("the full diagnosis exited %d\n%s", code, errb)
+	}
+	out := t.TempDir()
+	shrunk, errb, code := run(t, append(args, "--diagnose", out)...)
+	if code != 3 {
+		t.Fatalf("the shrunk diagnosis exited %d\n%s", code, errb)
+	}
+	if shrunk != plain {
+		t.Fatalf("stdout differs with a shrunk --diagnose: the report's replay leaked into the stream\n--- plain\n%s\n--- shrunk\n%s", plain, shrunk)
+	}
+	raw, err := os.ReadFile(filepath.Join(out, "report.html"))
+	if err != nil {
+		t.Fatalf("no shrunk report: %v\nstderr:\n%s", err, errb)
+	}
+	page := string(raw)
+	for _, want := range []string{"<tr><th>mode</th><td>shrunk</td></tr>", "<p>the statute says "} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the shrunk report lacks %q", want)
+		}
+	}
+	count := func(dir string) int {
+		fs, err := os.ReadDir(filepath.Join(dir, "frames"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(fs)
+	}
+	if s, f := count(out), count(full); s != f || s == 0 {
+		t.Errorf("the shrunk report holds %d frame file(s) and the full one %d: an unreduced shrink's final replay is one run, so they must match -- more means the walk was captured too", s, f)
+	}
+	proof.Logf(t, "PROOF shrunk seed 7: mode shrunk, stdout byte-equal to the plain run, %d frame file(s) = the full report's", count(out))
+}
+
+// A SHRINK THAT STOPS SHORT HAS NO SHRUNK RUN, AND SAYS SO (fable, coop
+// r12.4/63). The gate-only toy's browser shrink has a budget of one candidate,
+// spent on the gate, so no verified final trace exists: no report is written,
+// stderr names the budget, and the walk is never substituted under the shrunk
+// name. The finding's exit stands.
+func TestAShrinkStoppedShortWritesNoShrunkReport(t *testing.T) {
+	out := t.TempDir()
+	_, errb, code := run(t, "run", toyWithAGateOnlyBrowserShrink(t), "--profile", "clicking", "--seed", "7",
+		"--steps", "20", "--diagnose", out)
+	if code != 3 {
+		t.Fatalf("exit %d, want the finding's 3\n%s", code, errb)
+	}
+	if _, err := os.Stat(filepath.Join(out, "report.html")); err == nil {
+		t.Errorf("a report was written for a shrink that reached no verified final trace")
+	}
+	if !strings.Contains(errb, "run: the diagnosis was not written: the shrink stopped at its budget of 1 candidate(s)") {
+		t.Errorf("stderr does not name the budget stop:\n%s", errb)
+	}
+}
+
+// A WALK THAT FOUND NOTHING HAS NOTHING TO SHRINK, so a shrunk --diagnose
+// writes no report and never exits 0. One step finds nothing; the plain run
+// exits 0, the diagnosed one 2, saying why and pointing at --diagnose-full.
+func TestADiagnosisOfACleanWalkIsNotWrittenAndNeverExitsZero(t *testing.T) {
+	const toy = "../../examples/toy"
+	_, _, plainCode := run(t, "run", toy, "--profile", "clicking", "--seed", "7", "--steps", "1")
+	if plainCode != 0 {
+		t.Fatalf("one step of seed 7 exited %d; this arm needs a clean walk", plainCode)
+	}
+	out := t.TempDir()
+	_, errb, code := run(t, "run", toy, "--profile", "clicking", "--seed", "7", "--steps", "1", "--diagnose", out)
+	if code != 2 {
+		t.Errorf("exit %d, want 2: a report asked for and not written never exits 0", code)
+	}
+	if !strings.Contains(errb, "the walk found nothing, so there is no shrunk run to report") {
+		t.Errorf("stderr does not say why:\n%s", errb)
+	}
+}
