@@ -506,6 +506,24 @@ type Record struct {
 	// is attributed to, and which of the two fired").
 	Walked []Walked
 
+	// Judgements is every check this walk put to the statute that produced a
+	// verdict, in the order judged -- each with the engine.Check it judged
+	// and the ledger's seal at that moment (R12 d4c, rumor#142). The report's
+	// derivation needs both, and both were locals that died after Judge: the
+	// Check in observeOne, and the seal because the walk goes on sealing past
+	// a stopping finding, so the END ledger is not the one judged. The ledger
+	// is append-only with a monotone seal (ledger.AppendAt refuses a write at
+	// or before the seal), so the facts a check read are exactly Facts at or
+	// before its Seal, and JudgedLedger rebuilds them; no copy is kept.
+	Judgements []Judgement
+	// FindingJudgement is the 1-based index into Judgements of the judgement
+	// whose verdict is Finding, or 0 when Finding came from no statute -- a
+	// ui_timeout or a quiesce_timeout the walk itself decided. It is the
+	// LINK, kept because FoundAt cannot be one: the last step and the
+	// end-of-run reconciliation both sit at len(Steps), so a finding matched
+	// to its judgement by step alone could take the wrong one.
+	FindingJudgement int
+
 	// Unheard is every step whose page could not be heard, carried off the
 	// walk's Sessions so the run can say so.
 	//
@@ -1240,9 +1258,10 @@ func Walk(ctx context.Context, p Project, sess *wire.Session, br Browser,
 			}
 			qs = st
 		}
+		judgedBefore := len(rec.Judgements)
 		seen, oerr := observe(ctx, p.Statute, sess, sessions, table, p.Observations, l, clk, &step,
 			engine.Bindings{Eventual: p.Eventual}, reg, qs, held, &rec.Pendings,
-			wantInstants, &deadlines)
+			wantInstants, &deadlines, &rec.Judgements)
 		if oerr != nil {
 			return rec, fmt.Errorf("schedule: step %d: %w", n, oerr)
 		}
@@ -1303,6 +1322,9 @@ func Walk(ctx context.Context, p Project, sess *wire.Session, br Browser,
 				f := seen[i]
 				rec.Finding = &f
 				rec.FoundAt = n
+				// observe appends one judgement per finding it returns, in
+				// order, so seen[i] is the i-th judgement of this step.
+				rec.FindingJudgement = judgedBefore + i + 1
 				stopped = true
 				// THE PAGE IS KEPT WHERE THE PAGE AND THE STORE PART (124
 				// d2, narrowed by fable at coop r9/197): a step whose
@@ -1686,7 +1708,7 @@ func observe(ctx context.Context, statute string, sess *wire.Session, sessions *
 	table *handle.Table, obs []bindings.Observation, l *ledger.Ledger, clk *runClock,
 	step *Step, eb engine.Bindings, reg *engine.Register,
 	qs engine.QuiesceState, held map[string]ask, lives *[]string,
-	instants map[string]bool, seen *[]int64) ([]engine.Finding, error) {
+	instants map[string]bool, seen *[]int64, judged *[]Judgement) ([]engine.Finding, error) {
 
 	if len(obs) == 0 {
 		return nil, nil
@@ -1740,14 +1762,17 @@ func observe(ctx context.Context, statute string, sess *wire.Session, sessions *
 		if !ok {
 			continue
 		}
+		var j Judgement
 		found, value, made1, oerr := observeOne(ctx, statute, sess, sessions, table, decl, chosen,
-			step.Actor, l, eb, reg, qs, fmt.Sprintf("after step %d", step.N))
+			step.Actor, l, eb, reg, qs, fmt.Sprintf("after step %d", step.N), &j)
 		if oerr != nil {
 			return nil, oerr
 		}
 		if !made1 {
 			continue
 		}
+		j.At = step.N
+		*judged = append(*judged, j)
 		// THE SUBJECT IS PART OF THE CLAIM: one event's count read off the
 		// page and ANOTHER event's count read from the store are not a
 		// disagreement, and the first cut compared them as one (measured,
@@ -1917,7 +1942,7 @@ func askKey(actor, query string) string { return actor + "\x00" + query }
 func observeOne(ctx context.Context, statute string, sess *wire.Session, sessions *Sessions,
 	table *handle.Table, decl bindings.Observation, chosen map[string]string, actor string,
 	l *ledger.Ledger, eb engine.Bindings, reg *engine.Register, qs engine.QuiesceState,
-	when string) (engine.Finding, any, bool, error) {
+	when string, out *Judgement) (engine.Finding, any, bool, error) {
 
 	args, err := ObserveArgs(decl, chosen, table)
 	if err != nil {
@@ -2074,11 +2099,18 @@ func observeOne(ctx context.Context, statute string, sess *wire.Session, session
 	// JUDGE AND NOT Evaluate, because Evaluate takes no bindings and so can
 	// never reach the overlay. That was the defect: `bound = "quiesce"`
 	// parsed, validated, and did nothing to a walk.
+	//
+	// THE SEAL IS READ HERE, AT JUDGEMENT, because it is what the check reads:
+	// Judge sees the prefix at or before it, and the walk seals past it later.
+	seal := l.Seal()
 	found, err := engine.Judge(ctx, statute,
 		[]string{engine.FindingRule, engine.AttributionRule}, l, check, eb, reg)
 	if err != nil {
 		return engine.Finding{}, nil, false, fmt.Errorf("judging %s (%s) %s: %w",
 			decl.Name, decl.Source, when, err)
+	}
+	if out != nil {
+		*out = Judgement{Actor: actor, Check: check, Seal: seal, Finding: found}
 	}
 	return found, value, true, nil
 }
@@ -3904,15 +3936,20 @@ func reconcileHeld(ctx context.Context, p Project, sess *wire.Session, sessions 
 					"walk did not record what produced it, so it cannot be re-checked",
 					query, actor)
 			}
+			var j Judgement
 			f, _, made, oerr := observeOne(ctx, p.Statute, sess, sessions, table, a.decl,
 				a.chosen, a.actor, l, engine.Bindings{Eventual: p.Eventual}, reg, state,
-				reason)
+				reason, &j)
 			if oerr != nil {
 				return oerr
 			}
 			if !made {
 				continue
 			}
+			// A RECONCILIATION'S JUDGEMENT IS AT len(Steps), where its
+			// finding's FoundAt puts it.
+			j.At, j.Reconciliation = len(rec.Steps), true
+			rec.Judgements = append(rec.Judgements, j)
 			// PREFIXED BY THE CALLER, so this field can be read without
 			// cross-referencing another one. The end-of-run pass passes "" --
 			// `Reconciled` is a bare verdict per re-check and every suite
@@ -3942,6 +3979,7 @@ func reconcileHeld(ctx context.Context, p Project, sess *wire.Session, sessions 
 				found := f
 				rec.Finding = &found
 				rec.FoundAt = len(rec.Steps)
+				rec.FindingJudgement = len(rec.Judgements)
 				rec.Sessions = sessions.Acquired()
 				rec.Facts = l.Facts()
 			}
@@ -3991,4 +4029,50 @@ func pageDisagrees(rs []reading) *reading {
 		}
 	}
 	return nil
+}
+
+// Judgement is one check the walk judged that produced a verdict (Record.
+// Judgements; R12 d4c).
+type Judgement struct {
+	// At is the step after which it was judged -- the same number a
+	// stopping finding's FoundAt carries -- or len(Steps) for the
+	// end-of-run reconciliation.
+	At int
+	// Reconciliation is true for a check the end-of-run reconciliation
+	// re-asked: its At is len(Steps), which the last step's own judgements
+	// share, so this is what tells the two apart.
+	Reconciliation bool
+	// Actor is the actor the check was asked as.
+	Actor string
+	// Check is the engine.Check exactly as Judge received it.
+	Check engine.Check
+	// Seal is the ledger's seal when Judge ran: the check read the facts at
+	// or before it.
+	Seal int
+	// Finding is what Judge decided.
+	Finding engine.Finding
+}
+
+// JudgedLedger rebuilds the ledger a judgement read from the run's final
+// facts: every fact at or before the judgement's seal, in order, sealed there.
+// It is exact because the ledger only appends and its seal only advances --
+// ledger.AppendAt refuses a write at or before the seal -- so no fact the
+// check could not see is in that prefix and none it saw is missing. The zone
+// and clock mode are the run's own, which the facts do not carry.
+func JudgedLedger(facts []ledger.Fact, seal int, clockControl bool, opts ...ledger.Option) (*ledger.Ledger, error) {
+	l := ledger.New(clockControl, opts...)
+	for _, f := range facts {
+		if f.Position > seal {
+			break
+		}
+		if err := l.AppendAt(f); err != nil {
+			return nil, fmt.Errorf("schedule: rebuilding the judged ledger at seal %d: %w", seal, err)
+		}
+	}
+	if seal > 0 {
+		if err := l.SealAt(seal); err != nil {
+			return nil, fmt.Errorf("schedule: rebuilding the judged ledger: %w", err)
+		}
+	}
+	return l, nil
 }

@@ -473,3 +473,40 @@ func TestTwoAttemptsOfOneSeedAgreeOnEveryVerdict(t *testing.T) {
 		t.Errorf("PendingOpen %d vs %d", first.PendingOpen, second.PendingOpen)
 	}
 }
+
+// THE RECONCILIATION'S JUDGEMENTS ARE KEPT TOO (R12 d4c), marked as the
+// reconciliation's and at len(Steps) where a reconciliation's finding puts
+// FoundAt, each carrying the verdict the record reports in Reconciled. The mark
+// is needed: the LAST STEP's own judgements share len(Steps) -- this arm's
+// first cut filtered on At alone and read [consistent consistent] against one
+// reconciled verdict. Seed 3's pending resolves at the end-of-run pass, so
+// that site -- observeOne's second caller -- is driven here; the walk's own
+// per-step site is armed in tests/wire (TestEveryJudgementKeepsItsCheckAndTheLedgerItRead).
+// NOT asserted here: re-judging on the rebuilt ledger. A pending's verdict also
+// depends on the register's history, so a fresh register is not the judge the
+// walk used, and equality there would test the register, not the retention.
+func TestTheReconciliationKeepsItsJudgements(t *testing.T) {
+	rec := judged(t, 3, engine.QuiesceQuiet)
+	if len(rec.Reconciled) == 0 {
+		t.Fatalf("nothing was reconciled, so this arm drives nothing:\n%s", render(rec))
+	}
+	var at []string
+	for _, j := range rec.Judgements {
+		if j.Reconciliation && j.At != len(rec.Steps) {
+			t.Errorf("a reconciliation judgement is at step %d, not len(Steps)=%d", j.At, len(rec.Steps))
+		}
+		if j.Reconciliation {
+			at = append(at, j.Finding.Says())
+			if j.Check.Actor == "" || j.Check.Query == "" {
+				t.Errorf("a reconciliation judgement kept an empty check: %+v", j.Check)
+			}
+			if j.Seal < 1 || j.Seal > rec.Facts[len(rec.Facts)-1].Position {
+				t.Errorf("a reconciliation judgement's seal %d is outside the run's ledger", j.Seal)
+			}
+		}
+	}
+	if strings.Join(at, ",") != strings.Join(rec.Reconciled, ",") {
+		t.Errorf("the reconciliation's judgements read %v, and the record reconciled %v: its checks "+
+			"were not kept, or not marked", at, rec.Reconciled)
+	}
+}
