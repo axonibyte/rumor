@@ -2028,6 +2028,20 @@ before its seal, and `schedule.JudgedLedger` rebuilds them.
 index -- `FoundAt` cannot, for the same `len(Steps)` reason -- and is 0 for a
 finding no statute decided (a `ui_timeout`, a `quiesce_timeout`).
 
+**AND THE WALK STAMPS THE RECORDERS A CALLER HANDS IT** (R12 d4c).
+`schedule.Browser` carries a `Recorder` -- the half of a `browser.Recorder`
+the walk needs, `Stamp(position, clock)` -- and a `wire.Transcript`, both made
+and attached by the caller and both nil in a run that records nothing, which
+is then exactly the walk it was. Before each step acts the walk stamps them:
+the transcript with the step and actor, the recorder with the ledger's LAST
+position before the step and the run's clock (nil without clock control). A
+browser step is captured while it acts and its outcome lands in the ledger
+after, so that position sorts a capture after the previous step's facts and
+before its own; the NEXT position would, for a step that writes nothing, tie
+with the following step's facts and sort after them. A replay that wants
+timings without frames passes a recorder with its capture off rather than
+none, since none records nothing at all (ratchet, coop r12.4/3).
+
 **AND THE TOY PLANTS EXACTLY ONE SCRIPT, BECAUSE THE CONSOLE PATH CANNOT BE
 REACHED WITHOUT ONE** (R9.3's deliverable 3; fable's ruling at coop r9/330 on
 the measurement at r9/329 and r9/331). `cmd/toy`'s page carried no script at

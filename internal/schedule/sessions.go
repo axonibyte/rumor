@@ -350,6 +350,23 @@ type Browser struct {
 	// Screenshots asks for a PNG beside the DOM (`--snapshot-screenshots`),
 	// which the driver still withholds wherever the token is on the page.
 	Screenshots bool
+
+	// Recorder is the diagnosis capture the CALLER made and attached to its
+	// driver, or nil for a run that records nothing (R12 d4c; ratchet, coop
+	// r12.4/3, so a replay can pass one with its capture off and still be
+	// timed). The walk only STAMPS it, before each step acts: the driver
+	// knows neither the ledger position nor the run's clock. It is an
+	// interface so this package stays clear of internal/browser.
+	Recorder Stamper
+	// Transcript is the API transcript the caller attached to the adapter
+	// session (wire.Session.Transcribe), or nil; the walk stamps it with the
+	// step and actor before each step acts, which the session cannot know.
+	Transcript *wire.Transcript
+}
+
+// Stamper is the half of a browser.Recorder the walk uses.
+type Stamper interface {
+	Stamp(position int, clock *int64)
 }
 
 // NewSessions holds tokens against one adapter session.
