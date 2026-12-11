@@ -80,10 +80,21 @@ func (d *Driver) PrintPDF(ctx context.Context, htmlPath string) ([]byte, error) 
 			"printBackground":         true,
 		},
 	}, &printed); err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrNoOutlinePrint, err)
+		// ONLY A DRIVER THAT ANSWERED AND REFUSED THE COMMAND lacks the
+		// passthrough. A timeout, a cancelled run or a driver that failed
+		// mid-print is that failure and is returned as itself: it says nothing
+		// about what this browser can print (quill, coop r12.5/18-19).
+		var se *StatusError
+		if errors.As(err, &se) && refusedCommand(se.Code, se.W3C) {
+			return nil, fmt.Errorf("%w: %v", ErrNoOutlinePrint, err)
+		}
+		return nil, fmt.Errorf("printing the report: %w", err)
 	}
 	if printed.Value.Error != "" {
-		return nil, fmt.Errorf("%w: %s: %s", ErrNoOutlinePrint, printed.Value.Error, printed.Value.Message)
+		if refusedCommand(0, printed.Value.Error) {
+			return nil, fmt.Errorf("%w: %s: %s", ErrNoOutlinePrint, printed.Value.Error, printed.Value.Message)
+		}
+		return nil, fmt.Errorf("printing the report: %s: %s", printed.Value.Error, printed.Value.Message)
 	}
 	pdf, err := base64.StdEncoding.DecodeString(printed.Value.Data)
 	if err != nil {
@@ -93,4 +104,16 @@ func (d *Driver) PrintPDF(ctx context.Context, htmlPath string) ([]byte, error) 
 		return nil, fmt.Errorf("the browser printed the report as an empty PDF")
 	}
 	return pdf, nil
+}
+
+// refusedCommand is a driver's answer that it has no such command: W3C's
+// "unknown command" or "unknown method", or a 404 carrying no error name.
+func refusedCommand(code int, w3c string) bool {
+	switch w3c {
+	case "unknown command", "unknown method":
+		return true
+	case "":
+		return code == 404
+	}
+	return false
 }

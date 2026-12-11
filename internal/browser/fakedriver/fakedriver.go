@@ -164,6 +164,30 @@ func serve(mode, journal string, args []string) {
 		// fired on a held call" from "the call was never held": rumor#133 was a
 		// red at budget_test.go:62 that read as a budget which did not fire, when
 		// nothing had shown the wedge ever engaged.
+		// MODES "no-cdp", "print-gone" AND "wedge-print" ARE THE WAYS A PRINT ENDS (R12
+		// d5): a driver with no CDP passthrough answers the W3C "unknown
+		// command", as geckodriver does for a path it does not serve; a 404
+		// whose W3C name is another error; and a driver that holds the print
+		// until the caller gives up. Only the first is a browser that cannot
+		// print bookmarks.
+		if strings.HasSuffix(r.URL.Path, "/goog/cdp/execute") {
+			switch mode {
+			case "no-cdp":
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = fmt.Fprint(w, `{"value":{"error":"unknown command","message":"no such path"}}`)
+				return
+			case "print-gone":
+				// A 404 THAT IS NOT A MISSING COMMAND: the W3C name says the
+				// window went, so the status alone must not decide.
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = fmt.Fprint(w, `{"value":{"error":"no such window","message":"window closed"}}`)
+				return
+			case "wedge-print":
+				note("wedged " + r.URL.Path)
+				<-r.Context().Done()
+				return
+			}
+		}
 		if mode == "wedge-element" && strings.HasSuffix(r.URL.Path, "/element") {
 			note("wedged " + r.URL.Path)
 			<-r.Context().Done()

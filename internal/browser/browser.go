@@ -732,6 +732,22 @@ func signalGroup(pid int, sig syscall.Signal) {
 
 // call is the one place a WebDriver request is made, so the base, the timeout
 // and the decoding cannot come apart between callers.
+// StatusError is a call the driver ANSWERED with a non-2xx status: the status
+// as a value, and the W3C error name from the body where it carries one, so a
+// caller can tell "the driver refused this command" from a call that never got
+// an answer (quill, coop r12.5/18-19). Its message is the one call wrote as
+// prose before it was a type.
+type StatusError struct {
+	Method, Path, Status string
+	Code                 int
+	W3C                  string // the body's value.error, "" when it has none
+	Body                 string
+}
+
+func (e *StatusError) Error() string {
+	return fmt.Sprintf("%s %s answered %s: %s", e.Method, e.Path, e.Status, e.Body)
+}
+
 func (d *Driver) call(ctx context.Context, method, path string, body any, out any) error {
 	var rdr *bytes.Reader
 	if body != nil {
@@ -761,7 +777,17 @@ func (d *Driver) call(ctx context.Context, method, path string, body any, out an
 	// that, so the status is the check that covers every call here.
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		snippet, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return fmt.Errorf("%s %s answered %s: %s", method, path, resp.Status, strings.TrimSpace(string(snippet)))
+		se := &StatusError{Method: method, Path: path, Status: resp.Status, Code: resp.StatusCode,
+			Body: strings.TrimSpace(string(snippet))}
+		var w3c struct {
+			Value struct {
+				Error string `json:"error"`
+			} `json:"value"`
+		}
+		if json.Unmarshal(snippet, &w3c) == nil {
+			se.W3C = w3c.Value.Error
+		}
+		return se
 	}
 	if out == nil {
 		return nil
