@@ -1081,3 +1081,55 @@ func TestTheDiagnoseFlagsAreParsedAndRefusedByName(t *testing.T) {
 		}
 	}
 }
+
+// --diagnose-format pdf IS REFUSED BY NAME AT SETUP ON A NON-CHROMIUM BROWSER
+// (R12 d5; fable's condition 3 at coop r12.5/10, carried with the flag in one
+// head, r12.5/13). The PDF's bookmarks print only through chromedriver's CDP
+// passthrough, so firefox loses the PDF and keeps the diagnosis -- and says
+// both, before any walk is spent (quill, r12.5/5 TWO). RUMOR_BROWSER names the
+// browser outright, and the refusal is judged by that NAME, so it is driven on
+// this box and on the runner alike without geckodriver or firefox installed
+// (quill, r12.5/9). The same run on chromium, or with html, is accepted.
+func TestThePDFFormatIsRefusedOnAnyBrowserButChromiumAtSetup(t *testing.T) {
+	dir := t.TempDir()
+	diag := []string{"proj", "--diagnose", dir, "--diagnose-full"}
+	for _, c := range []struct {
+		name, browser string
+		extra         []string
+		refuse        []string // substrings of the refusal; nil means accepted
+		pdf           bool
+	}{
+		{"firefox, pdf", "firefox", []string{"--diagnose-format", "pdf"},
+			[]string{"needs a chromium browser", "geckodriver", "no outline parameter", "still writes report.html"}, false},
+		{"chrome, pdf", "chrome", []string{"--diagnose-format", "pdf"}, nil, true},
+		{"firefox, html", "firefox", []string{"--diagnose-format", "html"}, nil, false},
+		{"a browser outside the table, pdf", "lynx", []string{"--diagnose-format", "pdf"}, nil, true},
+		{"pdf without --diagnose", "chrome", nil, []string{"--diagnose-format pdf needs --diagnose"}, false},
+		{"a format that is neither", "chrome", []string{"--diagnose-format", "docx"}, []string{"wants html or pdf"}, false},
+		{"no value", "chrome", []string{"--diagnose-format"}, []string{"wants html or pdf"}, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Setenv(browserDriverEnv, c.browser)
+			t.Setenv(webDriverEnv, "")
+			args := append(append([]string{}, diag...), c.extra...)
+			if c.name == "pdf without --diagnose" {
+				args = []string{"proj", "--diagnose-format", "pdf"}
+			}
+			_, _, _, _, _, opts, bad := parseRunArgs(args)
+			if c.refuse != nil {
+				for _, w := range c.refuse {
+					if !strings.Contains(bad, w) {
+						t.Errorf("refusal %q, want it to contain %q", bad, w)
+					}
+				}
+				return
+			}
+			if bad != "" {
+				t.Fatalf("refused: %s", bad)
+			}
+			if opts.diagnosePDF != c.pdf {
+				t.Errorf("diagnosePDF=%t, want %t", opts.diagnosePDF, c.pdf)
+			}
+		})
+	}
+}

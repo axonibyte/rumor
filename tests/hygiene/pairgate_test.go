@@ -81,7 +81,10 @@ func TestNoArmSkipsForAMissingPairOnItsOwn(t *testing.T) {
 	// 44 at R12 d4d-1, re-cut onto v0.1.75: tests/run/diagnose_test.go drives
 	// --diagnose through a real browser and guards the pair once, +1 on d5's 43,
 	// the sum the first cut predicted (coop main/1410, the one-PR rule).
-	const want = 44
+	// 45 at R12 d5 part 2, re-cut onto v0.1.76: tests/run/diagnosepdf_test.go
+	// drives --diagnose-format pdf through a real browser and guards the pair
+	// once, +1 on d4d-1's 44.
+	const want = 45
 	if sites != want {
 		t.Fatalf("%d browser arm(s) call internal/pair, want %d: an arm was added or removed "+
 			"without this figure, or lost its guard", sites, want)

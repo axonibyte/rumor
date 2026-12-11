@@ -1532,12 +1532,13 @@ browser, and the gap does not close with a driver release. Measured on
 Chromium and ChromeDriver 156: the W3C endpoint printed a PDF with no
 `/Outlines`, and ChromeDriver's CDP passthrough, `Page.printToPDF` with
 `generateDocumentOutline`, printed one bookmark per heading. So that one call
-goes through CDP. Its cost is bounded: on firefox the PDF stage is to be
-refused by name before the walk, saying it loses the bookmarked PDF and keeps
-`report.html`, the findings, frames and timings -- the diagnosis itself does not
-touch a driver. That refusal is part of the waiver and lands with
-`--diagnose-format pdf`, which needs d4's command line; until then nothing
-outside the arms calls the print. A PDF writer of our own, printing each section through
+goes through CDP. Its cost is bounded: on firefox `--diagnose-format pdf` is
+refused by name at SETUP, before the walk, saying it loses the bookmarked PDF
+and keeps `report.html`, the findings, frames and timings -- the diagnosis
+itself does not touch a driver. The refusal is judged from the browser the run
+would drive -- the one `RUMOR_BROWSER` names, by its name alone, else the scan's
+first complete pair -- so it is driven on any box, without firefox installed.
+The flag and its refusal landed in one head (fable, coop r12.5/13). A PDF writer of our own, printing each section through
 WebDriver and building the outline from page counts, was REFUSED: code nothing
 else needs, with page destinations that drift from the whole document's. A
 hygiene arm (`tests/hygiene/cdpwaiver_test.go`) holds the passthrough to that
