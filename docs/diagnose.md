@@ -229,7 +229,12 @@ screenshots are asked for, a PNG. Both carry the mask.
   not carry the element. The value the engine expected pairs with it BY
   IDENTITY: the read answers a handle and the engine's expected value is set
   through it once, never by "the latest read"; an unknown handle or a second
-  pairing is refused by name.
+  pairing is refused by name. NO RUN PAIRS ONE YET: the walk does not carry
+  the handle until R12 d4d-2, and pairs only where a check judged that
+  observation. Until then the report reads every observation's expected value
+  as "not judged against an expected value", and an element the page did not
+  carry as "absent", never Go's `<nil>`. An observe capture has no flow step,
+  so its frames read "after an observation", not "after step 0".
 - **A console error the capture's own reads provoke is not the step's.** A
   console error that arrives while a frame is being captured is held out of
   the step's faults and of what the step heard, and SAID on that frame
