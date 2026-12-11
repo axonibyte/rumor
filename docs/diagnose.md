@@ -167,10 +167,10 @@ positions under Timeline -- range k covers positions 50k to 50k+49, and a
 range with no timeline entry has no heading. The print goes through
 ChromeDriver's CDP passthrough, the one call waived from the WebDriver-only
 rule because the W3C Print command has no outline parameter (`docs/design.md`).
-On a browser with no such passthrough -- firefox -- the PDF is to be refused by
-name before the walk, with `report.html` and everything in it still written;
-that refusal lands with `--diagnose-format pdf`, after d4's command line. Until
-then the print is reached by its arms alone.
+`rumor run ... --diagnose DIR --diagnose-format pdf` writes it beside
+`report.html` (docs/cli.md). On a browser with no such passthrough -- firefox --
+the format is refused by name before the walk, and the run without it still
+writes `report.html` with everything in it.
 
 ## Redaction
 

@@ -388,6 +388,40 @@ type runOpts struct {
 	// it is refused by name.
 	diagnose     string
 	diagnoseFull bool
+	// diagnosePDF prints report.html to DIR/report.pdf beside it, with a
+	// bookmark per finding, actor and position range, through the one CDP call
+	// waived from r9/73 (R12 d5; fable, coop r12.5/10). It needs a chromium
+	// browser and is refused by name before the walk on any other.
+	diagnosePDF bool
+}
+
+// pdfRefusal answers why this run's browser cannot print the bookmarked PDF,
+// or "" when it can (fable's condition 3, coop r12.5/10). It is decided at
+// SETUP, before the walk, from the browser this run would drive: the one
+// RUMOR_BROWSER names, judged by its name alone so the refusal is the same on
+// a box that does not hold it; else the first complete pair the scan finds.
+// When no pair is found it answers "" and the run's own browser verdict says
+// why there is none.
+func pdfRefusal() string {
+	family := ""
+	if named := os.Getenv(browserDriverEnv); named != "" {
+		if drv := os.Getenv(webDriverEnv); drv != "" {
+			family = filepath.Base(drv)
+		} else if drv, known := driverFor(named); known {
+			family = drv
+		} else {
+			return ""
+		}
+	} else if _, drv, _ := browserDriver(); drv != "" {
+		family = filepath.Base(drv)
+	}
+	if family == "" || family == "chromedriver" {
+		return ""
+	}
+	return fmt.Sprintf("--diagnose-format pdf needs a chromium browser and this run's is driven by %s: the "+
+		"PDF's bookmarks print only through chromedriver's CDP passthrough, because the W3C Print command has "+
+		"no outline parameter. Without the flag the run still writes report.html with its findings, frames "+
+		"and timings -- only the bookmarked PDF is lost", family)
 }
 
 // ScreenshotsHelp is the --snapshot-screenshots line of the usage, and it names

@@ -39,6 +39,9 @@ type diagnosis struct {
 	meta       report.Meta
 	// driver is the started browser the recorder rides, nil when none.
 	driver *webdriver.Driver
+	// pdf prints report.html to report.pdf beside it (--diagnose-format pdf,
+	// R12 d5), through the same started browser.
+	pdf bool
 }
 
 // stepStamps is the walk's Stamper under --diagnose: it keeps the position the
@@ -226,5 +229,29 @@ func (g *diagnosis) write(dir string, p schedule.Project, rec schedule.Record, s
 		return err
 	}
 	_, _ = fmt.Fprintf(stderr, "run: diagnosis written to %s, about %d printed page(s)\n", path, report.EstimatePages(r))
+	if !g.pdf {
+		return nil
+	}
+	// THE PDF IS THE PAGE PRINTED BY THE STAGE'S OWN BROWSER, so a run whose
+	// browser did not start has no PDF -- said, and never an empty file. The
+	// report.html above is written either way.
+	if g.driver == nil {
+		return fmt.Errorf("report.pdf was asked for and no browser started to print it; report.html is at %s", path)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), pdfBound)
+	defer cancel()
+	pdf, err := g.driver.PrintPDF(ctx, path)
+	if err != nil {
+		return fmt.Errorf("printing report.pdf: %w", err)
+	}
+	pdfPath := filepath.Join(g.out, "report.pdf")
+	if err := os.WriteFile(pdfPath, pdf, 0o644); err != nil {
+		return err
+	}
+	_, _ = fmt.Fprintf(stderr, "run: diagnosis printed to %s\n", pdfPath)
 	return nil
 }
+
+// pdfBound is how long the print may take. A report is one page the browser
+// already rendered once, so a print that outlasts this has hung.
+const pdfBound = 2 * time.Minute

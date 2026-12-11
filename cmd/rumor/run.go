@@ -420,6 +420,7 @@ func runProject(dir string, seed uint64, haveSeed bool, steps int, profile strin
 			_, _ = fmt.Fprintf(stderr, "run: could not run: --diagnose: %v\n", gerr)
 			return 2
 		}
+		g.pdf = opts.diagnosePDF
 		diag = g
 		browser.Recorder, browser.Transcript = g.stamps, g.transcript
 	}
@@ -1119,6 +1120,12 @@ func parseRunArgs(args []string) (dir string, seed uint64, haveSeed bool, steps 
 		case rest[0] == "--diagnose-full":
 			opts.diagnoseFull = true
 			rest = rest[1:]
+		case rest[0] == "--diagnose-format":
+			if len(rest) < 2 || (rest[1] != "html" && rest[1] != "pdf") {
+				return "", 0, false, 0, "", runOpts{}, "--diagnose-format wants html or pdf"
+			}
+			opts.diagnosePDF = rest[1] == "pdf"
+			rest = rest[2:]
 		case len(rest[0]) > 2 && rest[0][:2] == "--":
 			return "", 0, false, 0, "", runOpts{}, fmt.Sprintf("%s is not a flag of run", rest[0])
 		default:
@@ -1140,6 +1147,18 @@ func parseRunArgs(args []string) (dir string, seed uint64, haveSeed bool, steps 
 	}
 	if opts.screenshots && opts.snapshots == "" {
 		return "", 0, false, 0, "", runOpts{}, "--snapshot-screenshots needs --snapshots: a screenshot is kept beside the DOM, never instead of it"
+	}
+	if opts.diagnosePDF && opts.diagnose == "" {
+		return "", 0, false, 0, "", runOpts{}, "--diagnose-format pdf needs --diagnose: the PDF is printed from the report it writes"
+	}
+	// THE FORMAT AND ITS REFUSAL ARE ONE HEAD (fable, coop r12.5/13): a browser
+	// that cannot print bookmarks is refused HERE, before the walk, rather than
+	// after a full run has been spent to learn what was knowable at its start
+	// (quill, coop r12.5/5 TWO).
+	if opts.diagnosePDF {
+		if why := pdfRefusal(); why != "" {
+			return "", 0, false, 0, "", runOpts{}, why
+		}
 	}
 	if opts.diagnoseFull && opts.diagnose == "" {
 		return "", 0, false, 0, "", runOpts{}, "--diagnose-full needs --diagnose: it says which run the report is of"

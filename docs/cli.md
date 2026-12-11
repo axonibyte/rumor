@@ -443,7 +443,7 @@ go test ./tests/attaint/ -v
 ```
 rumor run PROJECT [--seed N] [--steps N] [--headed] [--browser-check]
           [--snapshots DIR [--snapshot-screenshots]]
-          [--diagnose DIR --diagnose-full]
+          [--diagnose DIR --diagnose-full [--diagnose-format html|pdf]]
 ```
 
 Walks the project: draws an actor, draws what it does from the actions its
@@ -526,6 +526,16 @@ stderr says where it went and about how many pages it would print to. Recording
 changes nothing the walk does: stdout is byte-for-byte the same run's without
 the flag. A report asked for and not written is said on stderr, and the run
 then never exits 0.
+
+`--diagnose-format pdf` also prints the report to `DIR/report.pdf`, through the
+same browser, with a bookmark per finding, per actor and per range of 50
+positions; stderr says where it went, and `report.html` is written as before.
+`html`, the default, writes the page alone. The PDF needs a chromium browser:
+its bookmarks print only through chromedriver's CDP passthrough, because the
+W3C Print command has no outline parameter, so on any other browser the format
+is refused by name before the walk, saying the PDF is lost and the diagnosis
+kept. A run whose browser did not start writes `report.html` and no PDF, and
+says the PDF was not printed. Without `--diagnose` the format is refused.
 
 `--diagnose` without `--diagnose-full` is refused by name for now. The shrunk
 run is the default the epic names, and this build cannot record it yet: it

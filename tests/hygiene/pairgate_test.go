@@ -81,7 +81,10 @@ func TestNoArmSkipsForAMissingPairOnItsOwn(t *testing.T) {
 	// 42 at R12 d4d-1, on its own branch: tests/run/diagnose_test.go drives
 	// --diagnose through a real browser and guards the pair once, +1.
 	// 44 at their merge, the SUM: 41 + 2 (d5) + 1 (d4d-1).
-	const want = 44
+	// 45 at R12 d5 part 2: tests/run/diagnosepdf_test.go drives
+	// --diagnose-format pdf through a real browser and guards the pair once,
+	// +1, raised WITH the arm this time.
+	const want = 45
 	if sites != want {
 		t.Fatalf("%d browser arm(s) call internal/pair, want %d: an arm was added or removed "+
 			"without this figure, or lost its guard", sites, want)
