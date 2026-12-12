@@ -86,7 +86,10 @@ func TestNoArmSkipsForAMissingPairOnItsOwn(t *testing.T) {
 	// once, +1 on d4d-1's 44.
 	// 46 at R12 d4d-2, re-cut onto v0.1.77: the shrunk diagnosis arm guards the
 	// pair once more, +1 on d5 part 2's 45.
-	const want = 46
+	// 47 at R12 d6 part 3, re-cut onto v0.1.78: tests/run/diagnosereproduce_test.go
+	// drives the shrunk diagnosis's reproduction check through a real browser
+	// and guards the pair once, +1 on d4d-2's 46.
+	const want = 47
 	if sites != want {
 		t.Fatalf("%d browser arm(s) call internal/pair, want %d: an arm was added or removed "+
 			"without this figure, or lost its guard", sites, want)

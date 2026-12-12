@@ -531,8 +531,12 @@ then never exits 0.
 shrink's verified final trace -- its reduced length, with the kinds it removed
 -- replayed once more on the shrink's restored clean world, checked to still
 reproduce, and recorded for the report alone. The walk is not captured, and
-the cover's mode reads `shrunk`. That replay is the flag's one extra cost; it
-prints nothing, so stdout is still the same run's without the flag. When there
+the cover's mode reads `shrunk`. Then the same trace is replayed ONCE MORE with
+capture off, and the two are compared: the cover's reproduction line reads
+`exactly`, `different` or `none`, and a timing section sets each step's action
+and capture time beside the other run's. Those two replays are the flag's extra
+cost; neither prints anything, so stdout is still the same run's without the
+flag. Under `--diagnose-full` the reproduction line reads `not checked`. When there
 is no shrunk run -- the walk found nothing, the shrink's gate did not
 reproduce, or it stopped at its candidate budget -- no report is written,
 stderr says which, and the walk is never substituted under the shrunk name;

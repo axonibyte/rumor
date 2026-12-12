@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"forge.axonibyte.com/axonibyte/rumor/internal/bindings"
+	webdriver "forge.axonibyte.com/axonibyte/rumor/internal/browser"
 	"forge.axonibyte.com/axonibyte/rumor/internal/decl"
 	"forge.axonibyte.com/axonibyte/rumor/internal/engine"
 	"forge.axonibyte.com/axonibyte/rumor/internal/platform"
@@ -307,38 +308,48 @@ func diagnoseShrunk(ctx context.Context, dir string, p schedule.Project, probes 
 		diag.notWritten = fmt.Sprintf("the shrink stopped at its budget of %d candidate(s) before a verified final trace, so there is no shrunk run", res.Budget)
 		return
 	}
-	var final schedule.Record
 	proj := p
-	v, err := shrink.Once(ctx, prov, cp, shrink.StatuteVerdict{Finding: want},
-		func(c context.Context) (shrink.Candidate, error) {
-			if reset != nil {
-				if rerr := reset(c); rerr != nil {
-					return shrink.Candidate{}, rerr
+	// replay is the shrink's verified final shape replayed once through
+	// shrink.Once -- restored to the clean checkpoint and checked -- with the
+	// given recorders attached for that replay alone. The report's replay and
+	// d6's capture-off replay are this one call with different recorders, so
+	// both sides of the reproduction check are the same proved trace, restored
+	// the same way (ratchet, coop r12.6/33).
+	replay := func(stamper schedule.Stamper, tr *wire.Transcript, attach, detach func()) (schedule.Record, shrink.Verdict, error) {
+		var final schedule.Record
+		v, err := shrink.Once(ctx, prov, cp, shrink.StatuteVerdict{Finding: want},
+			func(c context.Context) (shrink.Candidate, error) {
+				if reset != nil {
+					if rerr := reset(c); rerr != nil {
+						return shrink.Candidate{}, rerr
+					}
 				}
-			}
-			s, oerr := sessionNow()
-			if oerr != nil {
-				return shrink.Candidate{}, oerr
-			}
-			defer func() { _ = s.Close() }()
-			if len(probes) > 0 {
-				pr, qerr := quiesce.New(probes, s)
-				if qerr != nil {
-					return shrink.Candidate{}, qerr
+				s, oerr := sessionNow()
+				if oerr != nil {
+					return shrink.Candidate{}, oerr
 				}
-				proj.Prober = pr
-			}
-			s.Transcribe(diag.transcript)
-			diag.pickUp()
-			defer diag.putDown()
-			r, rerr := schedule.ReplayRecord(c, proj, s, schedule.Browser{Driver: br.Driver,
-				Recorder: diag.stamps, Transcript: diag.transcript}, seed, 1, res.Reduction.Steps, res.Kinds.Removed)
-			final = r
-			if rerr != nil || r.Finding == nil {
-				return shrink.Candidate{Steps: r.Steps, PendingOpen: r.PendingOpen}, rerr
-			}
-			return shrink.Candidate{Finding: *r.Finding, Steps: r.Steps, PendingOpen: r.PendingOpen}, nil
-		})
+				defer func() { _ = s.Close() }()
+				if len(probes) > 0 {
+					pr, qerr := quiesce.New(probes, s)
+					if qerr != nil {
+						return shrink.Candidate{}, qerr
+					}
+					proj.Prober = pr
+				}
+				s.Transcribe(tr)
+				attach()
+				defer detach()
+				r, rerr := schedule.ReplayRecord(c, proj, s, schedule.Browser{Driver: br.Driver,
+					Recorder: stamper, Transcript: tr}, seed, 1, res.Reduction.Steps, res.Kinds.Removed)
+				final = r
+				if rerr != nil || r.Finding == nil {
+					return shrink.Candidate{Steps: r.Steps, PendingOpen: r.PendingOpen}, rerr
+				}
+				return shrink.Candidate{Finding: *r.Finding, Steps: r.Steps, PendingOpen: r.PendingOpen}, nil
+			})
+		return final, v, err
+	}
+	final, v, err := replay(diag.stamps, diag.transcript, diag.pickUp, diag.putDown)
 	switch {
 	case err != nil:
 		diag.notWritten = "the shrunk trace could not be replayed for the report: " + err.Error()
@@ -348,6 +359,18 @@ func diagnoseShrunk(ctx context.Context, dir string, p schedule.Project, probes 
 		return
 	}
 	diag.meta.Mode = "shrunk"
+	// THE REPRODUCTION CHECK (R12 d6 part 3): the same proved shape replayed
+	// once more with capture OFF -- frameless and timed -- and compared with
+	// the report's capture-on replay. A replay that could not run leaves the
+	// cover "not checked", said on stderr; the report is written either way.
+	offRec := &webdriver.Recorder{NoFrames: true}
+	offStamps := &stepStamps{inner: offRec}
+	offFinal, _, offErr := replay(offStamps, nil, func() { diag.attach(offRec) }, func() { diag.attach(nil) })
+	if offErr != nil {
+		_, _ = fmt.Fprintf(stderr, "run: the reproduction check did not run: the capture-off replay failed: %v\n", offErr)
+	} else if cerr := diag.checkReproduction(dir, proj, final, offFinal, offRec, offStamps); cerr != nil {
+		_, _ = fmt.Fprintf(stderr, "run: the reproduction check did not run: %v\n", cerr)
+	}
 	if werr := diag.write(dir, proj, final, stderr); werr != nil {
 		diag.notWritten = werr.Error()
 	}
