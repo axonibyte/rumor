@@ -62,7 +62,7 @@
 # THE GO BINARY IS RESOLVED, NOT NAMED. rook's jail carries go1.25.14 and
 # go1.26.8 as `go125` and `go126` with NO bare `go` on PATH, which is the
 # FreeBSD ports convention; forge-01_jail's Go is not yet provisioned, so its
-# naming is unknown. Each step therefore resolves the first of go127, go126,
+# naming is unknown. Each step therefore resolves the first of go126, go127,
 # go125, go that exists -- the bare name LAST, because the first name found
 # wins (run 719) -- and FAILS NAMING ALL FOUR if none does. The resolver is
 # repeated per step rather than exported once, because carrying it between steps
@@ -162,7 +162,7 @@ jobs:
           for c in go126 go127 go125 go; do
             command -v "$c" >/dev/null 2>&1 && { GO="$c"; break; }
           done
-          test -n "$GO" || { echo "no go127, go126, go125 or go on PATH: this jail has no Go toolchain, which is a PROVISIONING finding and not a code one"; exit 1; }
+          test -n "$GO" || { echo "no go126, go127, go125 or go on PATH: this jail has no Go toolchain, which is a PROVISIONING finding and not a code one"; exit 1; }
           # GOTOOLCHAIN=local, AND IT IS A GATE NOT A PREFERENCE (ratchet
           # go-port/6, reproduced here). Under the default `auto`, a go
           # directive above the installed toolchain is SILENTLY SATISFIED by
@@ -245,7 +245,7 @@ jobs:
           for c in go126 go127 go125 go; do
             command -v "$c" >/dev/null 2>&1 && { GO="$c"; break; }
           done
-          test -n "$GO" || { echo "no go127, go126, go125 or go on PATH: PROVISIONING finding"; exit 1; }
+          test -n "$GO" || { echo "no go126, go127, go125 or go on PATH: PROVISIONING finding"; exit 1; }
           # See the build step for why this is a gate and not a preference.
           export GOTOOLCHAIN=local
           # AND THE CHOSEN TOOLCHAIN IS THE WHOLE ENVIRONMENT, NOT JUST $GO.
@@ -765,7 +765,7 @@ jobs:
           for c in gofmt126 gofmt127 gofmt125 gofmt; do
             command -v "$c" >/dev/null 2>&1 && { FMT="$c"; break; }
           done
-          test -n "$FMT" || { echo "no gofmt, gofmt127, gofmt126 or gofmt125 on PATH: PROVISIONING finding"; exit 1; }
+          test -n "$FMT" || { echo "no gofmt126, gofmt127, gofmt125 or gofmt on PATH: PROVISIONING finding"; exit 1; }
           # gofmt -l LISTS unformatted files and exits 0 either way, so the
           # status cannot be the gate -- the output is. This is the one step
           # whose verdict is a count rather than an rc, and that is why it is
@@ -786,7 +786,7 @@ jobs:
           for c in go126 go127 go125 go; do
             command -v "$c" >/dev/null 2>&1 && { GO="$c"; break; }
           done
-          test -n "$GO" || { echo "no go127, go126, go125 or go on PATH: PROVISIONING finding"; exit 1; }
+          test -n "$GO" || { echo "no go126, go127, go125 or go on PATH: PROVISIONING finding"; exit 1; }
           # See the build step for why this is a gate and not a preference.
           export GOTOOLCHAIN=local
           # AND THE CHOSEN TOOLCHAIN IS THE WHOLE ENVIRONMENT, NOT JUST $GO.
@@ -822,7 +822,7 @@ jobs:
           for c in go126 go127 go125 go; do
             command -v "$c" >/dev/null 2>&1 && { GO="$c"; break; }
           done
-          test -n "$GO" || { echo "no go127, go126, go125 or go on PATH: PROVISIONING finding"; exit 1; }
+          test -n "$GO" || { echo "no go126, go127, go125 or go on PATH: PROVISIONING finding"; exit 1; }
           # See the build step for why this is a gate and not a preference.
           export GOTOOLCHAIN=local
           # AND THE CHOSEN TOOLCHAIN IS THE WHOLE ENVIRONMENT, NOT JUST $GO.
@@ -861,7 +861,7 @@ jobs:
           for c in go126 go127 go125 go; do
             command -v "$c" >/dev/null 2>&1 && { GO="$c"; break; }
           done
-          test -n "$GO" || { echo "no go127, go126, go125 or go on PATH: PROVISIONING finding"; exit 1; }
+          test -n "$GO" || { echo "no go126, go127, go125 or go on PATH: PROVISIONING finding"; exit 1; }
           # See the build step for why this is a gate and not a preference.
           export GOTOOLCHAIN=local
           # AND THE CHOSEN TOOLCHAIN IS THE WHOLE ENVIRONMENT, NOT JUST $GO.
@@ -955,7 +955,7 @@ jobs:
           for c in go126 go127 go125 go; do
             command -v "$c" >/dev/null 2>&1 && { GO="$c"; break; }
           done
-          test -n "$GO" || { echo "no go127, go126, go125 or go on PATH: PROVISIONING finding"; exit 1; }
+          test -n "$GO" || { echo "no go126, go127, go125 or go on PATH: PROVISIONING finding"; exit 1; }
           # See the build step for why this is a gate and not a preference.
           export GOTOOLCHAIN=local
           # AND THE CHOSEN TOOLCHAIN IS THE WHOLE ENVIRONMENT, NOT JUST $GO.
@@ -1009,7 +1009,7 @@ jobs:
           for c in go126 go127 go125 go; do
             command -v "$c" >/dev/null 2>&1 && { GO="$c"; break; }
           done
-          test -n "$GO" || { echo "no go127, go126, go125 or go on PATH: PROVISIONING finding"; exit 1; }
+          test -n "$GO" || { echo "no go126, go127, go125 or go on PATH: PROVISIONING finding"; exit 1; }
           # See the build step for why this is a gate and not a preference.
           export GOTOOLCHAIN=local
           # AND THE CHOSEN TOOLCHAIN IS THE WHOLE ENVIRONMENT, NOT JUST $GO.
@@ -1198,7 +1198,7 @@ jobs:
           for c in go126 go127 go125 go; do
             command -v "$c" >/dev/null 2>&1 && { GO="$c"; break; }
           done
-          test -n "$GO" || { echo "no go127, go126, go125 or go on PATH: PROVISIONING finding"; exit 1; }
+          test -n "$GO" || { echo "no go126, go127, go125 or go on PATH: PROVISIONING finding"; exit 1; }
           # See the build step for why this is a gate and not a preference.
           export GOTOOLCHAIN=local
           # AND THE CHOSEN TOOLCHAIN IS THE WHOLE ENVIRONMENT, NOT JUST $GO.
@@ -1320,7 +1320,7 @@ jobs:
           for c in go126 go127 go125 go; do
             command -v "$c" >/dev/null 2>&1 && { GO="$c"; break; }
           done
-          test -n "$GO" || { echo "no go127, go126, go125 or go on PATH: PROVISIONING finding"; exit 1; }
+          test -n "$GO" || { echo "no go126, go127, go125 or go on PATH: PROVISIONING finding"; exit 1; }
           # See the build step for why this is a gate and not a preference.
           export GOTOOLCHAIN=local
           # AND THE CHOSEN TOOLCHAIN IS THE WHOLE ENVIRONMENT, NOT JUST $GO.
