@@ -82,6 +82,13 @@ func TestADiagnosisIsWrittenFromTheWalkAndChangesNothingItDoes(t *testing.T) {
 		"<p>the statute says ",
 		"request: ",
 		`<img src="data:image/png;base64,`,
+		// THE VERDICT IS PAIRED WITH THE OBSERVATION IT JUDGED (d4d-2 iii):
+		// seed 7's finding is viewer_1's count read as absent, judged a bug,
+		// beside a healthy read judged consistent -- the reader sees which
+		// observation the statute called wrong, where "expected <nil>" once
+		// stood (rook's readability read, coop r12.4/54).
+		"<div>count: observed absent: the page did not carry it, judged: bug</div>",
+		"<div>count: observed 0, judged: consistent</div>",
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the report lacks %q", want)

@@ -1585,6 +1585,15 @@ func periodFor(p platform.Platform, profile string) int {
 // (schedule.ActorWatch, error)".
 type watchingDriver struct{ *webdriver.Driver }
 
+// ReadHandled is the driver's ReadObserved with the handle as an int, so the
+// walk -- which does not import internal/browser -- can pair the verdict it
+// reaches with the observation captured (schedule.HandleReader; R12 d4d-2).
+func (d watchingDriver) ReadHandled(ctx context.Context, actor, base, page, element, token string) (
+	string, int, bool, int, error) {
+	text, children, present, h, err := d.ReadObserved(ctx, actor, base, page, element, token)
+	return text, children, present, int(h), err
+}
+
 func (d watchingDriver) WatchFor(ctx context.Context, actor, token string) (schedule.ActorWatch, error) {
 	w, err := d.Driver.WatchFor(ctx, actor, token)
 	if err != nil {

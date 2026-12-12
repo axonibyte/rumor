@@ -706,27 +706,27 @@ func TestAnObservationPairsWithItsOwnExpectation(t *testing.T) {
 	}
 	// Paired out of order on purpose: pairing by time would put "late" on the
 	// second read; pairing by identity puts each where it was meant.
-	if err := r.Expect(second, "late"); err != nil {
+	if err := r.Judge(second, "late"); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.Expect(first, "early"); err != nil {
+	if err := r.Judge(first, "early"); err != nil {
 		t.Fatal(err)
 	}
 	if len(r.Steps) != 3 || r.Steps[0].Kind != "observe" || r.Steps[0].Selector != "#status" {
 		t.Fatalf("observations captured as %+v", r.Steps)
 	}
 	o1, o2, o3 := r.Steps[0].UIObservations, r.Steps[1].UIObservations, r.Steps[2].UIObservations
-	if len(o1) != 1 || o1[0].Observed != "ready" || o1[0].Expected != "early" ||
-		len(o2) != 1 || o2[0].Observed != "ready" || o2[0].Expected != "late" {
+	if len(o1) != 1 || o1[0].Observed != "ready" || o1[0].Judged != "early" ||
+		len(o2) != 1 || o2[0].Observed != "ready" || o2[0].Judged != "late" {
 		t.Errorf("the two reads of #status pair as %+v and %+v", o1, o2)
 	}
-	if len(o3) != 1 || o3[0].Observed != nil || o3[0].Expected != nil {
+	if len(o3) != 1 || o3[0].Observed != nil || o3[0].Judged != nil {
 		t.Errorf("an absent element reads %+v, want observed and expected null", o3)
 	}
-	if err := r.Expect(first, "again"); err == nil || !strings.Contains(err.Error(), "already carries") {
+	if err := r.Judge(first, "again"); err == nil || !strings.Contains(err.Error(), "already carries") {
 		t.Errorf("a second pairing was not refused: %v", err)
 	}
-	if err := r.Expect(ObsHandle(99), 1); err == nil || !strings.Contains(err.Error(), "no captured observation") {
+	if err := r.Judge(ObsHandle(99), 1); err == nil || !strings.Contains(err.Error(), "no captured observation") {
 		t.Errorf("an unknown handle was not refused: %v", err)
 	}
 	if r.Steps[0].After.PNG == "" || r.Steps[0].Before.HTML == "" {

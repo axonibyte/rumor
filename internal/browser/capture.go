@@ -135,7 +135,8 @@ type StepCapture struct {
 	// never told a step was clean when nobody was listening (R12 d1b).
 	//
 	// UIObservations is, for an "observe" step, what the page read beside
-	// what the engine expected (Recorder.Expect); empty for a flow step.
+	// the verdict the engine reached on it (Recorder.Judge); empty for a flow
+	// step.
 	NetworkFaults  []NetworkFault  `json:"network_faults"`
 	UIObservations []UIObservation `json:"ui_observations"`
 	// Realms is every document first placed at this step's capture
@@ -164,17 +165,19 @@ type NetworkFault struct {
 	Unknown  bool   `json:"unknown,omitempty"`
 }
 
-// UIObservation is one `ui` observation: what the page read beside what the
-// engine expected. Observed is the element's text, or null when the page did
-// not carry the element -- absent, which is not the same as empty. Expected is
-// null until the engine pairs it (Recorder.Expect).
+// UIObservation is one `ui` observation: what the page read beside the verdict
+// the engine reached on it. Observed is the element's text, or null when the
+// page did not carry the element -- absent, which is not the same as empty.
+// Judged is the verdict ("consistent", "bug"), null until the engine judges
+// that observation (Recorder.Judge) -- and null for good when no check ever
+// judged it. It is never a value the page should have shown (R12 d4d-2 iii).
 type UIObservation struct {
 	// ID is the handle ReadObserved answered for this observation, so the
-	// engine's expected value pairs with it by identity (Recorder.Expect).
+	// engine's verdict pairs with it by identity (Recorder.Judge).
 	ID       int    `json:"id"`
 	Element  string `json:"element"`
 	Observed any    `json:"observed"`
-	Expected any    `json:"expected"`
+	Judged   any    `json:"judged"`
 }
 
 // WaitSays is the wait as a reader is told it: "none" for a step that waited
@@ -272,11 +275,13 @@ func (d *Driver) Record(r *Recorder) {
 // was latest (rook, coop r12.1/25). Zero names nothing.
 type ObsHandle int
 
-// Expect pairs the value the engine expected with the observation h names,
-// which only the engine knows, and only after it has judged (the walk calls
-// it, d4). A handle no captured observation carries, or one already paired,
-// is refused by name: a second pairing would overwrite the first silently.
-func (r *Recorder) Expect(h ObsHandle, expected any) error {
+// Judge pairs the VERDICT the engine reached on the observation h names --
+// "consistent", "bug" -- which only the engine knows, and only after it has
+// judged (the walk calls it, R12 d4d-2). It is a verdict and not a value the
+// page should have shown, so it is named Judged and never Expected (ratchet,
+// coop r12.4/70). A handle no captured observation carries, or one already
+// judged, is refused by name: a second would overwrite the first silently.
+func (r *Recorder) Judge(h ObsHandle, verdict any) error {
 	if r.paired == nil {
 		r.paired = map[ObsHandle]bool{}
 	}
@@ -287,16 +292,16 @@ func (r *Recorder) Expect(h ObsHandle, expected any) error {
 				continue
 			}
 			if r.paired[h] {
-				return fmt.Errorf("observation %d already carries its expected value; a second Expect "+
+				return fmt.Errorf("observation %d already carries its verdict; a second Judge "+
 					"would overwrite the engine's first answer", h)
 			}
-			obs[j].Expected = expected
+			obs[j].Judged = verdict
 			r.paired[h] = true
 			return nil
 		}
 	}
 	return fmt.Errorf("no captured observation carries handle %d, so there is nothing to pair the "+
-		"expected value with", h)
+		"verdict with", h)
 }
 
 // rectScript reads, in the CURRENT browsing context and its open shadow roots,

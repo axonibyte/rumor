@@ -338,7 +338,7 @@ func TestEveryBlockOfThePageReadsItsValue(t *testing.T) {
 	in.API[0].Value.Error = "WIRE-ERROR-29"
 	in.API[0].Value.Args = map[string]any{"title": "ARG-TITLE"}
 	in.Steps[0].NetworkFaults = []browser.NetworkFault{{Kind: "http", Status: 503, Text: "FAULT-TEXT"}}
-	in.Steps[0].UIObservations = []browser.UIObservation{{Element: "#seat-total", Observed: 3, Expected: 4}}
+	in.Steps[0].UIObservations = []browser.UIObservation{{Element: "#seat-total", Observed: 3, Judged: "bug"}}
 	in.Meta.Venire = &[]string{"alice", "dana"}
 	in.Meta.Platform = str("PLATFORM-TOML-63")
 	in.Meta.Bindings = str("BINDINGS-58")
@@ -380,7 +380,7 @@ func TestEveryBlockOfThePageReadsItsValue(t *testing.T) {
 		"before image":       `alt="before"><figcaption>before: full capture`,
 		"before snapshot":    `before: full capture -- <a href="frames/0001-before.html">DOM snapshot</a></figcaption>`,
 		"direct":             "<td>doc.count</td><td>doc.published</td><td>1</td>",
-		"ui observation":     "#seat-total: observed 3, expected 4",
+		"ui observation":     "#seat-total: observed 3, judged: bug",
 		"actors":             `">dana</h3><p><a href="#entry-`,
 		"venire":             "<h3>venire</h3><p>alice, dana</p>",
 		"platform":           "<h3>platform.toml</h3><pre>PLATFORM-TOML-63</pre>",
@@ -520,7 +520,7 @@ func TestAbsentUnpairedAndObservedReadInWords(t *testing.T) {
 		AfterFrames: []ActorFrame{{Actor: "dana", Step: 0, Frame: browser.Frame{PNG: "0009-after.png"}}}}}
 	page := renderString(t, r, dir)
 	for _, want := range []string{
-		"<div>count: observed absent: the page did not carry it, expected not judged against an expected value</div>",
+		"<div>count: observed absent: the page did not carry it, not judged</div>",
 		"<div>observed count on <code>#count</code></div>",
 		`alt="dana after an observation"`,
 		"dana</span>, after an observation: full capture",
