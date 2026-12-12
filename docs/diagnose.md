@@ -162,8 +162,18 @@ A frame with no file always says why in its note -- capture off, a hang, a
 withheld screenshot -- so an empty frame with an empty note never reaches a
 report.
 
-The replay itself is run by the command line (d4); until then the comparison,
-the timings and the fixture are what d6 provides.
+**`rumor run --diagnose DIR` runs the check** (the shrunk default; d6 part 3,
+`cmd/rumor/shrink.go`). After the report's own replay of the shrink's verified
+final shape, the same shape is replayed once more through the same restore,
+with capture OFF -- frameless, timed, writing nothing into `DIR/frames/` -- and
+the two are compared: the cover's reproduction row, and the per-action timing
+table with the capture-off replay as the original and the report's replay
+beside it. Both replays' findings are keyed by the same report build, so a
+difference is the run's and not the keying's. It is one more replay per
+diagnosis, and it prints nothing to stdout. A capture-off replay that could
+not run leaves the cover "not checked" and says so on stderr; the report is
+written either way. Under `--diagnose-full` the cover reads "not checked": the
+walk would have to be replayed on a restored world, and that is not built.
 
 ## The PDF
 

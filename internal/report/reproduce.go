@@ -259,3 +259,12 @@ func SideBySide(original, replay []browser.StepCapture) []TimingRow {
 	}
 	return rows
 }
+
+// Keys is a report's findings as the reproduction check keys them.
+func Keys(fs []Finding) []FindingKey {
+	out := make([]FindingKey, 0, len(fs))
+	for _, f := range fs {
+		out = append(out, FindingKey{Rule: f.Rule, Actor: f.Actor, Position: f.Position})
+	}
+	return out
+}

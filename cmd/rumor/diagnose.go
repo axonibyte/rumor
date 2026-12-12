@@ -42,6 +42,11 @@ type diagnosis struct {
 	// pdf prints report.html to report.pdf beside it (--diagnose-format pdf,
 	// R12 d5), through the same started browser.
 	pdf bool
+	// reproduction and timings are d6's reproduction check, set by
+	// checkReproduction before write and nil until it runs: the cover then
+	// reads "not checked" and no timing section is drawn.
+	reproduction *report.Reproduction
+	timings      []report.TimingRow
 	// full reports the walk as run (--diagnose-full); otherwise the report is
 	// of the shrink's verified final replay, and the walk is not captured.
 	full bool
@@ -220,6 +225,57 @@ func (g *diagnosis) input(dir string, p schedule.Project, rec schedule.Record) (
 // pickUp attaches the recorder to the driver: before the walk under
 // --diagnose-full, and before the shrink's final replay otherwise -- never
 // both, so the frames are only ever of the run the report is of.
+// attach puts r on the driver, or takes the recorder off with nil.
+func (g *diagnosis) attach(r *webdriver.Recorder) {
+	if g.driver != nil {
+		g.driver.Record(r)
+	}
+}
+
+// keysOf is a replay's findings as the report keys them -- built through the
+// same input and report.Build as the report itself, with that replay's own
+// recorder and stamps, so both sides of the comparison are keyed by one rule.
+func (g *diagnosis) keysOf(dir string, p schedule.Project, rec schedule.Record,
+	recorder *webdriver.Recorder, stamps *stepStamps) ([]report.FindingKey, error) {
+	shadow := *g
+	shadow.recorder, shadow.stamps, shadow.transcript = recorder, stamps, &wire.Transcript{}
+	in, err := shadow.input(dir, p, rec)
+	if err != nil {
+		return nil, err
+	}
+	r, err := report.Build(in)
+	if err != nil {
+		return nil, err
+	}
+	return report.Keys(r.Findings), nil
+}
+
+// checkReproduction compares the report's capture-on replay (on, recorded by
+// g's own recorder) with the capture-off replay (off) and sets the cover's
+// reproduction and the side-by-side timings (R12 d6 part 3). The reported
+// finding stands as the walk's for CheckReplays, so two empty replays could
+// never read "exactly".
+func (g *diagnosis) checkReproduction(dir string, p schedule.Project, on, off schedule.Record,
+	offRec *webdriver.Recorder, offStamps *stepStamps) error {
+	onKeys, err := g.keysOf(dir, p, on, g.recorder, g.stamps)
+	if err != nil {
+		return err
+	}
+	offKeys, err := g.keysOf(dir, p, off, offRec, offStamps)
+	if err != nil {
+		return err
+	}
+	rep := report.CheckReplays(onKeys, report.ReproductionRun{Findings: offKeys},
+		report.ReproductionRun{Findings: onKeys, Captured: g.recorder != nil && g.driver != nil})
+	g.reproduction = &rep
+	var onSteps []webdriver.StepCapture
+	if g.recorder != nil {
+		onSteps = g.recorder.Steps
+	}
+	g.timings = report.SideBySide(offRec.Steps, onSteps)
+	return nil
+}
+
 func (g *diagnosis) pickUp() {
 	if g.driver != nil {
 		g.driver.Record(g.recorder)
@@ -245,6 +301,12 @@ func (g *diagnosis) write(dir string, p schedule.Project, rec schedule.Record, s
 	r, err := report.Build(in)
 	if err != nil {
 		return err
+	}
+	if g.reproduction != nil {
+		r.Cover.Reproduction = g.reproduction
+	}
+	if g.timings != nil {
+		r.Timings = g.timings
 	}
 	path := filepath.Join(g.out, "report.html")
 	f, err := os.Create(path)

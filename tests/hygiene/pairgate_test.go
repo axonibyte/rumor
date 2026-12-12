@@ -83,7 +83,10 @@ func TestNoArmSkipsForAMissingPairOnItsOwn(t *testing.T) {
 	// 1), and 43 at R12 d4d-2 on its own branch (41 + d4d-1's 1 + the shrunk
 	// diagnosis arm's 1). 46 at their merge, the SUM of every arm once:
 	// 41 + 2 (d5) + 1 (d4d-1) + 1 (d5 part 2) + 1 (d4d-2).
-	const want = 46
+	// 47 at R12 d6 part 3: tests/run/diagnosereproduce_test.go drives the
+	// shrunk diagnosis's reproduction check through a real browser and guards
+	// the pair once, +1, raised with the arm.
+	const want = 47
 	if sites != want {
 		t.Fatalf("%d browser arm(s) call internal/pair, want %d: an arm was added or removed "+
 			"without this figure, or lost its guard", sites, want)
