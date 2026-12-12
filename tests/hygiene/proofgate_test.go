@@ -182,7 +182,14 @@ func TestEveryProofLineGoesThroughTheHelper(t *testing.T) {
 	// frame file was indexed. One added, none removed.
 	// 242 -> 243 is R12 d4d-2's shrunk diagnosis arm: one PROOF line saying
 	// the report was shrunk, stdout byte-equal and the frames one run's.
-	const sitesInTrackedTests = 243
+	// 243 -> 244 is the arm that pairs every resolver with its own failure
+	// message. When go126 took the lead (main/1016) every loop moved and the
+	// messages did not: nine GO messages went on naming go127 first, and the
+	// gofmt message still named the order from before run 719. The three
+	// resolver arms above were green through it, because each reads the loop
+	// and none reads the line printed when the loop finds nothing (quill, coop
+	// main/1336; fable's ruling, main/1351).
+	const sitesInTrackedTests = 244
 	if sites != sitesInTrackedTests {
 		t.Errorf("%d call(s) of the helper in tracked test files, want %d: if that is "+
 			"deliberate, move the literal with it; if not, PROOF lines have been lost",

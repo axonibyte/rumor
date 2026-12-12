@@ -391,3 +391,99 @@ func TestEveryResolvedToolchainIsAlsoTheBareNameInItsStep(t *testing.T) {
 	proof.Logf(t, "PROOF all %d toolchain resolution(s) in ci.yml put the chosen toolchain's own "+
 		"GOROOT/bin first on PATH, derived from that $GO, so no step sees two Gos", resolutions)
 }
+
+// TestEveryResolverFailureNamesItsOwnOrder is the fourth arm, and it reads the
+// one line of each resolver the other three never look at: the message printed
+// when no name in the loop is on PATH.
+//
+// THE MESSAGE WAS LEFT BEHIND WHEN THE ORDER MOVED. On 2026-11-18 go126 took the
+// lead from go127 (coop main/1016) and every GO loop changed, while all nine GO
+// failure messages went on saying "no go127, go126, go125 or go" -- quill found
+// three of them (coop main/1336), rook counted nine (main/1350), and THIS ARM,
+// written before any was fixed, found a tenth: the gofmt resolver's message
+// still named "gofmt, gofmt127, gofmt126 or gofmt125", the order from before run
+// 719 put the bare name last. The other three arms were green through all of it,
+// because they check what a loop does and the message is not part of the loop.
+//
+// A STALE MESSAGE MISLEADS EXACTLY THE READER WHO NEEDS IT: it prints only on a
+// runner with no Go at all, which is a provisioning failure, and the person
+// provisioning the runner reads it to learn which name CI looks for first.
+//
+// SO THE RULE IS AN EXACT PAIRING. Every resolver's message must name the loop's
+// own names in the loop's own order, as "no A, B, C or D on PATH". The message is
+// derived from the line after the loop, never from a list in this file, so the
+// expectation cannot agree with itself (tests/hygiene's own rule).
+func TestEveryResolverFailureNamesItsOwnOrder(t *testing.T) {
+	failure := regexp.MustCompile(`test -n "\$(GO|FMT)" \|\| \{ echo "no (.+?) on PATH`)
+	anyFailure := regexp.MustCompile(`echo "no .+? on PATH`)
+	lines := ciLines(t)
+
+	sites, paired := 0, 0
+	for i := 0; i+1 < len(lines); i++ {
+		loop := resolverLoop.FindStringSubmatch(lines[i])
+		if loop == nil {
+			continue
+		}
+		pick := resolverPick.FindStringSubmatch(lines[i+1])
+		if pick == nil {
+			continue // the version probe: it prints nothing on failure
+		}
+		sites++
+		names := strings.Fields(loop[1])
+
+		// The message sits after the loop's `done`; three lines is the shape
+		// every resolver in the file has, and a resolver whose message is
+		// further away is reported as unpaired rather than searched for.
+		var msg []string
+		at := 0
+		for j := i + 2; j < len(lines) && j <= i+3; j++ {
+			if m := failure.FindStringSubmatch(lines[j]); m != nil && m[1] == pick[1] {
+				msg, at = splitNames(m[2]), j+1
+				break
+			}
+		}
+		if msg == nil {
+			t.Errorf("ci.yml:%d resolves %s as %v, and no `test -n \"$%s\" || { echo \"no ... on PATH` "+
+				"follows within two lines of its loop: a resolver that fails silently, or whose "+
+				"message this arm cannot find, is one whose message it cannot check",
+				i+1, pick[1], names, pick[1])
+			continue
+		}
+		paired++
+		if strings.Join(msg, " ") != strings.Join(names, " ") {
+			t.Errorf("ci.yml:%d's failure message names %v, but its loop at ci.yml:%d tries %v: "+
+				"the message is read by whoever provisions a runner with no Go, to learn which "+
+				"name CI looks for FIRST, and this one tells them the wrong one",
+				at, msg, i+1, names)
+		}
+	}
+
+	// THE VACUITY GUARD COUNTS BOTH SIDES OF THE PAIRING FROM THE FILE. Every
+	// resolver must have been paired, and every "no ... on PATH" message in the
+	// file must belong to a resolver: a message this arm never reached is one a
+	// future order change can leave behind again.
+	messages := 0
+	for _, l := range lines {
+		messages += len(anyFailure.FindAllString(l, -1))
+	}
+	if sites == 0 || paired != sites || messages != paired {
+		t.Errorf("recognised %d resolver(s), paired %d with a failure message, and the file "+
+			"prints %d \"no ... on PATH\" message(s): all three must agree, or some message "+
+			"is one this arm cannot check", sites, paired, messages)
+	}
+	if !t.Failed() {
+		proof.Logf(t, "PROOF all %d resolver(s) in ci.yml print a failure message naming the "+
+			"loop's own names in the loop's own order", paired)
+	}
+}
+
+// splitNames reads "A, B, C or D" into [A B C D]. A message spelled any other
+// way yields a list that cannot equal the loop's, so it fails as a mismatch
+// rather than being skipped.
+func splitNames(s string) []string {
+	var out []string
+	for _, part := range strings.Split(s, ", ") {
+		out = append(out, strings.Split(part, " or ")...)
+	}
+	return out
+}
