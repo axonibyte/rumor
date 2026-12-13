@@ -1,0 +1,1147 @@
+package browser
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"image"
+	"image/png"
+	"math"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"forge.axonibyte.com/axonibyte/rumor/internal/pair"
+	"forge.axonibyte.com/axonibyte/rumor/internal/wire"
+)
+
+// The secrets a capture must never write. Each is planted a different way, so
+// one mask cannot pass for another.
+const (
+	capTok     = "tok-cap-55"
+	pwPlanted  = "PW-planted-7731"  // a password field's value attribute
+	pwTyped    = "PW-typed-9046"    // typed into a password field by a fill step
+	ssnPlanted = "SSN-planted-4410" // text of a declared sensitive selector
+)
+
+// capPages are the pages the capture arms drive. The SSN block is large and
+// painted in the sentinel colour so the screenshot arm can count its pixels.
+var capPages = map[string]string{
+	"/form": `<style>body{margin:0}#ssn{margin:0;width:300px;height:80px;background:` + sentinelCSS + `;color:#000;font-size:40px}</style>` +
+		`<p id="ssn">` + ssnPlanted + `</p><input type="password" id="pw" value="` + pwPlanted + `">` +
+		`<p id="status">ready</p>`,
+	"/framed": `<style>body{margin:0}iframe{border:0;width:300px;height:80px;display:block}</style>` +
+		`<iframe srcdoc="<style>html,body{margin:0;overflow:hidden}#ssn{margin:0;height:80px;background:` + sentinelCSS +
+		`;color:#000;font-size:40px}</style><p id=ssn>` + ssnPlanted + `</p>"></iframe>`,
+	"/edge": `<style>body{margin:0}#ssn{position:absolute;left:-120px;top:30px;margin:0;width:300px;height:80px;background:` +
+		sentinelCSS + `;color:#000;font-size:40px}</style><p id="ssn">` + ssnPlanted + `</p>`,
+	"/token": `<input value="` + capTok + `">`,
+	// A secret inside an open shadow root, where neither the page source nor a
+	// light-DOM walk reaches. The script carries it encoded, so the page source
+	// does not hold it as text -- a page whose own script holds a secret in the
+	// clear leaks it through no selector, and is not what this row measures.
+	"/shadowed": `<style>body{margin:0}</style><div id="host"></div><script>document.getElementById("host").attachShadow({mode:"open"}).innerHTML =` +
+		` '<style>.ssn{margin:0;width:300px;height:80px;background:` + sentinelCSS + `;color:#000;font-size:40px}</style><p id="ssn" class="ssn">' + atob("` + base64.StdEncoding.EncodeToString([]byte(ssnPlanted)) + `") + '</p>'</script>`,
+	// A page that logs an error and fetches a missing path on load: a console
+	// fault the watchdog counts, and a 404 it does not.
+	"/faulty": `<p id="status">ready</p><script>console.error("page-faulty"); fetch("/nothing-here")</script>`,
+	// A page whose own fetch answers 500 a moment after load, so it lands
+	// around the capture of the step that loaded it.
+	"/fivehundred": `<p id="status">ready</p><script>setTimeout(() => fetch("/boom"), 20)</script>`,
+	// A page whose geometry reads log a console error -- as a throwing or
+	// instrumented getter would -- and which logs one of its own on load.
+	"/fleeting": fleetingPage,
+	"/noisy": `<p id="ssn">` + ssnPlanted + `</p><script>const g = Element.prototype.getBoundingClientRect;` +
+		`Element.prototype.getBoundingClientRect = function () { console.error("capture-provoked"); return g.call(this); };` +
+		`console.error("page-own");</script>`,
+}
+
+// capSession starts the real pair against capPages, skipping by name where the
+// pair is absent, as every browser-side arm here does.
+func capSession(t *testing.T) (context.Context, *Driver, string) {
+	t.Helper()
+	driver, found := realDriver(t)
+	if !found {
+		pair.Missing(t, "no chromedriver on PATH: a capture needs a page")
+	}
+	browserBin, bfound := realBrowser(t)
+	if !bfound {
+		pair.Missing(t, "no chromium on PATH")
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/boom" {
+			http.Error(w, "boom", http.StatusInternalServerError)
+			return
+		}
+		body, ok := capPages[r.URL.Path]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		page(w, body)
+	}))
+	t.Cleanup(srv.Close)
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	t.Cleanup(cancel)
+	d, err := Start(ctx, driver, browserBin, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Close(context.Background()) })
+	return ctx, d, srv.URL
+}
+
+func flowOf(action string, steps ...map[string]any) wire.FlowRequest {
+	return wire.FlowRequest{Action: action, Steps: steps}
+}
+
+func nav(to string) map[string]any { return map[string]any{"step": "navigate", "to": to} }
+
+// A PLANTED SECRET REACHES NO FILE THE CAPTURE WRITES -- the password field's
+// attribute, a password typed by the flow, and a declared selector's text --
+// and the page DID carry all three, read live before the assertion, so a page
+// that never held them cannot pass this.
+func TestAPlantedSecretReachesNoCaptureFile(t *testing.T) {
+	ctx, d, base := capSession(t)
+	dir := t.TempDir()
+	r := &Recorder{Dir: dir, Sensitive: []string{"#ssn"}, Screenshots: true}
+	d.Record(r)
+	resp, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("fill_pw",
+		nav("/form"),
+		map[string]any{"step": "fill", "field": "pw", "value": pwTyped},
+		map[string]any{"step": "wait", "until": "status"},
+	))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.Reached != 3 {
+		t.Fatalf("the flow reached %d of 3: the arm needs every step driven", resp.Reached)
+	}
+	d.Record(nil)
+	// THE PRECONDITION, FIRST: the live page holds every secret.
+	session, _ := d.SessionFor(ctx, "alice")
+	var live struct {
+		Value []any `json:"value"`
+	}
+	if err := d.call(ctx, http.MethodPost, "/session/"+session+"/execute/sync", map[string]any{
+		"script": `const p = document.getElementById("pw"); return [p.getAttribute("value"), p.value, document.getElementById("ssn").textContent]`,
+		"args":   []any{},
+	}, &live); err != nil {
+		t.Fatal(err)
+	}
+	// A fill APPENDS to what the field held, so the live value carries both.
+	typed, _ := live.Value[1].(string)
+	if len(live.Value) != 3 || live.Value[0] != pwPlanted || !strings.Contains(typed, pwTyped) ||
+		live.Value[2] != ssnPlanted {
+		t.Fatalf("the page does not hold the planted secrets, so this arm proves nothing: %v", live.Value)
+	}
+	if len(r.Steps) != 3 {
+		t.Fatalf("captured %d steps, want 3", len(r.Steps))
+	}
+	files, _ := os.ReadDir(dir)
+	var pngs, htmls int
+	for _, f := range files {
+		raw, err := os.ReadFile(filepath.Join(dir, f.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, secret := range []string{pwPlanted, pwTyped, ssnPlanted, capTok} {
+			if bytes.Contains(raw, []byte(secret)) {
+				t.Errorf("%s carries %q", f.Name(), secret)
+			}
+		}
+		switch filepath.Ext(f.Name()) {
+		case ".png":
+			pngs++
+		case ".html":
+			htmls++
+			// The navigate's before-frame is the blank page before /form.
+			if !strings.Contains(f.Name(), "step1-before") && !bytes.Contains(raw, []byte(Masked)) {
+				t.Errorf("%s masks nothing, though the page carries a declared selector and a password field", f.Name())
+			}
+		}
+	}
+	if htmls != 6 || pngs != 6 {
+		t.Errorf("wrote %d DOM snapshots and %d screenshots, want 6 of each (3 steps, before and after)", htmls, pngs)
+	}
+}
+
+// sentinelCSS is a colour used nowhere on the capture pages but behind a
+// secret, so "the secret is absent from the image" is a count of its pixels
+// and needs no OCR (rook, coop r12.1/7). It is not the outline's colour.
+const sentinelCSS = "#11c953"
+
+// THE SECRET LEAVES NO PIXEL IN THE SCREENSHOT, at device scale 1 and 2, in
+// the top document, inside a frame, and partly off-screen (quill, coop
+// r12.1/6). The assertion reads the IMAGE for the secret's own colour rather
+// than a rectangle our code chose, so wrong coordinates cannot pass as flat
+// pixels in the wrong place. The CONTROL is each page captured with nothing
+// declared, where the colour must be present: a page that never painted it
+// proves nothing.
+func TestTheSecretLeavesNoPixelInTheScreenshot(t *testing.T) {
+	for _, scale := range []string{"1", "2"} {
+		t.Run("scale"+scale, func(t *testing.T) {
+			ctx, d, base := capSession(t)
+			d.browserArgs = []string{"--force-device-scale-factor=" + scale}
+			for _, path := range []string{"/form", "/framed", "/edge", "/shadowed"} {
+				t.Run(strings.TrimPrefix(path, "/"), func(t *testing.T) {
+					masked := captureOne(t, ctx, d, base, path, []string{"#ssn"})
+					if want := map[string]float64{"1": 1, "2": 2}[scale]; masked.frame.Scale != want {
+						t.Fatalf("the capture ran at scale %v, not %v: this row does not drive the transform it names",
+							masked.frame.Scale, want)
+					}
+					unmasked := captureOne(t, ctx, d, base, path, nil)
+					// ONE CELL, BOTH COUNTS (quill, coop r12.1/8): the control
+					// must be large, or a page that never painted, a withheld
+					// PNG or an unpainted fixture reads green by doing nothing.
+					control, survived := greenish(t, unmasked.pngPath), greenish(t, masked.pngPath)
+					if control < 1000 || survived != 0 {
+						t.Errorf("secret-coloured pixels: %d survive the mask, %d in the unmasked control (want 0 and >= 1000; matches %+v)",
+							survived, control, masked.frame.Matches)
+					}
+				})
+			}
+		})
+	}
+}
+
+type captured struct {
+	frame   Frame
+	pngPath string
+}
+
+func captureOne(t *testing.T, ctx context.Context, d *Driver, base, path string, sensitive []string) captured {
+	t.Helper()
+	dir := t.TempDir()
+	r := &Recorder{Dir: dir, Sensitive: sensitive, Screenshots: true}
+	d.Record(r)
+	defer d.Record(nil)
+	if _, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("look", nav(path))); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Steps) != 1 || r.Steps[0].After.PNG == "" {
+		t.Fatalf("no after-screenshot: %+v", r.Steps)
+	}
+	return captured{r.Steps[0].After, filepath.Join(dir, r.Steps[0].After.PNG)}
+}
+
+// greenish counts the pixels whose green dominates red and blue -- the
+// sentinel and every antialiased blend of it with the page's black and white,
+// which an exact-colour count would miss at the very edge a wrong transform
+// leaves uncovered (quill, coop r12.1/8). Nothing else on the capture pages is
+// green: the mask is black and the outline is blue-dominant.
+func greenish(t *testing.T, path string) int {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := png.Decode(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	b := img.Bounds()
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			r, g, bl, _ := img.At(x, y).RGBA()
+			if int(g>>8) > int(r>>8)+40 && int(g>>8) > int(bl>>8)+40 {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// A PAGE CARRYING THE TOKEN WITHHOLDS ITS SCREENSHOT by Capture's own rule,
+// mask or no mask: the mask covers declared elements, and the token can be
+// anywhere. The DOM snapshot is still written, redacted.
+func TestATokenPageWithholdsItsScreenshot(t *testing.T) {
+	ctx, d, base := capSession(t)
+	dir := t.TempDir()
+	r := &Recorder{Dir: dir, Sensitive: []string{"#ssn"}, Screenshots: true}
+	d.Record(r)
+	defer d.Record(nil)
+	if _, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("look", nav("/token"))); err != nil {
+		t.Fatal(err)
+	}
+	after := r.Steps[0].After
+	if after.PNG != "" || !strings.Contains(after.Note, "withheld") {
+		t.Errorf("a page carrying the token kept its screenshot: png %q, note %q", after.PNG, after.Note)
+	}
+	if after.HTML == "" {
+		t.Errorf("the DOM snapshot was not written: %+v", after)
+	}
+	if _, err := os.Stat(filepath.Join(dir, strings.TrimSuffix(after.HTML, ".html")+".png")); err == nil {
+		t.Errorf("the token page's screenshot file was written anyway")
+	}
+}
+
+// A STEP THAT WAITS FOR NOTHING RECORDS "none", never a duration, and a wait
+// step records the one it measured; the JSON says null for the first, so the
+// report model cannot mistake absence for zero.
+func TestAStepWithNoWaitRecordsNone(t *testing.T) {
+	ctx, d, base := capSession(t)
+	r := &Recorder{Dir: t.TempDir()}
+	d.Record(r)
+	defer d.Record(nil)
+	if _, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("look",
+		nav("/form"), map[string]any{"step": "wait", "until": "status"})); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Steps) != 2 {
+		t.Fatalf("captured %d steps, want 2", len(r.Steps))
+	}
+	if r.Steps[0].Wait != nil || r.Steps[0].WaitSays() != "none" {
+		t.Errorf("a navigate records a wait: %+v, %q", r.Steps[0].Wait, r.Steps[0].WaitSays())
+	}
+	raw, _ := json.Marshal(r.Steps[0])
+	if !bytes.Contains(raw, []byte(`"wait":null`)) {
+		t.Errorf("a step with no wait does not say null in JSON: %s", raw)
+	}
+	w := r.Steps[1].Wait
+	if w == nil || !w.Met || w.Until != "status" || w.Duration <= 0 {
+		t.Errorf("the wait step's record is %+v", w)
+	}
+	if r.Steps[1].Selector != "#status" || r.Steps[0].Selector != "" {
+		t.Errorf("selectors read %q and %q", r.Steps[0].Selector, r.Steps[1].Selector)
+	}
+}
+
+// A SELECTOR THAT MATCHES NOTHING IS REPORTED, NOT REFUSED, and one the browser
+// cannot parse says so by name; neither stops the flow.
+func TestASelectorThatMatchesNothingIsReportedNotRefused(t *testing.T) {
+	ctx, d, base := capSession(t)
+	r := &Recorder{Dir: t.TempDir(), Sensitive: []string{"#absent", "[[bad"}, Screenshots: true}
+	d.Record(r)
+	defer d.Record(nil)
+	resp, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("look", nav("/form")))
+	if err != nil || resp.Reached != 1 {
+		t.Fatalf("the flow did not complete: %+v, %v", resp, err)
+	}
+	var absent, bad bool
+	for _, m := range r.Steps[0].After.Matches {
+		if m.Selector == "#absent" && m.Count == 0 && m.Invalid == "" {
+			absent = true
+		}
+		if m.Selector == "[[bad" && m.Invalid != "" {
+			bad = true
+		}
+	}
+	if !absent || !bad {
+		t.Errorf("the match report is %+v", r.Steps[0].After.Matches)
+	}
+	// AND THE TWO ARE APART AT THE TOP (rook, coop r12.1/29): a refused
+	// selector masked nothing anywhere, which is never honest, while an
+	// unmatched one can be.
+	f := r.Steps[0].After
+	if len(f.Unmatched) != 1 || f.Unmatched[0] != "#absent" {
+		t.Errorf("Unmatched is %q, want only the accepted selector that matched nothing", f.Unmatched)
+	}
+	if len(f.Invalid) != 1 || f.Invalid[0] != "[[bad" {
+		t.Errorf("Invalid is %q, want only the selector the browser refused", f.Invalid)
+	}
+}
+
+// A CAPTURE CALL THAT DOES NOT ANSWER IN TIME IS RECORDED AS A HANG, with a
+// hang file beside the frame, and the flow answers exactly what it answers
+// with no recorder at all. A bound of one nanosecond makes every call miss.
+func TestACaptureHangIsRecordedNotWaited(t *testing.T) {
+	ctx, d, base := capSession(t)
+	plain, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("look", nav("/form")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	r := &Recorder{Dir: dir, Screenshots: true, Bound: time.Nanosecond}
+	d.Record(r)
+	defer d.Record(nil)
+	got, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("look", nav("/form")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != plain {
+		t.Errorf("capturing changed the flow's answer: %+v, without %+v", got, plain)
+	}
+	f := r.Steps[0].Before
+	if !strings.Contains(f.Hang, "did not answer within") {
+		t.Errorf("no hang recorded: %+v", f)
+	}
+	if m, _ := filepath.Glob(filepath.Join(dir, "*.hang.txt")); len(m) == 0 {
+		t.Errorf("no hang file beside the frame")
+	}
+}
+
+// A RESUMED FLOW CAPTURES ONLY THE STEPS IT PERFORMS: the steps before From
+// were driven by the call that stopped, and capturing them again would show a
+// reader actions that did not happen twice.
+func TestAResumeCapturesOnlyTheStepsItPerforms(t *testing.T) {
+	ctx, d, base := capSession(t)
+	r := &Recorder{Dir: t.TempDir()}
+	d.Record(r)
+	defer d.Record(nil)
+	req := flowOf("look", nav("/form"), map[string]any{"step": "wait", "until": "status"})
+	req.From = 1
+	if _, _, err := d.Flow(ctx, "alice", base, capTok, req); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Steps) != 1 || r.Steps[0].Step != 2 {
+		t.Errorf("a resume at step 2 captured %+v", r.Steps)
+	}
+}
+
+// THE THREE QUIET PATHS ARE SAID IN ONE RECORD (quill, coop r12.1/4): a
+// selector that matched nothing, a hang, and the residue, all in one frame, so
+// a run that masked nothing and stalled cannot read as a clean capture. The
+// hang is placed on the screenshot alone, after the mask was read.
+func TestNothingMatchedAHangAndTheResidueAreAllSaid(t *testing.T) {
+	ctx, d, base := capSession(t)
+	r := &Recorder{Dir: t.TempDir(), Sensitive: []string{"#absent"}, Screenshots: true,
+		boundFor: func(what string) time.Duration {
+			if what == "taking the screenshot" {
+				return time.Nanosecond
+			}
+			return CaptureBound
+		}}
+	d.Record(r)
+	defer d.Record(nil)
+	if _, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("look", nav("/form"))); err != nil {
+		t.Fatal(err)
+	}
+	f := r.Steps[0].After
+	if len(f.Unmatched) != 1 || f.Unmatched[0] != "#absent" {
+		t.Errorf("the unmatched selector is not said: %+v", f.Unmatched)
+	}
+	if !strings.Contains(f.Hang, "taking the screenshot did not answer") {
+		t.Errorf("the hang is not said: %q", f.Hang)
+	}
+	if !strings.Contains(f.Residue, "closed shadow root") || !strings.Contains(f.Residue, "no frame's document") {
+		t.Errorf("the residue is not said: %q", f.Residue)
+	}
+	if f.PNG != "" {
+		t.Errorf("a screenshot is named although its call hung: %q", f.PNG)
+	}
+}
+
+// A SECRET IN AN OPEN SHADOW ROOT IS MASKED IN THE DOM SNAPSHOT TOO, which
+// carries the shadow content WebDriver hands the token check (rook, coop
+// r12.1/10), and the match is counted where it was found.
+func TestAShadowRootSecretIsMaskedInTheSnapshot(t *testing.T) {
+	ctx, d, base := capSession(t)
+	dir := t.TempDir()
+	r := &Recorder{Dir: dir, Sensitive: []string{".ssn"}}
+	d.Record(r)
+	defer d.Record(nil)
+	if _, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("look", nav("/shadowed"))); err != nil {
+		t.Fatal(err)
+	}
+	f := r.Steps[0].After
+	if f.HTML == "" {
+		t.Fatalf("no snapshot was written: %+v", f)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, f.HTML))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(raw, []byte(ssnPlanted)) || !bytes.Contains(raw, []byte(Masked)) {
+		t.Errorf("the shadow root's secret is not masked in the snapshot:\n%s", raw)
+	}
+	found := false
+	for _, m := range f.Matches {
+		if m.Selector == ".ssn" && strings.HasPrefix(m.Where, "shadow root") && m.Count == 1 {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("the match in the shadow root is not counted there: %+v", f.Matches)
+	}
+}
+
+// A FAULT THE CAPTURE PROVOKES IS NOT THE STEP'S, AND THE PAGE'S OWN STILL IS
+// (quill's C1, rook's ruling at coop r12.1/12). The page logs an error on load
+// and another whenever its geometry is read; after a captured step the watch
+// holds the first and not the second. Both halves in one cell: a bracket that
+// dropped everything would pass the first assertion alone.
+func TestACaptureProvokedFaultIsNotTheSteps(t *testing.T) {
+	ctx, d, base := capSession(t)
+	w, err := d.WatchFor(ctx, "alice", capTok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := w.Close(context.Background()); err != nil {
+			t.Errorf("closing the watch: %v", err)
+		}
+	}()
+	r := &Recorder{Dir: t.TempDir(), Sensitive: []string{"#ssn"}, Screenshots: true}
+	d.Record(r)
+	defer d.Record(nil)
+	if _, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("look", nav("/noisy"))); err != nil {
+		t.Fatal(err)
+	}
+	if r.Steps[0].After.Masked == 0 {
+		t.Fatalf("the capture read no geometry, so the getter never ran and this arm proves nothing: %+v", r.Steps[0].After)
+	}
+	faults, err := w.Since(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var own, provoked int
+	for _, f := range faults {
+		if strings.Contains(f.Text, "page-own") {
+			own++
+		}
+		if strings.Contains(f.Text, "capture-provoked") {
+			provoked++
+		}
+	}
+	if own == 0 || provoked != 0 {
+		t.Errorf("the step's faults hold %d of the page's own and %d the capture provoked (want >0 and 0): %v",
+			own, provoked, faults)
+	}
+	// AND THE CAPTURE'S SECOND BUFFER GETS THE SAME BRACKET (quill S2): the
+	// step's NetworkFaults carry the page's own error and not the provoked one.
+	var heardOwn, heardProvoked int
+	for _, f := range r.Steps[0].NetworkFaults {
+		if strings.Contains(f.Text, "page-own") {
+			heardOwn++
+		}
+		if strings.Contains(f.Text, "capture-provoked") {
+			heardProvoked++
+		}
+	}
+	if heardOwn == 0 || heardProvoked != 0 {
+		t.Errorf("NetworkFaults hold %d of the page's own and %d provoked (want >0 and 0): %+v",
+			heardOwn, heardProvoked, r.Steps[0].NetworkFaults)
+	}
+	// AND WHAT WAS HELD OUT IS SAID, on the frame that held it: a held error
+	// is never silently lost.
+	said := false
+	for _, f := range r.Steps[0].After.CaptureConsole {
+		if strings.Contains(f.Text, "capture-provoked") {
+			said = true
+		}
+	}
+	if !said {
+		t.Errorf("the held console error is not said on the frame: %+v", r.Steps[0].After.CaptureConsole)
+	}
+}
+
+// THE MASK FAILS CLOSED: a match whose markup is not in the text refuses the
+// snapshot by name, rather than writing a file with the match's contents still
+// in it. An inner match already replaced inside an outer one is the innocent
+// absence and passes. No live page produced a mismatch (chromedriver's source
+// and its outerHTML property agree), so this cell drives the decision directly.
+func TestTheMaskFailsClosedOnMarkupItCannotFind(t *testing.T) {
+	text := `<p id="a"><b>secret</b></p><i>other</i>`
+	got, err := applyMask(text, []maskHit{
+		{outer: `<b>secret</b>`, stand: `<b>[masked]</b>`},
+		{outer: `<p id="a"><b>secret</b></p>`, stand: `<p id="a">[masked]</p>`},
+	}, "the top document")
+	if err != nil || got != `<p id="a">[masked]</p><i>other</i>` {
+		t.Errorf("a nested match: %q, %v", got, err)
+	}
+	got, err = applyMask(text, []maskHit{{outer: `<p id="a"><b>SECRET</b></p>`, stand: `[masked]`}}, "the top document")
+	if err == nil || !strings.Contains(err.Error(), "refused rather than written with a hole") || got != "" {
+		t.Errorf("markup not in the text was not refused: %q, %v", got, err)
+	}
+}
+
+// THE MASK'S EDGES ROUND OUTWARD (quill, coop r12.1/27): a fractional box
+// expands to every device pixel it touches, at scale 1 and 2, and the clip
+// keeps it inside the image. No browser: the pixel arm's resolution is
+// between one and two pixels, so a one-pixel shrink is pinned here instead.
+func TestTheMaskRoundsOutward(t *testing.T) {
+	bounds := image.Rect(0, 0, 100, 100)
+	for _, row := range []struct {
+		b    box
+		dpr  float64
+		want image.Rectangle
+	}{
+		{box{0.4, 0.6, 10.2, 20.5}, 1, image.Rect(0, 0, 11, 21)},
+		{box{0.4, 0.6, 10.2, 20.5}, 2, image.Rect(0, 1, 21, 41)},
+		{box{90.5, 90.5, 120.1, 99.9}, 1, image.Rect(90, 90, 100, 100)},
+	} {
+		if got := pxRect(row.b, row.dpr, bounds); got != row.want {
+			t.Errorf("box %+v at scale %v is %v, want %v", row.b, row.dpr, got, row.want)
+		}
+	}
+}
+
+// A STEP HEARS EVERY NON-2XX RESPONSE AND CONSOLE ERROR, WHILE THE WATCHDOG
+// KEEPS ITS OWN 5XX RULE (R12 d1b). One cell holds both halves: the capture's
+// record carries the 404 and the console error, and the watchdog's Since holds
+// the console error and NOT the 404, so widening the capture cannot widen what
+// becomes a finding.
+func TestAStepHearsItsNon2xxWhileTheWatchdogKeeps5xx(t *testing.T) {
+	ctx, d, base := capSession(t)
+	w, err := d.WatchFor(ctx, "alice", capTok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := w.Close(context.Background()); err != nil {
+			t.Errorf("closing the watch: %v", err)
+		}
+	}()
+	r := &Recorder{Dir: t.TempDir()}
+	d.Record(r)
+	defer d.Record(nil)
+	if _, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("look",
+		nav("/faulty"), map[string]any{"step": "wait", "until": "status"})); err != nil {
+		t.Fatal(err)
+	}
+	var console, notFound int
+	for _, s := range r.Steps {
+		for _, f := range s.NetworkFaults {
+			if f.Kind == "console" && strings.Contains(f.Text, "page-faulty") {
+				console++
+			}
+			if f.Kind == "response" && f.Status == 404 && strings.Contains(f.Text, "/nothing-here") {
+				notFound++
+			}
+		}
+	}
+	if console == 0 || notFound == 0 {
+		t.Errorf("the steps heard %d console errors and %d 404s, want both: %+v", console, notFound, r.Steps)
+	}
+	faults, err := w.Since(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wdConsole, wd404 int
+	for _, f := range faults {
+		if f.Kind == "console" && strings.Contains(f.Text, "page-faulty") {
+			wdConsole++
+		}
+		if f.Kind == "response" && f.Status == 404 {
+			wd404++
+		}
+	}
+	if wdConsole == 0 || wd404 != 0 {
+		t.Errorf("the watchdog holds %d console errors and %d 404s (want >0 and 0): %v", wdConsole, wd404, faults)
+	}
+}
+
+// UNHEARD IS NOT QUIET: with no Watch a step's faults are null, with one on a
+// quiet page an empty list, and on a faulty page a populated one -- all three
+// told apart in the JSON, which no omitempty may collapse (quill S1).
+func TestAStepWithNoWatchIsUnheardNotQuiet(t *testing.T) {
+	ctx, d, base := capSession(t)
+	r := &Recorder{Dir: t.TempDir()}
+	d.Record(r)
+	defer d.Record(nil)
+	if _, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("look", nav("/form"))); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(r.Steps[0])
+	if r.Steps[0].NetworkFaults != nil || !bytes.Contains(raw, []byte(`"network_faults":null`)) {
+		t.Errorf("a step with no watch does not read unheard: %v, %s", r.Steps[0].NetworkFaults, raw)
+	}
+	w, err := d.WatchFor(ctx, "alice", capTok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := w.Close(context.Background()); err != nil {
+			t.Errorf("closing the watch: %v", err)
+		}
+	}()
+	if _, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("look", nav("/form"))); err != nil {
+		t.Fatal(err)
+	}
+	last := r.Steps[len(r.Steps)-1]
+	raw, _ = json.Marshal(last)
+	if last.NetworkFaults == nil || len(last.NetworkFaults) != 0 || !bytes.Contains(raw, []byte(`"network_faults":[]`)) {
+		t.Errorf("a heard quiet step does not read as an empty list: %v, %s", last.NetworkFaults, raw)
+	}
+	// AND THE THIRD STATE, in the same cell (quill S1): heard with faults is a
+	// populated list, so all three -- null, [] and populated -- survive JSON.
+	if _, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("look",
+		nav("/faulty"), map[string]any{"step": "wait", "until": "status"})); err != nil {
+		t.Fatal(err)
+	}
+	populated := false
+	for _, s := range r.Steps[len(r.Steps)-2:] {
+		raw, _ := json.Marshal(s)
+		if bytes.Contains(raw, []byte(`"network_faults":[{`)) {
+			populated = true
+		}
+	}
+	if !populated {
+		t.Errorf("no heard step with faults reads as a populated list in JSON")
+	}
+}
+
+// AN OBSERVATION IS CAPTURED AS ITS OWN STEP and its expected value pairs with
+// it BY IDENTITY (rook, coop r12.1/25): two reads of ONE element, each expected
+// differently, each pair with their own; an absent element reads null, not
+// empty; and an unknown handle or a second pairing is refused by name.
+func TestAnObservationPairsWithItsOwnExpectation(t *testing.T) {
+	ctx, d, base := capSession(t)
+	r := &Recorder{Dir: t.TempDir(), Screenshots: true}
+	d.Record(r)
+	defer d.Record(nil)
+	read := func(element string) (ObsHandle, bool) {
+		t.Helper()
+		_, _, present, h, err := d.ReadObserved(ctx, "alice", base, "/form", element, capTok)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return h, present
+	}
+	first, p1 := read("status")
+	second, p2 := read("status")
+	gone, p3 := read("absent")
+	if !p1 || !p2 || p3 || first == 0 || first == second || second == gone {
+		t.Fatalf("handles %d %d %d, present %v %v %v", first, second, gone, p1, p2, p3)
+	}
+	// Paired out of order on purpose: pairing by time would put "late" on the
+	// second read; pairing by identity puts each where it was meant.
+	if err := r.Expect(second, "late"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Expect(first, "early"); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Steps) != 3 || r.Steps[0].Kind != "observe" || r.Steps[0].Selector != "#status" {
+		t.Fatalf("observations captured as %+v", r.Steps)
+	}
+	o1, o2, o3 := r.Steps[0].UIObservations, r.Steps[1].UIObservations, r.Steps[2].UIObservations
+	if len(o1) != 1 || o1[0].Observed != "ready" || o1[0].Expected != "early" ||
+		len(o2) != 1 || o2[0].Observed != "ready" || o2[0].Expected != "late" {
+		t.Errorf("the two reads of #status pair as %+v and %+v", o1, o2)
+	}
+	if len(o3) != 1 || o3[0].Observed != nil || o3[0].Expected != nil {
+		t.Errorf("an absent element reads %+v, want observed and expected null", o3)
+	}
+	if err := r.Expect(first, "again"); err == nil || !strings.Contains(err.Error(), "already carries") {
+		t.Errorf("a second pairing was not refused: %v", err)
+	}
+	if err := r.Expect(ObsHandle(99), 1); err == nil || !strings.Contains(err.Error(), "no captured observation") {
+		t.Errorf("an unknown handle was not refused: %v", err)
+	}
+	if r.Steps[0].After.PNG == "" || r.Steps[0].Before.HTML == "" {
+		t.Errorf("the observation has no frames: %+v", r.Steps[0])
+	}
+}
+
+// TRAFFIC THAT LANDS BETWEEN STEPS BELONGS TO THE STEP BEFORE: a response the
+// page receives after a step's last boundary is attached to that step when
+// the next one starts, never dropped. Driven directly: the page fetches a
+// missing path after the flow ended, and the start-of-step hearing is called
+// until it lands.
+func TestLateTrafficJoinsThePreviousStep(t *testing.T) {
+	ctx, d, base := capSession(t)
+	w, err := d.WatchFor(ctx, "alice", capTok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := w.Close(context.Background()); err != nil {
+			t.Errorf("closing the watch: %v", err)
+		}
+	}()
+	r := &Recorder{Dir: t.TempDir()}
+	d.Record(r)
+	defer d.Record(nil)
+	if _, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("look", nav("/form"))); err != nil {
+		t.Fatal(err)
+	}
+	session, _ := d.SessionFor(ctx, "alice")
+	if err := d.call(ctx, http.MethodPost, "/session/"+session+"/execute/sync",
+		map[string]any{"script": `fetch("/late-arrival"); return 0`, "args": []any{}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	has := func() bool {
+		for _, f := range r.Steps[0].NetworkFaults {
+			if f.Status == 404 && strings.Contains(f.Text, "/late-arrival") {
+				return true
+			}
+		}
+		return false
+	}
+	for deadline := time.Now().Add(5 * time.Second); !has() && time.Now().Before(deadline); {
+		d.lateToPrevious(ctx, r, "alice", &StepCapture{})
+	}
+	if !has() {
+		t.Errorf("the late 404 was not attached to the step before it: %+v", r.Steps[0].NetworkFaults)
+	}
+}
+
+// A PAGE'S OWN 5XX IS NEVER LOST TO A CAPTURE: the page fetches a 500 just
+// after load, so it lands around the capture of that step; the watchdog still
+// holds it as its fault AND a captured step names it -- a capture makes no
+// request, so no response is ever bracketed out of either buffer. Driven at several delays, so whichever moment the
+// response lands in, it is kept.
+func TestAPages5xxIsNeverLostToACapture(t *testing.T) {
+	ctx, d, base := capSession(t)
+	w, err := d.WatchFor(ctx, "alice", capTok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := w.Close(context.Background()); err != nil {
+			t.Errorf("closing the watch: %v", err)
+		}
+	}()
+	r := &Recorder{Dir: t.TempDir(), Sensitive: []string{"#status"}, Screenshots: true}
+	d.Record(r)
+	defer d.Record(nil)
+	if _, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("look",
+		nav("/fivehundred"), map[string]any{"step": "wait", "until": "status"})); err != nil {
+		t.Fatal(err)
+	}
+	// THE 500 IS WAITED FOR, BOUNDED, rather than slept for: boundaries are
+	// taken until it is in hand or five seconds pass, and a duplicate would
+	// still be counted, so "exactly one" holds both ways.
+	var faults []Fault
+	n := 0
+	for deadline := time.Now().Add(5 * time.Second); n == 0 && time.Now().Before(deadline); {
+		got, err := w.Since(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		faults = append(faults, got...)
+		n = 0
+		for _, f := range faults {
+			if f.Kind == "response" && f.Status == 500 {
+				n++
+			}
+		}
+	}
+	if n != 1 {
+		t.Errorf("the watchdog holds %d 500s, want exactly 1: %v", n, faults)
+	}
+	// AND THE CAPTURE'S OWN RECORD NAMES IT (rook, coop r12.1/38): the 500 is
+	// in a step's NetworkFaults, attached as it lands -- late traffic joins
+	// the step before it -- so a capture never hides what the page answered.
+	named := func() bool {
+		for _, s := range r.Steps {
+			for _, f := range s.NetworkFaults {
+				if f.Kind == "response" && f.Status == 500 && strings.Contains(f.Text, "/boom") {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	for deadline := time.Now().Add(5 * time.Second); !named() && time.Now().Before(deadline); {
+		d.lateToPrevious(ctx, r, "alice", &StepCapture{})
+	}
+	if !named() {
+		t.Errorf("no captured step names the page's 500: %+v", r.Steps)
+	}
+}
+
+// A CAPTURE PLACES NO REALM: the document a captured navigation loads is still
+// reported by the walk's own next boundary (Window), so late-throw's
+// attribution of a console fault to the step whose document raised it holds
+// with capture on. A bracket built on Since -- which places realms -- would
+// consume the new document inside the capture and the walk would never hear
+// of it.
+func TestACapturePlacesNoRealm(t *testing.T) {
+	ctx, d, base := capSession(t)
+	w, err := d.WatchFor(ctx, "alice", capTok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := w.Close(context.Background()); err != nil {
+			t.Errorf("closing the watch: %v", err)
+		}
+	}()
+	if _, _, err := w.Window(ctx); err != nil { // the walk's boundary before the step
+		t.Fatal(err)
+	}
+	r := &Recorder{Dir: t.TempDir(), Sensitive: []string{"#ssn"}, Screenshots: true}
+	d.Record(r)
+	defer d.Record(nil)
+	if _, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("look", nav("/form"))); err != nil {
+		t.Fatal(err)
+	}
+	if r.Steps[0].After.Masked == 0 {
+		t.Fatalf("the capture laid no mask, so its bracket may not have run: %+v", r.Steps[0].After)
+	}
+	_, realms, err := w.Window(ctx) // the walk's boundary after the step
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(realms) == 0 {
+		t.Errorf("the walk's boundary after a captured navigation reports no new document: the capture placed it")
+	}
+}
+
+// A CAPTURED STEP IS TIMED, ITS ACTION APART FROM ITS FRAMES (R12 d6): both
+// figures present, and the action holds the wait but no frame -- so a wait
+// step's action is at least the wait it measured and is under the capture,
+// which on any box takes two frames of rendering, encoding and masking. An
+// observe step is timed too.
+func TestACapturedStepIsTimedActionApartFromCapture(t *testing.T) {
+	ctx, d, base := capSession(t)
+	// WARM FIRST, so opening the actor's session is not inside the flow timed
+	// below and the wall clock holds the steps alone.
+	if _, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("warm", nav("/form"))); err != nil {
+		t.Fatal(err)
+	}
+	r := &Recorder{Dir: t.TempDir(), Screenshots: true}
+	d.Record(r)
+	began := time.Now()
+	if _, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("timed", nav("/form"),
+		map[string]any{"step": "wait", "until": "status"})); err != nil {
+		t.Fatal(err)
+	}
+	wall := time.Since(began)
+	if _, _, _, _, err := d.ReadObserved(ctx, "alice", base, "/form", "status", capTok); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Steps) != 3 {
+		t.Fatalf("captured %d steps, want 3", len(r.Steps))
+	}
+	for _, s := range r.Steps {
+		if s.Timing == nil || s.Timing.Capture == nil || s.Timing.Action <= 0 || *s.Timing.Capture <= 0 {
+			t.Fatalf("step %d (%s) is not timed whole: %+v", s.Step, s.Kind, s.Timing)
+		}
+	}
+	// THE TIMINGS ACCOUNT FOR THE FLOW: each step's action plus its capture,
+	// summed, is most of the wall clock around the call. A capture that left
+	// a frame out would leave about half of it unaccounted for; what is left
+	// outside any step is the driver's bookkeeping between them.
+	var summed time.Duration
+	for _, s := range r.Steps[:2] {
+		summed += s.Timing.Action + *s.Timing.Capture
+	}
+	if summed < wall*3/4 || summed > wall {
+		t.Errorf("the two steps' timings sum to %v against a flow of %v", summed, wall)
+	}
+	framesSayWhy(t, r.Steps)
+	w := r.Steps[1]
+	if w.Wait == nil || w.Timing.Action < w.Wait.Duration {
+		t.Errorf("the wait step's action %v does not hold its wait %+v", w.Timing.Action, w.Wait)
+	}
+	// Outside its wait, a wait step's action is the driver's own bookkeeping,
+	// microseconds; ONE frame is half the capture. So what the action holds
+	// beyond the wait staying under a quarter of the capture rules out a frame
+	// inside it, on a fast box or a loaded one, without a figure tuned to this
+	// one.
+	if extra := w.Timing.Action - w.Wait.Duration; extra >= *w.Timing.Capture/4 {
+		t.Errorf("the wait step's action holds %v beyond its wait, against a capture of %v: a frame is being "+
+			"timed as the action", extra, *w.Timing.Capture)
+	}
+	raw, _ := json.Marshal(w)
+	if !regexp.MustCompile(`"timing":\{"action_ns":[1-9][0-9]*,"capture_ns":[1-9][0-9]*\}`).Match(raw) {
+		t.Errorf("the step's timing serialises as %s", raw)
+	}
+}
+
+// A RUN WITH ITS CAPTURE OFF IS STILL TIMED, AND SAYS IT TOOK NO FRAME: the
+// capture is null rather than zero, every frame carries the note, and nothing
+// is written. Both halves are asserted, the null in the json AND no file on
+// disk, because a frame that wrote a file and dropped its name would read off
+// the struct alone as not captured.
+func TestARunWithCaptureOffIsTimedAndTakesNoFrame(t *testing.T) {
+	ctx, d, base := capSession(t)
+	dir := t.TempDir()
+	r := &Recorder{Dir: dir, Screenshots: true, NoFrames: true}
+	d.Record(r)
+	if _, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("untimed", nav("/form"),
+		map[string]any{"step": "wait", "until": "status"})); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, _, err := d.ReadObserved(ctx, "alice", base, "/form", "status", capTok); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Steps) != 3 {
+		t.Fatalf("recorded %d steps with capture off, want 3", len(r.Steps))
+	}
+	for _, s := range r.Steps {
+		if s.Timing == nil || s.Timing.Action <= 0 || s.Timing.Capture != nil {
+			t.Errorf("step %d (%s) with capture off is timed %+v", s.Step, s.Kind, s.Timing)
+		}
+		for _, f := range []Frame{s.Before, s.After} {
+			if f.Note != "not captured: this run's capture was off" || f.HTML != "" || f.PNG != "" {
+				t.Errorf("step %d (%s) frame with capture off reads %+v", s.Step, s.Kind, f)
+			}
+		}
+		raw, _ := json.Marshal(s.Timing)
+		if !bytes.Contains(raw, []byte(`"capture_ns":null`)) {
+			t.Errorf("a capture that was off serialises as %s", raw)
+		}
+	}
+	framesSayWhy(t, r.Steps)
+	if ents, _ := os.ReadDir(dir); len(ents) != 0 {
+		t.Errorf("capture off wrote %d file(s), first %s", len(ents), ents[0].Name())
+	}
+}
+
+// fleetingMargin is how far inside each measured figure the fixture's timer
+// must sit, as a ratio: the figures are proxies for the gaps the timer races.
+const fleetingMargin = 1.5
+
+// fleetingPage is the latency fixture (R12 d6): its #go form is removed T
+// milliseconds after load, T read from the page's own `t` query, and kept
+// for good when there is none -- which is how the arm calibrates on the same
+// page. It is d6's own designed divergence and nothing of the phase's toy
+// defect.
+//
+// #go is a form whose submit button is the click's FIRST selector, so the
+// uncaptured click is one element lookup and not a miss and then a hit; its
+// submit is swallowed so the page stays put.
+const fleetingPage = `<form id="go" onsubmit="return false"><button type="submit">go</button></form>` +
+	`<script>const t = new URLSearchParams(location.search).get("t");` +
+	`if (t !== null) setTimeout(() => document.getElementById("go").remove(), Number(t));</script>`
+
+// fleetingT is the timer the fixture runs at, DERIVED IN THE RUN from what
+// this box measured rather than fixed (quill, coop r12.6/9: a constant held
+// only on boxes slow enough, so the arm's colour was the runner's). It is the
+// geometric mean of the uncaptured click times the margin and the
+// half-captures over the margin, which keeps both inequalities by
+// construction; ok is false when no T can.
+func fleetingT(uncaptured, halfCaptures time.Duration) (time.Duration, bool) {
+	lo := float64(uncaptured) * fleetingMargin
+	hi := float64(halfCaptures) / fleetingMargin
+	if lo >= hi {
+		return 0, false
+	}
+	return time.Duration(math.Sqrt(lo * hi)), true
+}
+
+// framesSayWhy is quill's invariant (coop r12.6/10): a frame with no file
+// SAYS why in its note, so an empty frame with an empty note -- a fourth
+// state no reader can classify -- never reaches a report.
+func framesSayWhy(t *testing.T, steps []StepCapture) {
+	t.Helper()
+	for _, s := range steps {
+		for _, f := range []Frame{s.Before, s.After} {
+			if f.HTML == "" && f.Note == "" {
+				t.Errorf("step %d (%s) has a frame with no file and no note: %+v", s.Step, s.Kind, f)
+			}
+		}
+	}
+}
+
+// THE LATENCY FIXTURE DIVERGES UNDER CAPTURE AND ONLY UNDER CAPTURE: one flow
+// -- open the page, click #go -- reaches both steps with its capture off and
+// stops at the click with it on, because the navigate's after frame and the
+// click's before frame take longer than the form lives.
+//
+// T IS DERIVED, THEN CHECKED. The arm first drives the flow on the page with
+// no timer, capture off and on, and reads the uncaptured click and the two
+// half-captures between navigate and click off part 1's timings; fleetingT
+// picks T between them. Then the fixture runs at that T, and its OWN figures
+// are held to the same margins (quill, coop r12.6/3): a box where no T exists,
+// or where the run drifted outside it, REFUSES by name with every figure and
+// gives no verdict about latency.
+//
+// WHAT IT DOES NOT PROVE: the report's verdict on the fixture's replay, which
+// waits on the replay path (d4). This proves the page diverges and why.
+func TestTheLatencyFixtureDivergesUnderCaptureAlone(t *testing.T) {
+	ctx, d, base := capSession(t)
+	drive := func(page string, r *Recorder, T time.Duration) wire.FlowResponse {
+		t.Helper()
+		d.Record(r)
+		defer d.Record(nil)
+		resp, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("fleeting", nav(page),
+			map[string]any{"step": "click", "target": "go"}))
+		// A STALE CLICK ON THE TIMED PAGE IS THE PREMISE FAILING, NOT A FAULT:
+		// the click found #go and the timer removed it before the click landed,
+		// so the uncaptured click took as long as T. Measured once, in a full
+		// gate beside another full gate on this box (coop r12.5), where it died
+		// as a raw error. It refuses by name with T instead, and gives no
+		// verdict about latency. NOT driven deterministically: the race is
+		// timing's, and no page here can lose it on demand.
+		if err != nil && T > 0 && isStale(err) {
+			t.Fatalf("THIS BOX DID NOT SATISFY THE FIXTURE'S PREMISE IN THE RUN, so no verdict on latency is "+
+				"given: at T=%v the click raced the form's timer and found it gone (%v)", T, err)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(r.Steps) != 2 {
+			t.Fatalf("recorded %d steps, want 2: %+v", len(r.Steps), r.Steps)
+		}
+		framesSayWhy(t, r.Steps)
+		return resp
+	}
+	// halfCaptures is the navigate's and the click's captures halved: the
+	// after frame of the one and the before frame of the other, which is what
+	// stands between the page loading and the click under capture.
+	halfCaptures := func(on *Recorder) time.Duration {
+		return (*on.Steps[0].Timing.Capture + *on.Steps[1].Timing.Capture) / 2
+	}
+	refuse := func(when string, T, uncaptured, between time.Duration) {
+		t.Fatalf("THIS BOX DID NOT SATISFY THE FIXTURE'S PREMISE %s, so no verdict on latency is given: T=%v "+
+			"needs the uncaptured click at most T/%v (measured %v) and the half-captures around it at least "+
+			"%vT (measured %v)", when, T, fleetingMargin, uncaptured, fleetingMargin, between)
+	}
+
+	// THE UNCAPTURED CLICK IS THE MEDIAN OF THREE (quill, coop r12.6/12): it is
+	// tens of milliseconds and noisy, and a spike in it can only shrink the
+	// window, so one slow sample was enough to refuse a box that fits. That is
+	// the one calibration refusal seen in ~25 runs, named from ten clean ones.
+	var clicks []time.Duration
+	for range 3 {
+		calOff := &Recorder{Dir: t.TempDir(), NoFrames: true}
+		drive("/fleeting", calOff, 0)
+		clicks = append(clicks, calOff.Steps[1].Timing.Action)
+	}
+	slices.Sort(clicks)
+	calOn := &Recorder{Dir: t.TempDir(), Screenshots: true}
+	drive("/fleeting", calOn, 0)
+	h0 := halfCaptures(calOn)
+	u0 := clicks[1]
+	T, ok := fleetingT(u0, h0)
+	t.Logf("calibrated: uncaptured clicks %v (median %v), half-captures %v -> T=%v", clicks, u0, h0, T)
+	if !ok {
+		refuse("WHEN CALIBRATED (no T fits)", T, u0, h0)
+	}
+
+	page := fmt.Sprintf("/fleeting?t=%d", T.Milliseconds())
+	off, on := &Recorder{Dir: t.TempDir(), NoFrames: true}, &Recorder{Dir: t.TempDir(), Screenshots: true}
+	offResp := drive(page, off, T)
+	onResp := drive(page, on, T)
+	u, h := off.Steps[1].Timing.Action, halfCaptures(on)
+	t.Logf("at T=%v: uncaptured click %v, half-captures %v", T, u, h)
+	if float64(u)*fleetingMargin > float64(T) || float64(h) < float64(T)*fleetingMargin {
+		refuse("IN THE RUN", T, u, h)
+	}
+	if offResp.Reached != 2 || offResp.Stopped != "" {
+		t.Errorf("with capture off the flow read %+v, want both steps reached", offResp)
+	}
+	if onResp.Reached != 1 || onResp.Stopped != wire.StopStep {
+		t.Errorf("with capture on the flow read %+v, want it stopped at the click", onResp)
+	}
+}
+
+// fleetingT FINDS A T INSIDE BOTH MARGINS OR NONE, on figures written here:
+// this box's (~90ms, ~400ms), quill's matrix (84ms, 230ms, its slowest click
+// beside its fastest capture), and two where no T fits.
+func TestFleetingTKeepsBothMarginsOrRefuses(t *testing.T) {
+	ms := time.Millisecond
+	for _, c := range []struct {
+		u, h time.Duration
+		ok   bool
+	}{
+		{90 * ms, 400 * ms, true},
+		{84 * ms, 230 * ms, true},
+		{100 * ms, 225 * ms, false}, // exactly margin squared apart: no room
+		{200 * ms, 150 * ms, false},
+	} {
+		T, ok := fleetingT(c.u, c.h)
+		if ok != c.ok {
+			t.Errorf("u=%v h=%v: ok=%v, want %v", c.u, c.h, ok, c.ok)
+			continue
+		}
+		if ok && (float64(c.u)*1.5 >= float64(T) || float64(T)*1.5 >= float64(c.h)) {
+			t.Errorf("u=%v h=%v: T=%v is not strictly inside both 1.5 margins", c.u, c.h, T)
+		}
+	}
+}

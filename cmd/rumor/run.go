@@ -1528,10 +1528,11 @@ func (p pageWatch) Window(ctx context.Context) ([]schedule.PageFault, []string, 
 
 // pageFault is the one conversion across the seam, a function so an arm can
 // hold it to every field the driver's Fault carries: Unplaced (coop r11/166)
-// was the fifth, and a field dropped here reaches the walk as its zero value
-// with nothing red.
+// was the fifth and Unknown (R12 d4a) the sixth, and a field dropped here
+// reaches the walk as its zero value with nothing red.
 func pageFault(f webdriver.Fault) schedule.PageFault {
-	return schedule.PageFault{Kind: f.Kind, Text: f.Text, Status: f.Status, Realm: f.Realm, Unplaced: f.Unplaced}
+	return schedule.PageFault{Kind: f.Kind, Text: f.Text, Status: f.Status, Realm: f.Realm, Unplaced: f.Unplaced,
+		Unknown: f.Unknown}
 }
 
 func (p pageWatch) Close(ctx context.Context) error { return p.w.Close(ctx) }

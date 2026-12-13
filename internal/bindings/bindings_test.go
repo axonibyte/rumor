@@ -474,11 +474,12 @@ func TestABareReservedTableIsPRESENTAndAnAbsentOneIsNIL(t *testing.T) {
 		t.Fatalf("the well-formed bindings are refused: %v", rep.Refusals)
 	}
 	for name, got := range map[string]map[string]any{
-		"clock":    rep.Bindings.Clock,
-		"quiesce":  rep.Bindings.Quiesce,
-		"deadline": rep.Bindings.Deadline,
-		"refusal":  rep.Bindings.Refusal,
-		"seeding":  rep.Bindings.Seeding,
+		"clock":     rep.Bindings.Clock,
+		"quiesce":   rep.Bindings.Quiesce,
+		"deadline":  rep.Bindings.Deadline,
+		"refusal":   rep.Bindings.Refusal,
+		"seeding":   rep.Bindings.Seeding,
+		"redaction": rep.Bindings.Redaction,
 	} {
 		if got != nil {
 			t.Errorf("[%s] is absent from the document and parsed to %#v, want nil: a "+
@@ -487,7 +488,7 @@ func TestABareReservedTableIsPRESENTAndAnAbsentOneIsNIL(t *testing.T) {
 	}
 
 	doc := wellFormed()
-	for _, k := range []string{"clock", "quiesce", "deadline", "refusal", "seeding"} {
+	for _, k := range []string{"clock", "quiesce", "deadline", "refusal", "seeding", "redaction"} {
 		doc[k] = map[string]any{}
 	}
 	rep = Parse(doc)
@@ -495,11 +496,12 @@ func TestABareReservedTableIsPRESENTAndAnAbsentOneIsNIL(t *testing.T) {
 		t.Fatalf("bare reserved tables are refused: %v", rep.Refusals)
 	}
 	for name, got := range map[string]map[string]any{
-		"clock":    rep.Bindings.Clock,
-		"quiesce":  rep.Bindings.Quiesce,
-		"deadline": rep.Bindings.Deadline,
-		"refusal":  rep.Bindings.Refusal,
-		"seeding":  rep.Bindings.Seeding,
+		"clock":     rep.Bindings.Clock,
+		"quiesce":   rep.Bindings.Quiesce,
+		"deadline":  rep.Bindings.Deadline,
+		"refusal":   rep.Bindings.Refusal,
+		"seeding":   rep.Bindings.Seeding,
+		"redaction": rep.Bindings.Redaction,
 	} {
 		if got == nil {
 			t.Errorf("a bare [%s] parsed to nil: a table with no keys is still a "+
@@ -519,6 +521,125 @@ func TestABareReservedTableIsPRESENTAndAnAbsentOneIsNIL(t *testing.T) {
 	}
 	if rep.Bindings.Probes != nil {
 		t.Errorf("a bare [quiesce] declares probes %#v", rep.Bindings.Probes)
+	}
+	if rep.Bindings.RedactionSensitive != nil {
+		t.Errorf("a bare [redaction] declares selectors %#v", rep.Bindings.RedactionSensitive)
+	}
+}
+
+// TestSensitiveSelectorsAreCarriedTypedAndTheTwoShapesDeclCannotSeeAreRefused,
+// R12 d7a (the epic's R11 Visual diagnosis). `[redaction].sensitive` is the
+// fifth typed key in a reserved table, and it takes `[refusal].message`'s shape
+// exactly: carried in order, a bare table declares nothing, a sibling key is
+// carried, and the SHAPE is refused at the key's own path. One shape is this
+// package's to refuse because decl cannot see it -- an empty selector -- and a
+// selector declared twice is deliberately NOT refused (quill, coop r12.7/3).
+// Whether a selector MATCHES a page is judged nowhere here, by design: the page
+// is live.
+//
+// MUTANTS, each one change, each killed by the cell named: the empty check
+// dropped -> "an empty selector" and "a whitespace selector"; a dedupe added
+// -> "declared twice" (three entries carried); the raw string carried instead
+// of the trimmed one -> "carry TRIMMED"; the table left out
+// of the reserved loop -> "carried in order" (nothing parsed) and the
+// bare-table test above. A refused parse yields no bindings at all, so nothing
+// is asserted about what a refused list would have carried.
+func TestSensitiveSelectorsAreCarriedTypedAndTheTwoShapesDeclCannotSeeAreRefused(t *testing.T) {
+	doc := wellFormed()
+	doc["redaction"] = map[string]any{"sensitive": []any{"#card-number", ".ssn", "[data-secret]"}}
+	rep := Parse(doc)
+	if !rep.OK() {
+		t.Fatalf("a well-formed [redaction] is refused: %v", rep.Refusals)
+	}
+	if got := rep.Bindings.RedactionSensitive; len(got) != 3 || got[0] != "#card-number" || got[1] != ".ssn" || got[2] != "[data-secret]" {
+		t.Errorf("carried in order: want the three selectors as declared, got %#v", got)
+	}
+	if _, ok := rep.Bindings.Redaction["sensitive"]; !ok {
+		t.Error("the reserved map does not carry `sensitive` beside the typed half, unlike [deadline]'s `instants`")
+	}
+
+	doc = wellFormed()
+	doc["redaction"] = map[string]any{"sensitive": []any{"#card-number"}, "note": "the twin's card field"}
+	if rep = Parse(doc); !rep.OK() || rep.Bindings.Redaction["note"] != "the twin's card field" {
+		t.Errorf("a sibling key is not carried: %v %#v", rep.Refusals, rep.Bindings.Redaction)
+	}
+
+	for _, tc := range []struct {
+		what     string
+		value    any
+		path     string
+		fragment string
+	}{
+		{"a scalar where the array was wanted", "#card-number", "redaction.sensitive", "wanted an array of strings"},
+		{"a non-string element", []any{"#card-number", int64(3)}, "redaction.sensitive[1]", "wanted a string"},
+		{"an empty selector", []any{"#card-number", ""}, "redaction.sensitive[1]", "an empty selector matches nothing"},
+		{"a whitespace selector", []any{"   "}, "redaction.sensitive[0]", "an empty selector matches nothing"},
+	} {
+		doc = wellFormed()
+		doc["redaction"] = map[string]any{"sensitive": tc.value}
+		rep = Parse(doc)
+		if rep.OK() {
+			t.Errorf("%s parsed, so a project can declare a mask that is not one", tc.what)
+			continue
+		}
+		if !names(rep.Refusals, tc.path, tc.fragment) {
+			t.Errorf("%s: no refusal at %s saying %q; got %v", tc.what, tc.path, tc.fragment, rep.Refusals)
+		}
+	}
+
+	// THE CARRIED SELECTOR IS THE TRIMMED ONE (rook's ruling, coop r12.7/14):
+	// whether a driver ignores a selector's edge whitespace is a live fact, and
+	// trimming at the parse keeps it from ever reaching d1. MUTANT: the raw
+	// string carried -> this cell fails by name.
+	doc = wellFormed()
+	doc["redaction"] = map[string]any{"sensitive": []any{" #card-number", "\t.ssn "}}
+	if rep = Parse(doc); !rep.OK() || len(rep.Bindings.RedactionSensitive) != 2 ||
+		rep.Bindings.RedactionSensitive[0] != "#card-number" || rep.Bindings.RedactionSensitive[1] != ".ssn" {
+		t.Errorf("a selector with edge whitespace must carry TRIMMED so no live fact about a driver's whitespace "+
+			"handling reaches the capture; got %v %#v", rep.Refusals, rep.Bindings.RedactionSensitive)
+	}
+
+	// A SELECTOR DECLARED TWICE IS ACCEPTED AND CARRIED TWICE (quill, coop
+	// r12.7/3): the duplicates this file refuses are lookup keys, where the
+	// second would silently win; a selector is not a key and masking twice is
+	// masking once, so there is nothing to refuse and nothing to dedupe here.
+	doc = wellFormed()
+	doc["redaction"] = map[string]any{"sensitive": []any{"#card-number", ".ssn", "#card-number"}}
+	if rep = Parse(doc); !rep.OK() || len(rep.Bindings.RedactionSensitive) != 3 {
+		t.Errorf("a selector declared twice: refused %v or deduped %#v, want accepted and carried as declared",
+			rep.Refusals, rep.Bindings.RedactionSensitive)
+	}
+}
+
+// TestTheAsymmetryBetweenSelectorsAndInstantsIsDeliberate holds both sides of
+// one decision in one function, so that harmonizing the two siblings EITHER
+// WAY fails by name (rook's remedy, coop r12.7/4; quill's two details, /5:
+// both assertions in one function, named for the property and not the field).
+//
+// `[redaction].sensitive` REFUSES an empty selector: a mask that masks nothing
+// is a hole in a report that no reader can see from the report, which is
+// SAFETY. `[deadline].instants` ACCEPTS an empty name: an instant nothing can
+// read is only inert, and the pairing of a name against the declared
+// observations is validate's arm 19 to refuse, not this parser's. Same shape
+// of field, same block of code, different faults -- and the difference is the
+// point, not an oversight to tidy.
+//
+// MUTANTS, each one change, each killed here by name: the empty check added
+// to `instants` (harmonized toward refusing) -> "an empty instant is only
+// inert" fails; the empty check dropped from `sensitive` (harmonized toward
+// accepting) -> "an empty selector is a safety hole" fails.
+func TestTheAsymmetryBetweenSelectorsAndInstantsIsDeliberate(t *testing.T) {
+	doc := wellFormed()
+	doc["redaction"] = map[string]any{"sensitive": []any{""}}
+	if rep := Parse(doc); rep.OK() || !names(rep.Refusals, "redaction.sensitive[0]", "masks nothing") {
+		t.Errorf("an empty selector is a safety hole and must be refused at its index; got OK=%v %v", rep.OK(), rep.Refusals)
+	}
+	doc = wellFormed()
+	doc["deadline"] = map[string]any{"instants": []any{""}}
+	rep := Parse(doc)
+	if !rep.OK() || len(rep.Bindings.DeadlineInstants) != 1 {
+		t.Errorf("an empty instant is only inert and is accepted at the parse (its pairing is arm 19's); got OK=%v %v %#v",
+			rep.OK(), rep.Refusals, rep.Bindings.DeadlineInstants)
 	}
 }
 

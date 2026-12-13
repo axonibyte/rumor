@@ -1522,6 +1522,27 @@ serves WebDriver BiDi and it carries no CDP, and the jail holding it has neither
 driver, while forge-01's ci jail holds chromium 156 and `chromedriver` from the
 same package.
 
+**ONE CALL IS WAIVED FROM r9/73: THE REPORT'S PDF PRINT, AND NOTHING ELSE**
+(fable's ruling at coop r12.5/10, R12 d5; `internal/browser/print.go`). The
+diagnosis PDF carries bookmarks per finding, per actor and per position
+range, and the W3C Print command cannot make them: its parameters are
+orientation, scale, background, page, margin, shrinkToFit and pageRanges, and
+the SPEC has no outline parameter -- so no WebDriver driver can, on any
+browser, and the gap does not close with a driver release. Measured on
+Chromium and ChromeDriver 156: the W3C endpoint printed a PDF with no
+`/Outlines`, and ChromeDriver's CDP passthrough, `Page.printToPDF` with
+`generateDocumentOutline`, printed one bookmark per heading. So that one call
+goes through CDP. Its cost is bounded: on firefox the PDF stage is to be
+refused by name before the walk, saying it loses the bookmarked PDF and keeps
+`report.html`, the findings, frames and timings -- the diagnosis itself does not
+touch a driver. That refusal is part of the waiver and lands with
+`--diagnose-format pdf`, which needs d4's command line; until then nothing
+outside the arms calls the print. A PDF writer of our own, printing each section through
+WebDriver and building the outline from page counts, was REFUSED: code nothing
+else needs, with page destinations that drift from the whole document's. A
+hygiene arm (`tests/hygiene/cdpwaiver_test.go`) holds the passthrough to that
+ONE literal in the tree, so the waiver cannot widen without the arm changing.
+
 **SO A BROWSER WITHOUT ITS DRIVER IS FOUND, NOT DRIVABLE — a THIRD state, and
 never a met precondition.** The scan that shipped in v0.1.48 took the first
 browser name present, which on a firefox-only box would have selected a browser
@@ -1991,6 +2012,27 @@ UNATTRIBUTED. Neither is ever moved to the nearest step by time. **What remains 
 a response or a rate fault**, which names no document: those are still
 attributed by the window they arrive in.
 
+**THE DRIVER'S OWN FAULT SAYS UNKNOWN, AND THE CAPTURE PLACES BY DOCUMENT TOO**
+(R12 d4a; quill, coop r12.1/52 and r12.4/10-11). `Fault` had two states where
+the run has three: a realm neither placed nor announced read exactly as a
+placed one, with no step behind it. `Fault.Unknown` now says so; the walk
+still calls it UNATTRIBUTED. The diagnosis capture had the older defect
+outright: a step's `network_faults` were what its WINDOW heard, and a
+`NetworkFault` carried no realm, so a late throw would have printed under
+the next step's frames. Now a console `NetworkFault` carries its `realm`, and
+`unplaced` or `unknown` as judged at the capture's own boundary, and each
+`StepCapture` records the `realms` its boundaries placed first -- in the
+CAPTURE's own map, so the walk's boundary still places every document a
+captured step loads. A document first seen at the next step's opening
+boundary existed before that step acted, so it is recorded on the step
+before -- unless the actor has no captured step yet, when that document and
+any console fault naming it go to the step being captured, never dropped (a
+response there names no document and is still discarded; quill, coop
+r12.4/15-16). The report reads each fault against the step whose document
+raised it, looking for that step FIRST: a throw heard before its document was
+placed is flagged unplaced or unknown at the boundary that heard it, and the
+flag speaks only when no step ever placed the realm.
+
 **AND THE TOY PLANTS EXACTLY ONE SCRIPT, BECAUSE THE CONSOLE PATH CANNOT BE
 REACHED WITHOUT ONE** (R9.3's deliverable 3; fable's ruling at coop r9/330 on
 the measurement at r9/329 and r9/331). `cmd/toy`'s page carried no script at
@@ -2079,6 +2121,44 @@ and the ruling forbids code in the page under test, since a finding read off
 our own script is not the system's. If such a loop matters to a project, a
 binding's flow can assert what the page shows. A loop on a page the actor
 leaves within the window is not seen either.
+
+**THE CAPTURE'S GEOMETRY SCRIPT IS THE ONE EXCEPTION, AND IT IS NARROW**
+(rook's ruling at coop r12.1/10-12, R12 d1a; `capture.go`). The ruling above
+forbids code in the page because a finding read off our own script is not the
+system's, and capture makes no finding. So a diagnose capture may run one
+read-only script, for GEOMETRY ONLY: element rectangles, the frame boxes they
+are translated through, and the device pixel ratio -- what WebDriver cannot
+give without script, since Get Element Rect is document-relative and the
+scroll offset is unknown to it. It calls no page code and writes nothing. The
+DOM mask runs NO script: it is built in Go over what the token check already
+receives -- the page source and the open shadow roots WebDriver hands back --
+so the two reach exactly as far as each other by construction. Two in-page
+alternatives were REJECTED, and the reasons are recorded so neither is
+mistaken for a permission (quill and fable, coop r12.1/16-17): `cloneNode`
+can upgrade a custom element, which runs the page's own constructor -- page
+code; and a `DOMParser` copy would have been inert, but `outerHTML` is the
+light DOM only, so it would have missed every shadow root.
+Two costs are stated rather than left implied (quill, coop r12.1/11). A
+console error the read provokes -- a getter the page instrumented -- is
+bracketed out of the step's faults, so no fault is read off our script. And
+READ-ONLY IS NOT SIDE-EFFECT-FREE: `getBoundingClientRect` forces a
+synchronous layout, so a captured replay is not timing-neutral, and a
+layout-sensitive race can read differently with capture on than off. That
+latency is what the reproduction check exists to name.
+
+**THE REPRODUCTION CHECK TIMES A RUN WITHOUT CAPTURING IT** (R12 d6,
+`capture.go`, `internal/report/reproduce.go`). To name latency, a replay with
+capture off must be timed beside one with it on, so a `Recorder` with
+`NoFrames` records and times every step and takes no frame: the action and the
+capture are timed apart, and a capture that did not happen is a null
+`capture_ns`, never a zero (quill, coop r12.6/3). FRAMES STAY VALUES. Making
+`Before` and `After` pointers, null when not captured, was REJECTED because it
+ripples into every reader of a frame for one state; instead a frame with no
+file always carries a note saying why -- capture off, a hang, a withheld
+screenshot -- and an arm holds every recorded frame to that, so a blank frame
+with a blank note cannot reach a report (quill, coop r12.6/10). And the check
+names latency only where capture ran: two capture-off runs that differ have
+latency RULED OUT, never guessed.
 
 **A SNAPSHOT KEEPS THE DOM ALWAYS AND THE SCREENSHOT ONLY WHEN ASKED**
 (issue 124's deliverable 2, fable's ruling at coop r9/191; `snapshot.go`).

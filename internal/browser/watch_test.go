@@ -444,7 +444,196 @@ func TestARealmKnownOnlyByALateEventIsUnplaced(t *testing.T) {
 	if f := by["passing page"]; f.Realm != "Rmid" || !f.Unplaced {
 		t.Errorf("Rmid's fault is %+v, want it UNPLACED", f)
 	}
-	if f := by["never announced"]; f.Realm != "R9" || f.Unplaced {
-		t.Errorf("R9's fault is %+v: no event announced R9, so it is not unplaced", f)
+	if f := by["never announced"]; f.Realm != "R9" || f.Unplaced || !f.Unknown {
+		t.Errorf("R9's fault is %+v: no event announced R9 and no query placed it, so it is UNKNOWN, not unplaced", f)
+	}
+	if f := by["passing page"]; f.Unknown {
+		t.Errorf("Rmid's fault is %+v: its event announced it, so it is unplaced and NOT unknown", f)
+	}
+}
+
+// A REALM THE RUN NEVER SAW IS UNKNOWN, NEVER PLACED (rook's ruling, coop
+// r12.1/53). The realmCreated event is DROPPED -- as a lost event, a filtered
+// one, or one raised before the watch subscribed would be -- and no query ever
+// returns the realm, so nothing in the run knows its document. Its fault must
+// read Unknown: before this state it read as neither unplaced nor anything
+// else, which is a placed fault's appearance with no step behind it. A fault
+// from the step's own document is the control: placed, neither flag.
+func TestARealmNeverSeenIsUnknown(t *testing.T) {
+	fs, _ := realmScript(t,
+		[][]string{nil, {consoleFrom("Rlost", "event dropped"), consoleFrom("R2", "own page")}},
+		[][]string{{"R1"}, {"R2"}})
+	by := map[string]Fault{}
+	for _, f := range fs[1] {
+		by[f.Text] = f
+	}
+	if f := by["event dropped"]; f.Realm != "Rlost" || !f.Unknown || f.Unplaced {
+		t.Errorf("a fault from a realm nothing announced or placed is %+v, want Unknown and not Unplaced", f)
+	}
+	if f := by["own page"]; f.Unknown || f.Unplaced {
+		t.Errorf("a fault from the window's own document is %+v, want neither flag", f)
+	}
+}
+
+// A CAPTURED STEP'S FAULT CARRIES THE DOCUMENT THAT RAISED IT, and each step
+// records the documents its own boundaries placed, so the report can read a
+// late throw against its step rather than the window it arrived in (R12 d4a;
+// quill, coop r12.4/10-11). Driven through the fake peer, so the late throw is
+// exact rather than a 4-in-15 chance on real Chromium (r11/72): step 1's
+// boundary places R1; step 2 opens with R1 still alive (nothing new), and its
+// window then hears R1's LATE throw, R2's own, and one from Rx, which no event
+// announced and no query returned. Keyed on realms and flags, never on text
+// alone (quill's C1 lesson, coop r12.4/11).
+func TestACapturedFaultCarriesTheDocumentThatRaisedIt(t *testing.T) {
+	one, two := captureScript(t, [][]string{{"R1"}, {"R1"}, {"R1", "R2"}})
+	if got := one.Realms; len(got) != 1 || got[0] != "R1" {
+		t.Errorf("step 1 placed %v, want [R1]: its own boundary returned it first", got)
+	}
+	if len(two.Realms) != 1 || two.Realms[0] != "R2" {
+		t.Errorf("step 2 placed %v, want [R2]: R1 was step 1's and must not be placed twice", two.Realms)
+	}
+	by := map[string]NetworkFault{}
+	for _, f := range two.NetworkFaults {
+		by[f.Realm] = f
+	}
+	if f, ok := by["R1"]; !ok || f.Unplaced || f.Unknown {
+		t.Errorf("R1's late throw is %+v (heard %v): it must carry R1, placed -- STEP 1's document, read so by the report", f, ok)
+	}
+	if f, ok := by["R2"]; !ok || f.Unplaced || f.Unknown {
+		t.Errorf("R2's throw is %+v (heard %v): it must carry R2, placed", f, ok)
+	}
+	if f, ok := by["Rx"]; !ok || !f.Unknown || f.Unplaced {
+		t.Errorf("Rx's throw is %+v (heard %v): nothing announced or placed Rx, so it is UNKNOWN", f, ok)
+	}
+}
+
+// A DOCUMENT FIRST SEEN AT THE NEXT STEP'S OPENING IS THE PREVIOUS STEP'S: step
+// 1's own boundary query lags its navigation and returns nothing, so R1 is
+// first returned at step 2's OPENING boundary (lateToPrevious) -- before step 2
+// acted, so R1 is step 1's page and is recorded on step 1, never on step 2.
+func TestADocumentFirstSeenAtTheNextStepsOpeningIsThePreviousSteps(t *testing.T) {
+	one, two := captureScript(t, [][]string{{}, {"R1"}, {"R1", "R2"}})
+	if got := one.Realms; len(got) != 1 || got[0] != "R1" {
+		t.Errorf("step 1 recorded %v, want [R1]: its document was first seen at step 2's opening, before step 2 acted", got)
+	}
+	if len(two.Realms) != 1 || two.Realms[0] != "R2" {
+		t.Errorf("step 2 recorded %v, want [R2] alone", two.Realms)
+	}
+}
+
+// captureScript drives two captured steps of one actor through the fake peer:
+// step 1's after-action boundary, step 2's opening (lateToPrevious) and step
+// 2's after-action boundary, whose window hears R1's late throw, R2's own and
+// Rx's, which nothing announced. realms[k] is what boundary k's getRealms
+// answers. It returns the two steps as recorded.
+func captureScript(t *testing.T, realms [][]string) (StepCapture, StepCapture) {
+	t.Helper()
+	before := [][]string{
+		nil, // step 1, after its action
+		nil, // step 2 opens: lateToPrevious
+		{consoleFrom("R1", "late"), consoleFrom("R2", "own"), consoleFrom("Rx", "unseen")}, // step 2, after its action
+	}
+	win, asked := -1, -1
+	url := fakeBiDiAnswering(t, func(method string) []string {
+		if method != "session.status" {
+			return nil
+		}
+		win++
+		return before[win]
+	}, func(method string) string {
+		if method != "script.getRealms" {
+			return ""
+		}
+		asked++
+		var items []string
+		for _, r := range realms[asked] {
+			items = append(items, fmt.Sprintf(`{"realm":%q,"type":"window","origin":"null"}`, r))
+		}
+		return `{"realms":[` + strings.Join(items, ",") + `]}`
+	}, true)
+	d := &Driver{sessions: map[string]string{"alice": "s1"}, bidi: map[string]string{"alice": url}}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	w, err := d.WatchFor(ctx, "alice", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = w.Close(ctx) }()
+	r := &Recorder{Dir: t.TempDir()}
+	d.Record(r)
+	defer d.Record(nil)
+
+	one := StepCapture{Actor: "alice", Step: 1}
+	one.NetworkFaults, one.Realms = d.stepHeard(ctx, r, "alice")
+	r.Steps = append(r.Steps, one)
+	d.lateToPrevious(ctx, r, "alice", &StepCapture{})
+	two := StepCapture{Actor: "alice", Step: 2}
+	two.NetworkFaults, two.Realms = d.stepHeard(ctx, r, "alice")
+	return r.Steps[0], two
+}
+
+// AN ACTOR'S FIRST STEP KEEPS A THROW HEARD BEFORE IT (quill, coop
+// r12.4/15-16, /20). The page the step opens on already exists, R0; before the
+// step acts -- in the window drained after its before frame -- the page throws,
+// and a 503 response lands. With no
+// earlier captured step there is no previous card: the throw names R0, the
+// document this step's frames show, so it reaches THIS step with R0 recorded
+// -- before the fix it was discarded and the page never hinted it existed. The
+// response names no document and keeps only its window, which belongs to no
+// captured step, so it is still discarded.
+func TestAFirstStepKeepsAThrowHeardBeforeIt(t *testing.T) {
+	five := `{"type":"event","method":"network.responseCompleted","params":{"response":{"url":"http://x/boom","status":503}}}`
+	before := [][]string{
+		{consoleFrom("R0", "pre-throw"), five}, // step 1 opens: lateToPrevious, no previous step
+		nil,                                    // step 1, after its action
+	}
+	realms := [][]string{{"R0"}, {"R0"}}
+	win, asked := -1, -1
+	url := fakeBiDiAnswering(t, func(method string) []string {
+		if method != "session.status" {
+			return nil
+		}
+		win++
+		return before[win]
+	}, func(method string) string {
+		if method != "script.getRealms" {
+			return ""
+		}
+		asked++
+		var items []string
+		for _, r := range realms[asked] {
+			items = append(items, fmt.Sprintf(`{"realm":%q,"type":"window","origin":"null"}`, r))
+		}
+		return `{"realms":[` + strings.Join(items, ",") + `]}`
+	}, true)
+	d := &Driver{sessions: map[string]string{"alice": "s1"}, bidi: map[string]string{"alice": url}}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	w, err := d.WatchFor(ctx, "alice", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = w.Close(ctx) }()
+	r := &Recorder{Dir: t.TempDir()}
+	d.Record(r)
+	defer d.Record(nil)
+
+	one := StepCapture{Actor: "alice", Step: 1}
+	d.lateToPrevious(ctx, r, "alice", &one)
+	d.hearStep(ctx, r, "alice", &one) // the flow's own boundary after the action
+
+	var throw, response bool
+	for _, f := range one.NetworkFaults {
+		throw = throw || (f.Realm == "R0" && f.Kind == "console")
+		response = response || f.Kind == "response"
+	}
+	if !throw {
+		t.Errorf("the first step's faults are %+v: R0's throw, heard before its before frame, was dropped", one.NetworkFaults)
+	}
+	if len(one.Realms) != 1 || one.Realms[0] != "R0" {
+		t.Errorf("the first step recorded %v, want [R0]: the document its frames show", one.Realms)
+	}
+	if response {
+		t.Errorf("a response heard before any captured step reached the first step by window: %+v", one.NetworkFaults)
 	}
 }

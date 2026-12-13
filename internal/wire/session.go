@@ -84,6 +84,9 @@ type Session struct {
 	timeout  time.Duration
 	n        int
 	dead     error
+	// transcript, when set (Transcribe), records every execute as it crossed
+	// the wire (R12 d4b). Nil is the default and records nothing.
+	transcript *Transcript
 }
 
 // Open spawns the adapter, sends `describe` as its first message, keeps the
@@ -160,6 +163,18 @@ func (s *Session) Described() DescribeResponse { return s.describe }
 
 // Execute runs one action against the system under test.
 func (s *Session) Execute(req ExecuteRequest) (ExecuteResponse, error) {
+	resp, err := s.execute(req)
+	if t := s.transcript; t != nil {
+		if err != nil {
+			t.add(req, nil, err)
+		} else {
+			t.add(req, &resp, nil)
+		}
+	}
+	return resp, err
+}
+
+func (s *Session) execute(req ExecuteRequest) (ExecuteResponse, error) {
 	var zero ExecuteResponse
 	msg, err := s.exchange(req, KindExecute)
 	if err != nil {

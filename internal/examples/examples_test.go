@@ -18,7 +18,11 @@ const realTree = "../../examples"
 // disagreements reads identically over zero cases and over twenty-two, so the
 // count of what was EXAMINED is asserted first.
 const (
-	wantPackages = 5
+	// 5 -> 6 FOR R11 d5's examples/wrong-rule (issue 132), the deliberately
+	// wrong statute. This arm runs the committed tree and agrees case by case,
+	// so it holds the wrong statute to its OWN cases -- which is what makes the
+	// fixture's error a fact about the statute and not about the runner.
+	wantPackages = 6
 	// 34 -> 35 AT R8.4: examples/toy gains viewer-reads-the-page, the browser
 	// source's control -- the same world as honest-count read through the PAGE
 	// rather than the API. It agreed on every one of its thirteen expectations
@@ -49,7 +53,8 @@ const (
 	// 45 -> 47 WITH D4c's INSTANT READING: the reset as nanoseconds, which
 	// `[deadline].instants` names so a walk can land on it -- one case for
 	// an instant reported and one for an application reporting none.
-	wantCases = 47
+	// 47 -> 50 for examples/wrong-rule's three cases (R11 d5, issue 132).
+	wantCases = 50
 )
 
 func TestRunOverTheCommittedTree(t *testing.T) {

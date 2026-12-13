@@ -434,6 +434,13 @@ path = "internal/explain/*.go"
 docs = ["docs/findings.md"]
 
 [[entry]]
+# The report MODEL of R12 d2: data before it is a page. diagnose.md owns it,
+# since that document is about what a diagnosis report holds; the rendering
+# that d3 adds maps to the same document.
+path = "internal/report/*.go"
+docs = ["docs/diagnose.md"]
+
+[[entry]]
 # The pinned JSON of R11 d3: the command's own output for two cases, one of
 # them clocked. They are mapped to findings.md because that document's schema
 # table IS what they pin -- an arm checks every key in both fixtures appears in

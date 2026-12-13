@@ -505,8 +505,12 @@ func allFixtures(t *testing.T) [][2]string {
 	// 45 -> 47 WITH D4c's INSTANT READING: the reset as nanoseconds, which
 	// `[deadline].instants` names so a walk can land on it -- one case for
 	// an instant reported and one for an application reporting none.
-	if len(out) != 47 {
-		t.Fatalf("expected the 47 committed fixtures, found %d: an empty or short walk is not a pass", len(out))
+	// 47 -> 50 FOR examples/wrong-rule (R11 d5, issue 132). Its three ledgers
+	// hold nothing past their seals, which is what this walk is about -- the
+	// deliberately wrong clause is in the statute and not in the fixtures, so
+	// this arm reads them exactly like any other package's.
+	if len(out) != 50 {
+		t.Fatalf("expected the 50 committed fixtures, found %d: an empty or short walk is not a pass", len(out))
 	}
 	return out
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sync"
+	"time"
 
 	"forge.axonibyte.com/axonibyte/rumor/internal/websocket"
 )
@@ -39,6 +40,14 @@ type Fault struct {
 	// (fable's ruling, coop r11/166). It is said by name and never stamped to
 	// the step whose window the event happened to arrive in.
 	Unplaced bool
+	// Unknown is true when Realm names a document the run never saw at all:
+	// no boundary's getRealms returned it AND no script.realmCreated
+	// announced it -- the event lost, filtered as a worker or sandbox, or
+	// raised before the watch subscribed. Without it such a fault read as
+	// neither unplaced nor anything else, which is placed's appearance with
+	// no step behind it (quill, coop r12.1/52; rook's ruling /53). It is never
+	// folded into the step it was heard in.
+	Unknown bool
 }
 
 func (f Fault) String() string {
@@ -94,6 +103,12 @@ type Watch struct {
 
 	mu     sync.Mutex
 	faults []Fault
+	// seen is what a CAPTURE hears, beside the watchdog's faults and never
+	// consumed by Since: every console error and every non-2xx response, where
+	// the watchdog's own rule stays 5xx (R12 d1b). Kept only while a Recorder
+	// is set, so a watchdog-only run grows nothing.
+	seen     []NetworkFault
+	keepSeen bool
 	// placed is every document realm a boundary's getRealms query has
 	// returned, so each is placed on ONE step -- the first whose boundary saw
 	// it -- and never again. announced is every realm a script.realmCreated
@@ -101,10 +116,16 @@ type Watch struct {
 	// fault naming a never-placed realm be called Unplaced rather than
 	// unattributed.
 	placed, announced map[string]bool
-	nextID            int
-	replies           map[int]chan json.RawMessage
-	readErr           error
-	done              chan struct{}
+	// capPlaced is the CAPTURE's placement, kept apart from placed: the walk's
+	// boundary (Window) must still place each document a captured step loads
+	// (TestACapturePlacesNoRealm), so the capture places into its own map and
+	// never consumes the walk's. Each document is placed on the first capture
+	// boundary that sees it (R12 d4a; quill, coop r12.4/10).
+	capPlaced map[string]bool
+	nextID    int
+	replies   map[int]chan json.RawMessage
+	readErr   error
+	done      chan struct{}
 }
 
 // WatchFor opens a BiDi connection for the actor's session and subscribes it to
@@ -137,6 +158,11 @@ func (d *Driver) WatchFor(ctx context.Context, actor, token string) (*Watch, err
 		_ = w.Close(context.Background())
 		return nil, fmt.Errorf("subscribing %q's BiDi connection: %w", actor, err)
 	}
+	if d.watches == nil {
+		d.watches = map[string]*Watch{}
+	}
+	d.watches[actor] = w
+	w.setKeepSeen(d.recorder != nil)
 	return w, nil
 }
 
@@ -173,6 +199,11 @@ func (w *Watch) read() {
 		} else {
 			if f, ok := counts(m.Method, m.Params, w.token); ok {
 				w.faults = append(w.faults, f)
+			}
+			if w.keepSeen {
+				if nf, ok := heard(m.Method, m.Params, w.token); ok {
+					w.seen = append(w.seen, nf)
+				}
 			}
 			switch m.Method {
 			case "network.responseCompleted":
@@ -289,22 +320,10 @@ func (w *Watch) Window(ctx context.Context) ([]Fault, []string, error) {
 	if _, err := w.command(ctx, "session.status", map[string]any{}); err != nil {
 		return nil, nil, err
 	}
-	raw, err := w.command(ctx, "script.getRealms", map[string]any{"type": "window"})
-	if err != nil {
-		return nil, nil, fmt.Errorf("asking which documents exist at the boundary: %w", err)
-	}
 	// command answers the WHOLE reply, so the realms sit under its result.
-	var res struct {
-		Result struct {
-			Realms []struct {
-				Realm   string `json:"realm"`
-				Type    string `json:"type"`
-				Sandbox string `json:"sandbox"`
-			} `json:"realms"`
-		} `json:"result"`
-	}
-	if err := json.Unmarshal(raw, &res); err != nil {
-		return nil, nil, fmt.Errorf("script.getRealms answered %s: %w", raw, err)
+	docs, err := w.documents(ctx)
+	if err != nil {
+		return nil, nil, err
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -312,17 +331,17 @@ func (w *Watch) Window(ctx context.Context) ([]Fault, []string, error) {
 		w.placed = map[string]bool{}
 	}
 	var realms []string
-	for _, r := range res.Result.Realms {
-		if r.Type == "window" && r.Sandbox == "" && r.Realm != "" && !w.placed[r.Realm] {
-			w.placed[r.Realm] = true
-			realms = append(realms, r.Realm)
+	for _, r := range docs {
+		if !w.placed[r] {
+			w.placed[r] = true
+			realms = append(realms, r)
 		}
 	}
 	faults := w.faults
 	w.faults = nil
 	for i := range faults {
-		if r := faults[i].Realm; r != "" && !w.placed[r] && w.announced[r] {
-			faults[i].Unplaced = true
+		if r := faults[i].Realm; r != "" && !w.placed[r] {
+			faults[i].Unplaced, faults[i].Unknown = w.announced[r], !w.announced[r]
 		}
 	}
 	return faults, realms, nil
@@ -344,4 +363,184 @@ func (w *Watch) Close(ctx context.Context) error {
 		}
 	}
 	return err
+}
+
+// bracket keeps a capture's own console errors out of the step: it takes the
+// faults so far (drain's barrier makes that exact, and places no realm), and the function it
+// answers drains the capture's window and puts back everything in it EXCEPT
+// console errors, which it answers for the frame to report. A capture makes no
+// request, so a RESPONSE in the window is the page's and is never dropped --
+// a 5xx landing mid-capture is still the watchdog's finding. A console error
+// in the window may be the page's own, arriving by chance; it is held out of
+// the step but said on the frame, never silently lost. One the capture
+// provokes that arrives after the second barrier lands in the step, the
+// residue.
+func (w *Watch) bracket(ctx context.Context, bound time.Duration) func() []NetworkFault {
+	c, cancel := context.WithTimeout(ctx, bound)
+	kept, err := w.drain(c)
+	cancel()
+	if err != nil {
+		return func() []NetworkFault { return nil }
+	}
+	w.mu.Lock()
+	keptSeen := w.seen
+	w.seen = nil
+	w.mu.Unlock()
+	return func() []NetworkFault {
+		c, cancel := context.WithTimeout(ctx, bound)
+		defer cancel()
+		window, _ := w.drain(c)
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		var held []NetworkFault
+		keep := append([]Fault(nil), kept...)
+		for _, f := range window {
+			if f.Kind == "console" {
+				continue
+			}
+			keep = append(keep, f)
+		}
+		w.faults = append(keep, w.faults...)
+		var seenKeep []NetworkFault
+		for _, f := range w.seen {
+			if f.Kind == "console" {
+				held = append(held, f)
+				continue
+			}
+			seenKeep = append(seenKeep, f)
+		}
+		w.seen = append(keptSeen, seenKeep...)
+		return held
+	}
+}
+
+// drain is the capture's barrier: the same ordered round trip as Window, then
+// every fault that arrived before it, which it empties -- and NOTHING ELSE.
+// Above all it places no realm. Window marks each document realm placed the
+// first time a boundary sees it, so a capture bracketing itself with Since
+// would place a navigation's new document inside the capture and throw the
+// list away, and the walk's own boundary would never be told that document
+// existed -- late-throw's attribution of a console fault to the step whose
+// document raised it would break whenever capture is on (found merging R12
+// d1 onto v0.1.61).
+func (w *Watch) drain(ctx context.Context) ([]Fault, error) {
+	if _, err := w.command(ctx, "session.status", map[string]any{}); err != nil {
+		return nil, err
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	out := w.faults
+	w.faults = nil
+	return out, nil
+}
+
+// heard is the capture's filter, wider than counts on purpose: a console
+// entry at level "error", or a response whose status is not 2xx.
+func heard(method string, params json.RawMessage, token string) (NetworkFault, bool) {
+	switch method {
+	case "log.entryAdded":
+		var p struct {
+			Level  string `json:"level"`
+			Text   string `json:"text"`
+			Source struct {
+				Realm string `json:"realm"`
+			} `json:"source"`
+		}
+		if json.Unmarshal(params, &p) != nil || p.Level != "error" {
+			return NetworkFault{}, false
+		}
+		return NetworkFault{Kind: "console", Text: redact(p.Text, token), Realm: p.Source.Realm}, true
+	case "network.responseCompleted":
+		var p struct {
+			Response struct {
+				URL    string `json:"url"`
+				Status int    `json:"status"`
+			} `json:"response"`
+		}
+		if json.Unmarshal(params, &p) != nil || (p.Response.Status >= 200 && p.Response.Status < 300) {
+			return NetworkFault{}, false
+		}
+		return NetworkFault{Kind: "response", Text: redact(p.Response.URL, token), Status: p.Response.Status}, true
+	}
+	return NetworkFault{}, false
+}
+
+func (w *Watch) setKeepSeen(on bool) {
+	w.mu.Lock()
+	w.keepSeen = on
+	if !on {
+		w.seen = nil
+	}
+	w.mu.Unlock()
+}
+
+// takeSeen is the capture's step boundary, the same barrier as Since: a round
+// trip, then everything heard up to it, which it empties. It never touches
+// the watchdog's faults.
+//
+// IT ALSO PLACES DOCUMENTS, into the capture's own map (capPlaced), and
+// answers the ones first seen here, so a step's console fault can be read
+// against the step whose document raised it rather than the window it
+// arrived in (R12 d4a; quill, coop r12.4/10): a fault whose realm this
+// capture never placed is Unplaced when an event announced the realm, and
+// Unknown when nothing did -- the same states Window gives the walk.
+func (w *Watch) takeSeen(ctx context.Context) ([]NetworkFault, []string, error) {
+	if _, err := w.command(ctx, "session.status", map[string]any{}); err != nil {
+		return nil, nil, err
+	}
+	docs, err := w.documents(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.capPlaced == nil {
+		w.capPlaced = map[string]bool{}
+	}
+	var realms []string
+	for _, r := range docs {
+		if !w.capPlaced[r] {
+			w.capPlaced[r] = true
+			realms = append(realms, r)
+		}
+	}
+	out := w.seen
+	w.seen = nil
+	if out == nil {
+		out = []NetworkFault{}
+	}
+	for i := range out {
+		if r := out[i].Realm; r != "" && !w.capPlaced[r] {
+			out[i].Unplaced, out[i].Unknown = w.announced[r], !w.announced[r]
+		}
+	}
+	return out, realms, nil
+}
+
+// documents asks which document realms exist now -- getRealms, window type,
+// no sandbox -- for a boundary to place. It is Window's query, shared.
+func (w *Watch) documents(ctx context.Context) ([]string, error) {
+	raw, err := w.command(ctx, "script.getRealms", map[string]any{"type": "window"})
+	if err != nil {
+		return nil, fmt.Errorf("asking which documents exist at the boundary: %w", err)
+	}
+	var res struct {
+		Result struct {
+			Realms []struct {
+				Realm   string `json:"realm"`
+				Type    string `json:"type"`
+				Sandbox string `json:"sandbox"`
+			} `json:"realms"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(raw, &res); err != nil {
+		return nil, fmt.Errorf("script.getRealms answered %s: %w", raw, err)
+	}
+	var out []string
+	for _, r := range res.Result.Realms {
+		if r.Type == "window" && r.Sandbox == "" && r.Realm != "" {
+			out = append(out, r.Realm)
+		}
+	}
+	return out, nil
 }
