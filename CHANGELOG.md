@@ -35,6 +35,10 @@ run 978.
   workflow's own copy at `../src-tree/tools/`, which is also the copy the
   resolve step takes from the workflow's commit, so a dispatch proving a new
   pipeline runs the new pipeline's tool and never the tag's.
+- **PROVED BEFORE MERGE.** Run 984, this branch dispatched against v0.1.61:
+  the landed check passed (59 commits behind the head), the signature verified
+  under the image's own identity, and the release v0.1.61 was created with its
+  three assets, the first release the OKC runners have published.
 
 ## 0.1.73 — 2026-12-13
 
