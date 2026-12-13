@@ -209,7 +209,7 @@ than carried forward: 25 of 25 arms on the twin and on the toy, 22 of 25 arms
 with the browser stage off, 20 of 25 arms with no adapter on PATH.
 
 `tools/release-gate.py --self-test` drives twenty cases, fifteen trailer checks,
-seven docs-verdict checks, four worktree checks, three changelog-date checks,
+seven docs-verdict checks, four worktree checks, five changelog-date checks,
 four stream checks, five budget checks and seven base checks, and asserts that
 **each arm fires alone**. Each count is declared as a constant and asserted in both
 directions, because a case that silently stops running is invisible in a
