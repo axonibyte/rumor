@@ -3,6 +3,38 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.1.72 — 2026-12-13
+
+**The tag pipeline reads the release signer's identity from the key, not from a
+hostname it remembers** — ibis's head `anvil-identity-from-the-key`, cut off
+v0.1.71 after the OKC runner image 1.4 carried its own release key (coop
+main/1378-1387).
+
+- **THE IDENTITY.** `tag-pipeline.yml` held `IDENTITY=anvil@forge-01...` as a
+  constant, true for as long as one jail on one host held the release key and
+  silently false the moment CI moved to a fleet of pots in OKC, each image with
+  its own machine key. Measured in image 1.4: a signature the image had just
+  made verifies under its own identity and, under the forge-01 constant, answers
+  "Could not verify signature", exit 255. So every one of tonight's tags
+  (v0.1.61 to v0.1.71) ran the pipeline and none published. The identity is now
+  read from the signing key's public half by `tools/signer-identity.sh`, with
+  exit codes by cause and an 8-case self-test the batteries step in `ci.yml`
+  runs. The trust is unchanged: the (identity, key) pair must still be in the
+  committed principal list; the identity is a lookup key into the store, never
+  the trust itself.
+- **THE KEY POLICY, decided tonight.** A second release key for the OKC image,
+  on cal's word; per-image rather than per-runner because a pot is per alloc,
+  so first boot is every job (rook main/1380 and 1386, ibis main/1385); the
+  image is therefore the secret, named. `allowed_signers` stays root-owned and
+  not writable by `act_runner` (rook main/1384), verified on all seven runners.
+- **MAPPED AND COUNTED.** `tools/signer-identity.sh` is mapped in
+  `docs/coverage.toml` and the hygiene arm's pinned count of `check` tools
+  moves 7 to 8 with its reason; run 974's other red, the latency fixture
+  refusing on its own premise under load, is the contended-arm class R10
+  carries and not this head's.
+- **AFTER THIS LANDS.** The tag pipeline is dispatched on main once per tag,
+  v0.1.61 through v0.1.72, each release read back for its three assets.
+
 ## 0.1.71 — 2026-12-13
 
 **The release gate dates a changelog section by the day its bump was written,
