@@ -3,6 +3,24 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.1.77 — 2026-12-13
+
+**`--diagnose-format pdf` prints the report to a bookmarked PDF** -- R12 d5
+part 2 (rumor#142), re-cut onto v0.1.76 under the one-PR rule (coop
+main/1410): the same commit as ee5cbde's own, cherry-picked.
+
+- **THE FLAG.** `--diagnose-format html|pdf`, html the default. `pdf` needs
+  `--diagnose`; any other value is refused by name. The report is written as
+  `report.html` and then printed to `report.pdf` through the run's own
+  browser, with one bookmark per finding, actor and position range.
+- **REFUSED AT SETUP, BEFORE THE WALK, on any browser but chromium.** The
+  bookmarks print only through chromedriver's CDP passthrough, because the
+  W3C Print command has no outline parameter (fable's waiver at coop
+  r12.5/10). The refusal says so, and that without the flag `report.html` is
+  still written.
+- **A RUN WHOSE BROWSER DID NOT START** writes `report.html` and no
+  `report.pdf`, and says the PDF is missing rather than writing an empty one.
+
 ## 0.1.76 — 2026-12-13
 
 **`rumor run --diagnose DIR --diagnose-full` writes the diagnosis report from
