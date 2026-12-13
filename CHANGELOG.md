@@ -40,6 +40,10 @@ cal's word (2026-12-13 00:0xZ) after the measurement of 2026-12-12.
   line with the self-test itself at 5 of 5. Both sites moved in the commit
   after, and this section is the second release commit above the first, in
   v0.1.70's form.
+- **CUT OFF v0.1.70.** main took the nine queued releases (v0.1.62 to v0.1.70)
+  by one fast-forward on 2026-12-13 while this head was up; main is merged in
+  below this section and the release commit re-cut above the merge, so the
+  bump is the head of the run.
 
 ## 0.1.70 — 2026-12-11
 
