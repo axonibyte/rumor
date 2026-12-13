@@ -3,6 +3,37 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.1.72 — 2026-12-13
+
+**The release gate dates a changelog section by the day its bump was written,
+not the day it is merged** — arm 7, `changelog-date-wrong`, cut off v0.1.61 on
+cal's word (2026-12-13 00:0xZ) after the measurement of 2026-12-12.
+
+- **THE CLOCK.** Arm 7 compared the section's date to the gate run's UTC day,
+  which assumes a bump is cut and merged within hours. Measured on #145 (run
+  891, attempt 2) and #151 (run 922, attempt 2; rook main/1365, ratchet
+  main/1366): a ten-deep queue of release heads cut on the 9th to the 11th and
+  merged by hand over the following days read red on every head for the date
+  alone, with nothing wrong in any of them. The arm now reads the author date
+  of the bump commit (the commit that changed `VERSION`), as a UTC day, and
+  asks the section to carry that. `CHANGELOG.md`'s own header already says a
+  section "is written in the bump commit for its tag and is never edited once
+  that tag exists", so the day it may truthfully carry is the day it was
+  written. `--today` still overrides, for tests; with no bump in the range the
+  run's day is the fallback, a branch `version_changed` keeps unreachable.
+- **WHAT IT STOPS NOTICING, NAMED.** A bump merged after its cut day. What it
+  keeps: a section dated any day but the day it was written, still refused
+  alone.
+- **THE SELF-TEST.** Two cells added to the changelog-date battery (3 → 5): a
+  bump written on one day and gated with no `--today` on a later day passes on
+  its own author date, and the same bump with its section dated a day it was
+  not written fires `changelog-date-wrong` alone. The mutant (the old clock
+  restored) fails the first cell and nothing else. `_commit` and `_clean_run`
+  take an author date for the purpose.
+- **WHAT IT DOES NOT DO.** The gate runs from the PR head's own tree, so the
+  heads already in the queue are judged by the arm they carry until they are
+  rebased; this change governs bumps cut from here.
+
 ## 0.1.61 — 2026-12-09
 
 **A console fault is attributed to the step whose document raised it, by
