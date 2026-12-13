@@ -858,12 +858,35 @@ def evaluate(repo: Path, base: str, head: str, today: str | None = None) -> list
                     f"CHANGELOG.md's {head_version} section is present and empty: "
                     f"a heading with no body documents nothing",
                 )
-            stamp = today or _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%d")
+            # THE CLOCK IS THE BUMP COMMIT'S OWN DAY, NOT THE RUN'S. Measured
+            # 2026-12-12 on #145 (run 891 attempt 2) and #151 (run 922 attempt
+            # 2; rook main/1365, ratchet main/1366): a bump cut on the 9th and
+            # gated on the 12th, as every head of a ten-deep queue merged by
+            # hand over days is, was refused "not today" with nothing wrong in
+            # it. CHANGELOG.md's own header says a section "is written in the
+            # bump commit for its tag and is never edited once that tag exists",
+            # so the day a section may truthfully carry is the day its bump was
+            # written -- the author date of the commit that changed VERSION --
+            # and the arm now asks for that. What this stops noticing, named: a
+            # bump merged after its cut day. What it keeps: a section dated any
+            # day but the day it was written. `--today` still overrides (tests);
+            # with no bump commit in the range the run's UTC day is the fallback,
+            # though version_changed is then false and this branch is not reached.
+            # Cal's word for the change, 2026-12-13 00:0xZ.
+            if today:
+                stamp, clock = today, "today"
+            elif bump_idx is not None:
+                epoch = int(git(repo, "log", "-1", "--format=%at", bump_rev).strip())
+                stamp = _dt.datetime.fromtimestamp(epoch, _dt.timezone.utc).strftime("%Y-%m-%d")
+                clock = f"the bump commit {bump_rev[:12]}'s own UTC day"
+            else:
+                stamp = _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%d")
+                clock = "today"
             if date_text != stamp:
                 add(
                     "changelog-date-wrong",
                     f"CHANGELOG.md's {head_version} section is dated "
-                    f"{date_text or '(no date)'}, not today ({stamp})",
+                    f"{date_text or '(no date)'}, not {clock} ({stamp})",
                 )
 
     # --- arm 10: a contract/vocabulary constant with no revision entry ----
@@ -1246,10 +1269,13 @@ def _mk(repo: Path, rel: str, text: str) -> None:
     path.write_text(text)
 
 
-def _commit(repo: Path, subject: str, body: str = "") -> None:
+def _commit(repo: Path, subject: str, body: str = "", date: str | None = None) -> None:
     git(repo, "add", "-A")
     message = subject if not body else f"{subject}\n\n{body}"
-    git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", message)
+    # `date` sets the AUTHOR date (the clock arm 7 reads); the committer date
+    # stays now, as it would after a rebase
+    extra = ["--date", f"{date}T12:00:00+00:00"] if date else []
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", *extra, "-m", message)
 
 
 def _world(tmp: Path, today: str) -> Path:
@@ -1293,11 +1319,11 @@ def _amend_trailer(repo: Path, trailer: str) -> None:
         "commit", "-q", "--amend", "-m", msg + "\n\n" + trailer.rstrip("\n"))
 
 
-def _clean_run(repo: Path, today: str, ver: str = "0.2.1") -> None:
+def _clean_run(repo: Path, today: str, ver: str = "0.2.1", date: str | None = None) -> None:
     _mk(repo, "VERSION", f"{ver}\n")
     text = (repo / "CHANGELOG.md").read_text()
     _mk(repo, "CHANGELOG.md", text.replace("# Changelog\n", f"# Changelog\n\n## {ver} -- {today}\n\na line.\n", 1))
-    _commit(repo, f"release: v{ver}")
+    _commit(repo, f"release: v{ver}", date=date)
 
 
 # THE SELF-TEST ASSERTS ITS OWN SIZE, EXACTLY, IN BOTH DIRECTIONS.
@@ -1435,10 +1461,13 @@ def _worktree_battery() -> tuple[int, int]:
     return failures, EXPECT_WORKTREE_CHECKS
 
 
-# 3, and it moves only with _changelog_date_battery: the content-head ABSENCE
-# that kills the old guard, the bump on its own day, and the bump judged on
-# another day so the absence has a presence partner.
-EXPECT_CHANGELOG_DATE_CHECKS = 3
+# 5, and it moves only with _changelog_date_battery: the content-head ABSENCE
+# that kills the old guard, the bump on its own day, the bump judged on another
+# day (under --today) so the absence has a presence partner, and the two cells
+# of 2026-12-13 for the arm's clock: a bump cut on an earlier day and gated
+# with no --today passes on its own author date, and the same bump with its
+# section dated a day it was not written fires alone.
+EXPECT_CHANGELOG_DATE_CHECKS = 5
 
 
 def _changelog_date_battery() -> tuple[int, int]:
@@ -1523,6 +1552,38 @@ def _changelog_date_battery() -> tuple[int, int]:
         elif ids != {"changelog-date-wrong"}:
             print(f"\n  FAIL changelog-date: a bump dated for another day gave "
                   f"{sorted(ids)}, wanted changelog-date-wrong ALONE")
+            failures += 1
+
+        # 4. THE ARM'S CLOCK IS THE BUMP'S OWN DAY (2026-12-13). A bump WRITTEN
+        #    on `today`, its section dated `today`, gated with NO --today on a
+        #    real day that is not `today`: it must pass. This is the cell the
+        #    code before this change fails -- "not today (2026-12-13)" against a
+        #    section truthfully dated the day it was written -- and it is why a
+        #    queue of bumps merged by hand over days read red on every head.
+        git(repo, "checkout", "-q", "main")
+        git(repo, "checkout", "-q", "-b", "cut-earlier")
+        _clean_run(repo, today, date=today)
+        ids = ids_of("cut-earlier", None, "bump cut on an earlier day, gated later")
+        if ids is None:
+            failures += 1
+        elif ids:
+            print(f"\n  FAIL changelog-date: a bump dated the day it was written "
+                  f"was refused when gated on a later day: {sorted(ids)}")
+            failures += 1
+
+        # 5. ITS PRESENCE PARTNER: the same bump with its section dated a day it
+        #    was NOT written must still fire, ALONE, so the arm has not become
+        #    "any date passes" -- the narrowing covers the merge day and nothing
+        #    else.
+        git(repo, "checkout", "-q", "main")
+        git(repo, "checkout", "-q", "-b", "misdated")
+        _clean_run(repo, other, date=today)
+        ids = ids_of("misdated", None, "bump whose section names a day it was not written")
+        if ids is None:
+            failures += 1
+        elif ids != {"changelog-date-wrong"}:
+            print(f"\n  FAIL changelog-date: a bump whose section names a day it was "
+                  f"not written gave {sorted(ids)}, wanted changelog-date-wrong ALONE")
             failures += 1
     return failures, EXPECT_CHANGELOG_DATE_CHECKS
 

@@ -138,7 +138,7 @@ arm has a stable id and a fixture branch names exactly one:
 | 4 | `version-not-greater` | the new version is not greater than the latest tag |
 | 5 | `changelog-section-absent` | no `CHANGELOG.md` section for the new version |
 | 6 | `changelog-section-empty` | the section is present and empty |
-| 7 | `changelog-date-wrong` | the section is the right version and not today's date |
+| 7 | `changelog-date-wrong` | the section is the right version and not dated the bump commit's own UTC day (its author date; `--today` overrides for tests) |
 | 8 | `docs-stale` | `rumor docs --check` finds generated docs out of date |
 | 9 | `docs-unchanged-no-trailer` | a source path changed, a mapped doc did not, and no `Docs-Unchanged` trailer covers it |
 | 10 | `revision-entry-missing` | a contract or vocabulary version constant moved with no new entry under "Revisions" |
