@@ -858,7 +858,10 @@ driven.** `tools/gomod-accuracy-verdict.sh` classifies into four answers — tid
 inaccurate, step defect, blocked — over nine named clauses, and `ci.yml`'s
 verdict-scripts step runs its self-test on the runner and greps its declared
 count: all 9 clauses over 10 cases. That is the same arrangement, and the same
-reason, as `tools/govulncheck-verdict.sh` and `tools/verify-tag-verdict.sh`.
+reason, as `tools/govulncheck-verdict.sh`, `tools/verify-tag-verdict.sh` and
+`tools/signer-identity.sh` (the release signer's identity read from the key's
+public half, eight cases, because a hostname inline in the tag pipeline was
+true for one jail and false for every pot).
 Two of the nine clauses exist only to refuse a contradiction rather than to act
 on one: a clean exit beside a diff means the tool's documented contract and our
 reading of it disagree, and acting on either would be acting on a contract we
