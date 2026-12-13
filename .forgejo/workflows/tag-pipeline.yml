@@ -256,7 +256,7 @@ jobs:
             *) echo "REFUSED: $TAG does not verify, and publishing nothing is the verdict"; exit 1 ;;
           esac
 
-      - name: the tagged commit is main's head AND a bump commit
+      - name: the tagged commit has landed on main AND is a bump commit
         run: |
           set -o pipefail
           cd src-tree
@@ -273,13 +273,27 @@ jobs:
           MAINHEAD=$(timeout 30 git rev-parse origin/main)
           echo "tagged commit  $TAGGED"
           echo "main head      $MAINHEAD"
-          test "$TAGGED" = "$MAINHEAD" \
-            || { echo "the tagged commit is not the head of main, so this tag does not name a landed release. Publishing nothing."; exit 1; }
+          # LANDED MEANS AN ANCESTOR OF MAIN, NOT MAIN'S HEAD. The equality
+          # check was written for the push trigger, where a tag lands seconds
+          # after its fast-forward and is the head. It refused every DISPATCH
+          # of an older tag: on 2026-12-13 eleven releases (v0.1.61 to v0.1.71)
+          # landed by one fast-forward and were tagged, their pipeline runs
+          # refused on provisioning, and the re-dispatch after the fix refused
+          # here with "not the head of main" (run 978) -- a landed release,
+          # signed and verified, that could never publish because a later one
+          # had landed after it. What the check is FOR is a tag on a commit
+          # main does not carry (a branch, a rewrite), and an ancestor test
+          # refuses exactly that and nothing else. Named narrowing: a landed
+          # tag may now publish after later tags have landed; it could not
+          # before. The subject check below is unchanged.
+          timeout 30 git merge-base --is-ancestor "$TAGGED" "$MAINHEAD" \
+            || { echo "the tagged commit is not on main (not an ancestor of its head), so this tag does not name a landed release. Publishing nothing."; exit 1; }
+          if [ "$TAGGED" = "$MAINHEAD" ]; then echo "PROOF the tagged commit is main's head"; else echo "PROOF the tagged commit is an ancestor of main's head ($(timeout 30 git rev-list --count "$TAGGED".."$MAINHEAD") commit(s) behind it), a landed release dispatched after later ones"; fi
           SUBJECT=$(timeout 30 git log -1 --format=%s "$TAGGED")
           echo "subject        $SUBJECT"
           echo "$SUBJECT" | grep -qE '^release: v[0-9]+\.[0-9]+\.[0-9]+$' \
             || { echo "the tagged commit is not a bump commit: its subject is not 'release: vX.Y.Z'. Publishing nothing."; exit 1; }
-          echo "PROOF the tagged commit is main's head and a bump commit"
+          echo "PROOF the tagged commit has landed on main and is a bump commit"
 
       - name: the tag, the version file and the changelog agree
         run: |
