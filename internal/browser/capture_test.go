@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"forge.axonibyte.com/axonibyte/rumor/internal/pair"
+	"forge.axonibyte.com/axonibyte/rumor/internal/proof"
 	"forge.axonibyte.com/axonibyte/rumor/internal/wire"
 )
 
@@ -1045,7 +1046,9 @@ func framesSayWhy(t *testing.T, steps []StepCapture) {
 // waits on the replay path (d4). This proves the page diverges and why.
 func TestTheLatencyFixtureDivergesUnderCaptureAlone(t *testing.T) {
 	ctx, d, base := capSession(t)
-	drive := func(page string, r *Recorder, T time.Duration) wire.FlowResponse {
+	// drive answers the flow's response, or the premise's refusal when the
+	// click on the timed page raced the form's timer.
+	drive := func(page string, r *Recorder, T time.Duration) (wire.FlowResponse, string) {
 		t.Helper()
 		d.Record(r)
 		defer d.Record(nil)
@@ -1053,14 +1056,10 @@ func TestTheLatencyFixtureDivergesUnderCaptureAlone(t *testing.T) {
 			map[string]any{"step": "click", "target": "go"}))
 		// A STALE CLICK ON THE TIMED PAGE IS THE PREMISE FAILING, NOT A FAULT:
 		// the click found #go and the timer removed it before the click landed,
-		// so the uncaptured click took as long as T. Measured once, in a full
-		// gate beside another full gate on this box (coop r12.5), where it died
-		// as a raw error. It refuses by name with T instead, and gives no
-		// verdict about latency. NOT driven deterministically: the race is
-		// timing's, and no page here can lose it on demand.
+		// so the uncaptured click took as long as T (coop r12.5/24). NOT driven
+		// deterministically: the race is timing's.
 		if err != nil && T > 0 && isStale(err) {
-			t.Fatalf("THIS BOX DID NOT SATISFY THE FIXTURE'S PREMISE IN THE RUN, so no verdict on latency is "+
-				"given: at T=%v the click raced the form's timer and found it gone (%v)", T, err)
+			return resp, fmt.Sprintf("IN THE RUN: at T=%v the click raced the form's timer and found it gone (%v)", T, err)
 		}
 		if err != nil {
 			t.Fatal(err)
@@ -1069,7 +1068,7 @@ func TestTheLatencyFixtureDivergesUnderCaptureAlone(t *testing.T) {
 			t.Fatalf("recorded %d steps, want 2: %+v", len(r.Steps), r.Steps)
 		}
 		framesSayWhy(t, r.Steps)
-		return resp
+		return resp, ""
 	}
 	// halfCaptures is the navigate's and the click's captures halved: the
 	// after frame of the one and the before frame of the other, which is what
@@ -1077,47 +1076,171 @@ func TestTheLatencyFixtureDivergesUnderCaptureAlone(t *testing.T) {
 	halfCaptures := func(on *Recorder) time.Duration {
 		return (*on.Steps[0].Timing.Capture + *on.Steps[1].Timing.Capture) / 2
 	}
-	refuse := func(when string, T, uncaptured, between time.Duration) {
-		t.Fatalf("THIS BOX DID NOT SATISFY THE FIXTURE'S PREMISE %s, so no verdict on latency is given: T=%v "+
-			"needs the uncaptured click at most T/%v (measured %v) and the half-captures around it at least "+
-			"%vT (measured %v)", when, T, fleetingMargin, uncaptured, fleetingMargin, between)
+	premise := func(when string, T, uncaptured, between time.Duration) string {
+		return fmt.Sprintf("%s: T=%v needs the uncaptured click at most T/%v (measured %v) and the "+
+			"half-captures around it at least %vT (measured %v)", when, T, fleetingMargin, uncaptured,
+			fleetingMargin, between)
 	}
 
-	// THE UNCAPTURED CLICK IS THE MEDIAN OF THREE (quill, coop r12.6/12): it is
-	// tens of milliseconds and noisy, and a spike in it can only shrink the
-	// window, so one slow sample was enough to refuse a box that fits. That is
-	// the one calibration refusal seen in ~25 runs, named from ten clean ones.
-	var clicks []time.Duration
-	for range 3 {
-		calOff := &Recorder{Dir: t.TempDir(), NoFrames: true}
-		drive("/fleeting", calOff, 0)
-		clicks = append(clicks, calOff.Steps[1].Timing.Action)
-	}
-	slices.Sort(clicks)
-	calOn := &Recorder{Dir: t.TempDir(), Screenshots: true}
-	drive("/fleeting", calOn, 0)
-	h0 := halfCaptures(calOn)
-	u0 := clicks[1]
-	T, ok := fleetingT(u0, h0)
-	t.Logf("calibrated: uncaptured clicks %v (median %v), half-captures %v -> T=%v", clicks, u0, h0, T)
-	if !ok {
-		refuse("WHEN CALIBRATED (no T fits)", T, u0, h0)
+	// attempt is one calibration and one run of the fixture. It answers the
+	// premise's refusal, or the figures it held at -- and only when it held
+	// does it judge the VERDICT, which is never retried: a divergence that
+	// did not happen is a defect, not a box too slow.
+	attempt := func(n int) (refused, held string) {
+		t.Helper()
+		// THE UNCAPTURED CLICK IS THE MEDIAN OF THREE (quill, coop r12.6/12):
+		// it is tens of milliseconds and noisy, and a spike can only shrink
+		// the window.
+		var clicks []time.Duration
+		for range 3 {
+			calOff := &Recorder{Dir: t.TempDir(), NoFrames: true}
+			drive("/fleeting", calOff, 0)
+			clicks = append(clicks, calOff.Steps[1].Timing.Action)
+		}
+		slices.Sort(clicks)
+		calOn := &Recorder{Dir: t.TempDir(), Screenshots: true}
+		drive("/fleeting", calOn, 0)
+		h0 := halfCaptures(calOn)
+		u0 := clicks[1]
+		T, ok := fleetingT(u0, h0)
+		t.Logf("attempt %d calibrated: uncaptured clicks %v (median %v), half-captures %v -> T=%v", n, clicks, u0, h0, T)
+		if !ok {
+			return premise("WHEN CALIBRATED (no T fits)", T, u0, h0), ""
+		}
+
+		page := fmt.Sprintf("/fleeting?t=%d", T.Milliseconds())
+		off, on := &Recorder{Dir: t.TempDir(), NoFrames: true}, &Recorder{Dir: t.TempDir(), Screenshots: true}
+		offResp, why := drive(page, off, T)
+		if why != "" {
+			return why, ""
+		}
+		onResp, why := drive(page, on, T)
+		if why != "" {
+			return why, ""
+		}
+		u, h := off.Steps[1].Timing.Action, halfCaptures(on)
+		t.Logf("attempt %d at T=%v: uncaptured click %v, half-captures %v", n, T, u, h)
+		if float64(u)*fleetingMargin > float64(T) || float64(h) < float64(T)*fleetingMargin {
+			return premise("IN THE RUN", T, u, h), ""
+		}
+		if offResp.Reached != 2 || offResp.Stopped != "" {
+			t.Errorf("with capture off the flow read %+v, want both steps reached", offResp)
+		}
+		if onResp.Reached != 1 || onResp.Stopped != wire.StopStep {
+			t.Errorf("with capture on the flow read %+v, want it stopped at the click", onResp)
+		}
+		return "", fmt.Sprintf("T=%v: uncaptured click %v, half-captures %v", T, u, h)
 	}
 
-	page := fmt.Sprintf("/fleeting?t=%d", T.Milliseconds())
-	off, on := &Recorder{Dir: t.TempDir(), NoFrames: true}, &Recorder{Dir: t.TempDir(), Screenshots: true}
-	offResp := drive(page, off, T)
-	onResp := drive(page, on, T)
-	u, h := off.Steps[1].Timing.Action, halfCaptures(on)
-	t.Logf("at T=%v: uncaptured click %v, half-captures %v", T, u, h)
-	if float64(u)*fleetingMargin > float64(T) || float64(h) < float64(T)*fleetingMargin {
-		refuse("IN THE RUN", T, u, h)
+	premiseRetry(t, attempt)
+}
+
+// premiseRetry RUNS attempt ONCE, AND A SECOND TIME ONLY WHEN THE FIRST'S
+// PREMISE REFUSED, never a third (fable's assignment at coop main/1392, rook's
+// condition at main/1390, quill's list at main/1419-1420). A premise refusal
+// is a verdict about the BOX, and one noisy sample on a loaded runner reddened
+// CI (runs 974, 1010). Two refusals in a row FAIL t, naming both. A first
+// refusal the retry clears writes a PROOF line carrying BOTH attempts'
+// figures -- the refusal and what the retry held at -- because t.Logf is
+// dropped on a passing run without -v and a PROOF line is what the job log
+// keeps; so a box needing the retry on every run reads differently from one
+// that never does, and a box growing slower shows its rate before both
+// refuse. The verdict is not this function's: attempt judges it only once
+// its premise held, and a verdict that fails is never retried.
+//
+// ITS TB IS NAMED t, not tb, because tests/hygiene's PROOF pin finds a site by
+// its text, the helper called on an argument named t: under another name this
+// site is invisible to the pin (measured: 240 against 241).
+//
+// IT FAILS AND PRINTS ITSELF, rather than answering strings for the caller to
+// act on, so the fixture's whole wiring is this one call: drop the call and
+// attempt is unused, which does not build. A caller that dropped its own
+// Fatal would have passed two refusals silently, and no committed arm could
+// see it, since the live race cannot be forced (measured: that mutant passed).
+func premiseRetry(t testing.TB, attempt func(n int) (refused, held string)) {
+	t.Helper()
+	first, _ := attempt(1)
+	if first == "" {
+		return
 	}
-	if offResp.Reached != 2 || offResp.Stopped != "" {
-		t.Errorf("with capture off the flow read %+v, want both steps reached", offResp)
+	second, held := attempt(2)
+	if second != "" {
+		t.Fatalf("THIS BOX DID NOT SATISFY THE FIXTURE'S PREMISE TWICE, so no verdict on latency is "+
+			"given -- attempt 1, %s; attempt 2, %s", first, second)
+		// No return is needed for the PROOF line below to stay silent on a TB
+		// whose Fatalf returns: proof.Logf writes nothing once t has failed
+		// (measured: with a return here, its mutant survived every arm).
 	}
-	if onResp.Reached != 1 || onResp.Stopped != wire.StopStep {
-		t.Errorf("with capture on the flow read %+v, want it stopped at the click", onResp)
+	proof.Logf(t, "PROOF the latency fixture's premise refused once and the retry held it -- "+
+		"attempt 1 refused, %s; attempt 2 held at %s", first, held)
+}
+
+// retryRecorder is a testing.TB of this file's own, so the policy's arm can
+// read what premiseRetry failed with and what it printed as MEASUREMENTS --
+// the shape of tests/hygiene's recorder for proof.Logf.
+type retryRecorder struct {
+	testing.TB
+	fatal string
+	logs  []string
+}
+
+func (r *retryRecorder) Helper()                   {}
+func (r *retryRecorder) Failed() bool              { return r.fatal != "" }
+func (r *retryRecorder) Logf(f string, a ...any)   { r.logs = append(r.logs, fmt.Sprintf(f, a...)) }
+func (r *retryRecorder) Fatalf(f string, a ...any) { r.fatal = fmt.Sprintf(f, a...) }
+
+// THE RETRY IS BOUNDED AT ONE, AND BOTH ITS OUTCOMES CARRY BOTH ATTEMPTS
+// (quill's list at coop main/1419-1420), driven on attempts scripted here so
+// the policy is proved on every run and not only when a box happens to be
+// slow: a premise that held is not retried and prints nothing; a refusal the
+// retry clears passes and prints ONE PROOF line with both attempts' figures;
+// two refusals fail naming both and print nothing; and a third attempt that
+// WOULD hold is never made -- a retry that loops until it passes is a wait,
+// and a wait always passes in the end.
+func TestThePremiseIsRetriedOnceAndSaysSo(t *testing.T) {
+	const r1, r2, h1, h2, h3 = "REFUSAL-ONE", "REFUSAL-TWO", "HELD-ONE", "HELD-TWO", "HELD-THREE"
+	for _, c := range []struct {
+		name            string
+		answers         [][2]string // attempt n answers answers[n-1]
+		calls           int
+		proofHas, fatal []string
+	}{
+		{"held at once", [][2]string{{"", h1}}, 1, nil, nil},
+		{"refused, then held", [][2]string{{r1, ""}, {"", h2}}, 2, []string{"PROOF", r1, h2}, nil},
+		{"refused twice", [][2]string{{r1, ""}, {r2, ""}}, 2, nil, []string{r1, r2, "TWICE"}},
+		{"refused twice, a third would hold", [][2]string{{r1, ""}, {r2, ""}, {"", h3}}, 2, nil, []string{r1, r2}},
+	} {
+		calls := 0
+		rec := &retryRecorder{}
+		premiseRetry(rec, func(n int) (string, string) {
+			calls++
+			if n != calls {
+				t.Errorf("%s: attempt numbered %d on call %d", c.name, n, calls)
+			}
+			if n > len(c.answers) {
+				return "", "UNSCRIPTED"
+			}
+			return c.answers[n-1][0], c.answers[n-1][1]
+		})
+		if calls != c.calls {
+			t.Errorf("%s: %d attempt(s), want %d", c.name, calls, c.calls)
+		}
+		if want := map[bool]int{true: 1, false: 0}[c.proofHas != nil]; len(rec.logs) != want {
+			t.Errorf("%s: %d line(s) printed, want %d: %q", c.name, len(rec.logs), want, rec.logs)
+		}
+		if (rec.fatal != "") != (c.fatal != nil) {
+			t.Errorf("%s: failed with %q", c.name, rec.fatal)
+		}
+		for _, w := range c.proofHas {
+			if len(rec.logs) == 1 && !strings.Contains(rec.logs[0], w) {
+				t.Errorf("%s: the PROOF line %q does not carry %q", c.name, rec.logs[0], w)
+			}
+		}
+		for _, w := range c.fatal {
+			if !strings.Contains(rec.fatal, w) {
+				t.Errorf("%s: the failure %q does not carry %q", c.name, rec.fatal, w)
+			}
+		}
 	}
 }
 

@@ -147,8 +147,12 @@ and the other over 1.5). A fixed T held only on boxes slow enough to capture,
 so a faster box failed the arm for being fast. The fixture's own run is held
 to the same margins, and a box where no T fits, or where the run drifted
 outside it, REFUSES by name with every figure rather than giving a verdict
-about latency. It is d6's own designed divergence, nothing of any phase's
-planted defect.
+about latency. A refusal is a verdict about the box, so the PREMISE is retried
+once and the verdict never is: a first refusal the retry clears passes, and
+prints both attempts' figures on a PROOF line the job log keeps, so a runner
+growing slower shows its rate before both attempts refuse; a second refusal
+fails by name with both. It is d6's own designed divergence, nothing of any
+phase's planted defect.
 
 A frame with no file always says why in its note -- capture off, a hang, a
 withheld screenshot -- so an empty frame with an empty note never reaches a

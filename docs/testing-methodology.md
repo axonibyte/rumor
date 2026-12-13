@@ -2198,6 +2198,34 @@ evidence that anything was redacted. The setup now runs unbounded and the flow
 resumes into the wait through `from`, the product's own seam. A budget stretched
 over a whole flow measures the box.
 
+**A PREMISE MAY BE RETRIED ONCE; A VERDICT NEVER IS.** The latency fixture
+(`TestTheLatencyFixtureDivergesUnderCaptureAlone`) refuses by name when the box
+cannot hold its timing window, and that refusal is a verdict about the BOX:
+on a loaded runner one noisy sample reddened CI twice (runs 974 and 1010) with
+nothing wrong in the code. So `premiseRetry` runs the attempt once more ONLY
+when its premise refused, never a third time — a retry that loops until it
+passes is a wait, and a wait always passes in the end — and a divergence that
+did not happen is never retried, because that is a defect and not a slow box.
+Two refusals in a row fail naming both. A refusal the retry clears PASSES AND
+PRINTS both attempts' figures on a PROOF line, because a retry is a narrowing:
+unprinted, a box needing it on every run reads exactly like one that never
+does, and a runner growing slower stays green until both attempts refuse.
+The policy is one function driven by its own arm over scripted attempts, so
+it is proved on every run rather than only when a box happens to be slow; it
+fails and prints for itself, so the fixture's wiring is a single call whose
+removal does not build — when the caller held its own `Fatal`, dropping that
+`Fatal` passed two refusals silently and nothing committed could see it.
+
+**WHAT THE PROOF PIN COUNTS IS TEXT** (quill and ratchet, coop main/1422-1425).
+`TestEveryProofLineGoesThroughTheHelper` finds a site by the helper called on
+an argument named `t` with a format beginning PROOF. A diagnostic that matters
+but is not labelled PROOF is outside it, and `go test` drops a passing test's
+`t.Logf` without `-v` — the retry's second attempt was printed that way first
+and would have vanished on every green run. A helper called on an argument
+under another name is invisible to the count too (measured: `tb` read 240
+against 241). Measured clean on both today; neither is an arm, so the next
+figure printed through `t.Logf`, or the next `tb`, is not covered by it.
+
 **A CLASSIFIER OVER TWO INPUTS NEEDS A GRID, AND FOUR CELLS THAT EACH MOVE ONE
 INPUT ARE NOT ONE.** `whyCallEnded` reads a context state and an error, and its
 first table held four: a deadline with the deadline error, a cancellation with
