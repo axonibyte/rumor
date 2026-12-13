@@ -547,9 +547,20 @@ jobs:
           # tools/signer-identity.sh, for the reason verify-tag-verdict.sh is a file:
           # a value inline here is only exercised by pushing a tag, and this one was
           # wrong for every runner but forge-01. Its battery runs in ci.yml.
+          #
+          # THE PATH IS THE WORKFLOW'S OWN tools/, WHICH LIVES IN src-tree, AND THIS
+          # STEP RUNS IN dist. The first cut said `tools/signer-identity.sh` and run
+          # 981 (v0.1.61 dispatched on the fix branch, 2026-12-13) answered "sh:
+          # cannot open tools/signer-identity.sh: No such file or directory", exit
+          # 127 -- read as "could not name the identity", which it was not. The
+          # resolve step takes tools/ from WORKFLOW_SHA into src-tree so that a
+          # dispatch proving a new pipeline runs the new pipeline's tools; a bare
+          # relative path here would have looked in the TAG's tree had it been
+          # run from src-tree, and found the tool absent on every tag before
+          # v0.1.73. Both reasons point at the same path.
           KEY=/usr/local/etc/anvil/anvil_ed25519
           irc=0
-          sh tools/signer-identity.sh "$KEY.pub" > ../identity.log 2>&1 || irc=$?
+          sh ../src-tree/tools/signer-identity.sh "$KEY.pub" > ../identity.log 2>&1 || irc=$?
           cat ../identity.log
           test "$irc" -eq 0 \
             || { echo "tools/signer-identity.sh could not name the signing identity (exited $irc). Publishing nothing."; exit 1; }
