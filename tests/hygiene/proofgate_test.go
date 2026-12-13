@@ -165,7 +165,10 @@ func TestEveryProofLineGoesThroughTheHelper(t *testing.T) {
 	// and one for a cell that validates, so each half of "a malformed table is
 	// refused by name and a well-formed one validates" says what it drove
 	// (fable, coop r12.7/1).
-	const sitesInTrackedTests = 238
+	// 238 -> 239 is the latency fixture's retry (coop main/1389-1392): a
+	// premise refusal the retry clears prints both attempts' figures on one
+	// PROOF line, so a box growing slower shows its rate before both refuse.
+	const sitesInTrackedTests = 239
 	if sites != sitesInTrackedTests {
 		t.Errorf("%d call(s) of the helper in tracked test files, want %d: if that is "+
 			"deliberate, move the literal with it; if not, PROOF lines have been lost",
