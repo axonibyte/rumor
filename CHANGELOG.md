@@ -3,6 +3,32 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.1.74 — 2026-12-13
+
+**The tag pipeline publishes a landed release that is an ancestor of main, not
+only main's head** — cut off v0.1.73 after the dispatch of v0.1.61 refused at
+run 978.
+
+- **THE CHECK.** The pipeline required the tagged commit to EQUAL main's head.
+  That was written for the push trigger, where a tag lands seconds after its
+  fast-forward and is the head. It refused every dispatch of an older tag: on
+  2026-12-13 eleven releases (v0.1.61 to v0.1.72) landed by one fast-forward
+  and were tagged and signed, their pipeline runs refused on provisioning (the
+  OKC image lacked the trust store and the release key, v0.1.73), and the
+  re-dispatch after that fix refused here with "not the head of main" (run
+  978) — a signed, verified, landed release that could never publish because
+  a later one had landed after it. The check now asks whether the tagged
+  commit is an ancestor of main's head, which refuses exactly what the check
+  is for (a tag on a commit main does not carry: a branch, a rewrite) and
+  nothing else. The bump-subject check is unchanged.
+- **NAMED NARROWING.** A landed tag may now publish after later tags have
+  landed; it could not before. The PROOF line says which case it is and how
+  many commits behind the head the tagged commit sits.
+- **THE TEST.** A workflow step is exercised only by running the workflow; the
+  positive case is the dispatch pass that follows this release (v0.1.61
+  through v0.1.72 published and read back), and a `fixture-v*` tag on a
+  commit main does not carry drives the refusal.
+
 ## 0.1.73 — 2026-12-13
 
 **The tag pipeline reads the release signer's identity from the key, not from a
