@@ -33,6 +33,13 @@ cal's word (2026-12-13 00:0xZ) after the measurement of 2026-12-12.
 - **WHAT IT DOES NOT DO.** The gate runs from the PR head's own tree, so the
   heads already in the queue are judged by the arm they carry until they are
   rebased; this change governs bumps cut from here.
+- **THE DECLARED COUNTS, MOVED AFTER THE FACT.** The release-gate workflow pins
+  the self-test's summary line literally and `docs/testing-methodology.md`
+  states the counts in prose; the first bump of this release (a5cafda) moved
+  the declaration to five and neither site, and run 957 refused it on that
+  line with the self-test itself at 5 of 5. Both sites moved in the commit
+  after, and this section is the second release commit above the first, in
+  v0.1.70's form.
 
 ## 0.1.61 — 2026-12-09
 
