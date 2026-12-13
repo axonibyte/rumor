@@ -208,18 +208,19 @@ the same numerator under a denominator one larger. Measured at each count rather
 than carried forward: 25 of 25 arms on the twin and on the toy, 22 of 25 arms
 with the browser stage off, 20 of 25 arms with no adapter on PATH.
 
-`tools/release-gate.py --self-test` drives twenty cases, fifteen trailer checks,
-seven docs-verdict checks, four worktree checks, five changelog-date checks,
-four stream checks, five budget checks and seven base checks, and asserts that
+`tools/release-gate.py --self-test` drives twenty-three cases, fifteen trailer
+checks, seven docs-verdict checks, four worktree checks, five changelog-date
+checks, four stream checks, five budget checks, seven base checks and seven
+successor checks, and asserts that
 **each arm fires alone**. Each count is declared as a constant and asserted in both
 directions, because a case that silently stops running is invisible in a
 self-consistent total. The release-gate workflow runs that self-test before the
 gate judges a pull request, because a gate whose arms have stopped
 discriminating would otherwise refuse or admit a run with nobody the wiser.
 
-**Five of the eight tallies are batteries, and not for tidiness.** The `cases`
+**Six of the nine tallies are batteries, and not for tidiness.** The `cases`
 runner compares arm *ids*: an entry either names one arm that must fire alone,
-or names none and must pass clean. Three kinds of check cannot be expressed in
+or names none and must pass clean. Four kinds of check cannot be expressed in
 that shape, and each got a battery once a fix of its kind shipped with nothing
 keeping it:
 
@@ -232,6 +233,13 @@ keeping it:
 - **A message format.** Every stream check trips `doc-run-block-failed`, so no
   id-based expectation can tell a message that names both streams from one that
   reports only `stderr`.
+- **The shape of an allowed set.** The successor checks drive `is_successor`
+  over both sides of each step from 0.1.70 (patch, minor, major, and the mixed
+  steps that keep a lower component), so the arm's one comparison is measured
+  cell by cell; the three repo cases (a skip to 0.2.2 refused alone, the minor
+  step 0.3.0 passing, a range that bumps twice refused on its second number)
+  show the arm firing and staying silent, which is all the `cases` shape can
+  say.
 
 The two latter batteries exist because a reviewer drove the branch's committed
 bytes and found that reverting either fix left the whole self-test green

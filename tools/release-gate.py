@@ -2,9 +2,11 @@
 """The release gate -- R0.3, issue 4.
 
 Refuses a release run for each reason the epic's "Release gate" list names.
-Nine bullets, twelve arms: the version/subject bullet is a disjunction with two
-arms, and the changelog bullet has three failure modes (section absent, present
-but empty, right version wrong date).
+Nine bullets and one issue, thirteen arms: the version/subject bullet is a
+disjunction with two arms, the changelog bullet has three failure modes (section
+absent, present but empty, right version wrong date), and issue 159 adds the
+successor arm, which no bullet names (a skipped number is greater than the
+latest tag, so bullet 2 passes it).
 
 WHY PYTHON AND LOCAL, not a `rumor` subcommand: the same reason
 tools/check-workflows.py is. The runner could not compile anything until
@@ -68,6 +70,7 @@ ARMS = (
     "revision-entry-missing",
     "doc-run-block-failed",
     "not-rebased",
+    "version-not-successor",
 )
 
 _SUBJECT = re.compile(r"\Arelease: v(?P<ver>\d+\.\d+\.\d+)\Z")
@@ -300,6 +303,24 @@ def project_version(text: str | None) -> str | None:
 
 def version_tuple(ver: str) -> tuple[int, ...]:
     return tuple(int(part) for part in ver.split("."))
+
+
+def successors(latest: str) -> tuple[str, str, str]:
+    """The three versions that may follow `latest`: patch, minor and major steps.
+
+    A step resets every component below it to zero. Nothing else follows:
+    0.1.72 after 0.1.70 is greater, and arm 4 is content with it, which is how
+    v0.1.71 went unused on 2026-12-13 until a human read the tag list (rumor
+    issue 159). The arm that uses this refuses by naming all three, so the
+    message carries its own repair. `latest` is main's VERSION at the merge
+    base, not a tag: see arm 13 for why.
+    """
+    major, minor, patch = version_tuple(latest)
+    return (f"{major}.{minor}.{patch + 1}", f"{major}.{minor + 1}.0", f"{major + 1}.0.0")
+
+
+def is_successor(latest: str, new: str) -> bool:
+    return new in successors(latest)
 
 
 def latest_tag_version(repo: Path, exclude: str | None = None) -> str | None:
@@ -814,6 +835,38 @@ def evaluate(repo: Path, base: str, head: str, today: str | None = None) -> list
                 f"the new version {head_version} is not greater than the latest "
                 f"tag v{latest}. Versions are compared in version order, not by "
                 f"tag date, so a late tag for an earlier version cannot move this",
+            )
+        # --- arm 13: the new version SKIPS a number ---------------------------
+        # Issue 159. Arm 4 is bullet 2's words and stops at "not greater"; a
+        # skip is greater, so arm 4 admits it, and the gap is found by whoever
+        # next reads the tag list. MEASURED AGAINST MAIN'S VERSION, NOT THE
+        # LATEST TAG: every PR to main ends in a bump, so the merge base's
+        # VERSION is always the last release main carries, while the tags are
+        # cut by hand in batches and can lag main by several releases (nine of
+        # them on 2026-12-13). An arm that read the tag would refuse every
+        # correct bump cut while a batch was pending. ONE LANDING, ONE NUMBER:
+        # the step is from the merge base's VERSION to the head's, whatever the
+        # range does in between. Two other readings were tried and both failed
+        # the real shape: the bump commit's parent reads 0.1.72 -> 0.1.72 when
+        # a release is spread over several commits at one version (PR 156
+        # carried three "release: v0.1.72" commits), and walking the range back
+        # to the last other version reads the branch's OWN earlier bump as the
+        # start -- which is exactly the miss: PR 156's range bumped to 0.1.71
+        # and then to 0.1.72 before landing, and the second number was the
+        # skip. So a range that bumps twice is judged on its last version
+        # against main's, and the two trailer fixtures below that carry an
+        # earlier bump end on a minor step for that reason. Driven against the
+        # real range 62f51b6..4949b29: 0.1.70 -> 0.1.72 refused naming 0.1.71.
+        # The fixture base is 0.2.0, so the clean case's 0.2.1 passes.
+        before_version = base_version
+        if before_version is not None and not is_successor(before_version, head_version):
+            allowed = ", ".join(successors(before_version))
+            add(
+                "version-not-successor",
+                f"the new version {head_version} is not the step after "
+                f"{before_version}, the version main carries at the merge base: "
+                f"the next release is one of {allowed}. A number held by a head "
+                f"that has not landed is not taken",
             )
 
     # --- arms 5, 6, 7: the changelog section ------------------------------
@@ -1383,7 +1436,7 @@ def _docs_verdict_battery() -> tuple[int, int]:
 # success line, three broken-tool outputs and the empty string.
 EXPECT_DOCS_VERDICT_CHECKS = 7
 
-EXPECT_CASES = 20
+EXPECT_CASES = 23
 EXPECT_TRAILER_CHECKS = 15
 
 # 4, and it moves only with _worktree_battery: the ref-identity refusal and its
@@ -1815,6 +1868,42 @@ def _budget_battery() -> tuple[int, int]:
 # where no fetch refspec is configured.
 EXPECT_BASE_CHECKS = 7
 
+# 7, and it moves only with _successor_battery: the three steps that follow a
+# version (patch, minor, major), each driven as the ONE allowed shape beside
+# its skipped neighbor, and the mixed step (minor up, patch not reset) refused.
+EXPECT_SUCCESSOR_CHECKS = 7
+
+
+def _successor_battery() -> tuple[int, int]:
+    """Drive is_successor over both sides of each step from 0.1.70.
+
+    A PURE-FUNCTION BATTERY, where the other batteries build repositories: the
+    arm's one comparison is `is_successor`, and the repo cases below drive the
+    arm firing alone and staying silent once each. What the repo cases cannot
+    show cheaply is the shape of the allowed set -- that a minor step resets
+    the patch and a major step resets both -- so those cells live here, named,
+    and the count moves only with them.
+    """
+    cells = (
+        ("patch step", "0.1.71", True),
+        ("patch skip", "0.1.72", False),
+        ("minor step resets patch", "0.2.0", True),
+        ("minor step keeping patch", "0.2.1", False),
+        ("major step resets both", "1.0.0", True),
+        ("major step keeping patch", "1.0.1", False),
+        ("major step keeping minor", "1.1.0", False),
+    )
+    failures = 0
+    for label, new, want in cells:
+        got = is_successor("0.1.70", new)
+        if got == want:
+            print(f"  ok   successor ({label}): 0.1.70 -> {new} {'allowed' if want else 'refused'}")
+        else:
+            print(f"\n  FAIL successor ({label}): 0.1.70 -> {new} read as "
+                  f"{'allowed' if got else 'refused'}, want {'allowed' if want else 'refused'}")
+            failures += 1
+    return failures, len(cells)
+
 
 def _base_battery() -> tuple[int, int]:
     """Drive resolve_base over the three classes of ref, both ways on each.
@@ -2205,6 +2294,26 @@ def self_test() -> int:
         git(repo, "tag", "v9.9.9")
         _clean_run(repo, today)
 
+    # ISSUE 159, BOTH SIDES. The fixture base is 0.2.0 and the clean case's
+    # 0.2.1 is its patch step. A bump straight to 0.2.2 skips 0.2.1 and fires
+    # arm 13 alone (no tag exists, so arm 4 is silent; the section is for
+    # 0.2.2, so arms 5-7 are silent). The minor step 0.3.0 is allowed and the
+    # run must pass as the clean case does. The third case is the miss itself:
+    # a range that bumps to 0.2.1 and then to 0.2.2 before landing claims two
+    # numbers with one landing, and is refused on the second.
+    @case("version-not-successor")
+    def version_not_successor(repo):
+        _clean_run(repo, today, ver="0.2.2")
+
+    @case(None, "the minor step passes")
+    def version_is_successor(repo):
+        _clean_run(repo, today, ver="0.3.0")
+
+    @case("version-not-successor", "two bumps in one range claim two numbers")
+    def two_bumps_two_numbers(repo):
+        _clean_run(repo, today, ver="0.2.1")
+        _clean_run(repo, today, ver="0.2.2")
+
     @case("changelog-section-absent")
     def changelog_absent(repo):
         _mk(repo, "VERSION", '0.2.1\n')
@@ -2344,7 +2453,9 @@ def self_test() -> int:
         _clean_run(repo, today, ver="0.2.1")          # bump 1, carries the reason
         _amend_trailer(repo, "Docs-Unchanged: docs/design.md -- the earlier run's reason\n")
         _mk(repo, "src/two.rs", "// the later release's change, unexplained\n")
-        _clean_run(repo, today, ver="0.2.2")          # bump 2, no trailer
+        # the minor step, so arm 13 (one landing, one number) stays silent and
+        # this fixture keeps tripping its own arm alone
+        _clean_run(repo, today, ver="0.3.0")          # bump 2, no trailer
 
     @case(None, "this run's own bump trailer DOES exempt, with an earlier bump in range")
     def own_bump_trailer_exempts(repo):
@@ -2352,7 +2463,7 @@ def self_test() -> int:
         _clean_run(repo, today, ver="0.2.1")
         _amend_trailer(repo, "Docs-Unchanged: docs/design.md -- the earlier run's reason\n")
         _mk(repo, "src/two.rs", "// the later release's change\n")
-        _clean_run(repo, today, ver="0.2.2")
+        _clean_run(repo, today, ver="0.3.0")          # the minor step; see above
         _amend_trailer(repo, "Docs-Unchanged: docs/design.md -- THIS run's reason\n")
 
     # THE ACCEPTED-RELEASE CONTROL, which is the arm this project proved a
@@ -2373,6 +2484,7 @@ def self_test() -> int:
     stream_failures, stream_checks = _stream_battery()
     budget_failures, budget_checks = _budget_battery()
     base_failures, base_checks = _base_battery()
+    successor_failures, successor_checks = _successor_battery()
     failures = 0
     ran = 0
     for arm, label, build in cases:
@@ -2428,7 +2540,9 @@ def self_test() -> int:
                              ("stream check", stream_checks,
                               EXPECT_STREAM_CHECKS),
                              ("budget check", budget_checks,
-                              EXPECT_BUDGET_CHECKS)):
+                              EXPECT_BUDGET_CHECKS),
+                             ("successor check", successor_checks,
+                              EXPECT_SUCCESSOR_CHECKS)):
         if got == want:
             continue
         how = "FEWER than" if got < want else "MORE than"
@@ -2447,7 +2561,7 @@ def self_test() -> int:
     # defect this whole round is about.
     total = (failures + battery_failures + docs_failures + worktree_failures
              + date_failures + stream_failures + budget_failures
-             + base_failures + size_failures)
+             + base_failures + successor_failures + size_failures)
     print(f"\n  {ran - failures} of {ran} cases ok, "
           f"{trailer_checks - battery_failures} of {trailer_checks} trailer "
           f"checks ok, {docs_checks - docs_failures} of {docs_checks} "
@@ -2461,7 +2575,9 @@ def self_test() -> int:
           f"{budget_checks - budget_failures} of {budget_checks} "
           f"budget checks ok, "
           f"{base_checks - base_failures} of {base_checks} "
-          f"base checks ok, {total} failed")
+          f"base checks ok, "
+          f"{successor_checks - successor_failures} of {successor_checks} "
+          f"successor checks ok, {total} failed")
     return RC_FINDINGS if total else RC_CLEAN
 
 

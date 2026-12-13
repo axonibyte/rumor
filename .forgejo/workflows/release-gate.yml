@@ -1,10 +1,11 @@
 # The release gate -- R0.3, issue 4. Runs on every PR to `main`.
 #
 # WHAT IT REFUSES is the epic's "Release gate" list, nine bullets expanded to
-# twelve arms by tools/release-gate.py: bullet 1 is a disjunction (version, and
-# subject) and bullet 4 has three failure modes (section absent, present but
-# empty, right version wrong date). The arm ids are stable and each fixture
-# branch names one.
+# twelve arms by tools/release-gate.py, plus a thirteenth from issue 159: bullet
+# 1 is a disjunction (version, and subject), bullet 4 has three failure modes
+# (section absent, present but empty, right version wrong date), and the
+# successor arm refuses a version that skips past the latest tag, which bullet
+# 2 admits. The arm ids are stable and each fixture branch names one.
 #
 # THE GATE DOES NOT SHORT-CIRCUIT, which is the decision the fixtures depend on.
 # Issue 4's test is that a fixture shows "the refusal reason it names, AND NO
@@ -302,8 +303,8 @@ jobs:
           # 957 refused the head on this line with the self-test itself at 5 of
           # 5. The three sites moved in the commit after; the lesson stands as
           # written above, read before the fact or paid for after it.
-          grep -q '20 of 20 cases ok, 15 of 15 trailer checks ok, 7 of 7 docs-verdict checks ok, 4 of 4 worktree checks ok, 5 of 5 changelog-date checks ok, 4 of 4 stream checks ok, 5 of 5 budget checks ok, 7 of 7 base checks ok, 0 failed' ../self.log \
-            || { echo "the self-test did not report 20 of 20 cases, 15 of 15 trailer checks, 7 of 7 docs-verdict checks, 4 of 4 worktree checks, 5 of 5 changelog-date checks, 4 of 4 stream checks, 5 of 5 budget checks and 7 of 7 base checks: a case did not run, or the gate's declared counts were changed without this literal"; exit 1; }
+          grep -q '23 of 23 cases ok, 15 of 15 trailer checks ok, 7 of 7 docs-verdict checks ok, 4 of 4 worktree checks ok, 5 of 5 changelog-date checks ok, 4 of 4 stream checks ok, 5 of 5 budget checks ok, 7 of 7 base checks ok, 7 of 7 successor checks ok, 0 failed' ../self.log \
+            || { echo "the self-test did not report 23 of 23 cases, 15 of 15 trailer checks, 7 of 7 docs-verdict checks, 4 of 4 worktree checks, 5 of 5 changelog-date checks, 4 of 4 stream checks, 5 of 5 budget checks, 7 of 7 base checks and 7 of 7 successor checks: a case did not run, or the gate's declared counts were changed without this literal"; exit 1; }
           # THIS PROOF IS NOT A SECOND COPY OF THE ASSERTION ABOVE. The grep
           # above pins the NUMBERS; this one pins the SHAPE and displays what
           # actually ran, with a pattern deliberately not coupled to the

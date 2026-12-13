@@ -127,8 +127,9 @@ and rc 2: NO VERDICT, not a pass. The escape is to pass the immutable base you
 mean and own that choice. Every run prints the base it resolved and the commit
 it landed on, so a reading can be re-derived from its own log.
 
-**Nine bullets, twelve arms.** Two bullets carry more than one failure, so each
-arm has a stable id and a fixture branch names exactly one:
+**Nine bullets and one issue; the gate's arms now number thirteen.** Two
+bullets carry more than one failure, and issue 159 adds an arm no bullet names,
+so each arm has a stable id and a fixture branch names exactly one:
 
 | arm | id | the refusal |
 |---|---|---|
@@ -144,9 +145,13 @@ arm has a stable id and a fixture branch names exactly one:
 | 10 | `revision-entry-missing` | a contract or vocabulary version constant moved with no new entry under "Revisions" |
 | 11 | `doc-run-block-failed` | a doc command block marked `run` fails |
 | 12 | `not-rebased` | the branch is not rebased on `main` |
+| 13 | `version-not-successor` | the new version is not the patch, minor or major step after the version `main` carries at the merge base (issue 159) |
 
 Arms 1 and 2 are bullet 1's disjunction; arms 5, 6 and 7 are bullet 4's three
-failure modes. Every other bullet is one arm.
+failure modes. Every other bullet is one arm. Arm 13 has no bullet: it was added
+after v0.1.71 went unused on 2026-12-13 (a head held the number, another release
+claimed v0.1.72, arm 4 admitted it as greater, and the gap was found by a human
+reading the tag list). The fix cost a rewrite of three releases.
 
 ### The gate does not short-circuit
 
@@ -165,6 +170,31 @@ version equals the latest tag and so is not greater than it — and neither arm
 could ever show its own reason alone. The alternatives were worse: a
 short-circuit destroys the test for all twelve, and reading bullet 4 as "changed
 but not greater" amends the epic from a child issue.
+
+### Arm 13 reads `main`'s version, not the tags, and refuses by naming the repair
+
+Arm 4 stops where bullet 2's words stop: "not greater". A skipped number is
+greater, so arm 4 admits it. Arm 13 refuses unless the new version is one of the
+three steps that may follow the version `main` carries at the merge base: patch
+plus one, minor plus one with the patch reset, major plus one with both reset.
+The message names all three. A number held by a head that has not landed is not
+taken; the next release after 0.1.70 is 0.1.71 whoever holds a branch with that
+name.
+
+It reads `VERSION` in the tree rather than the latest tag on purpose. Every PR
+to `main` ends in a bump, so `main`'s version is always the last release it
+carries; the tags are cut by hand and in batches, and lagged `main` by nine
+releases on 2026-12-13. An arm that read the tag would have refused every
+correct bump cut while that batch was pending.
+
+**One landing, one number.** The step is measured from the merge base to the
+head whatever the range does in between, so a range that bumps twice before it
+lands is judged on its last version and refused on the second number. That is
+the shape of the miss itself: PR 156's range bumped to 0.1.71 and then to
+0.1.72 before landing, and reading the branch's own earlier bump as the start
+would have admitted it. A release spread over several commits at one version
+(PR 156 carried three `release: v0.1.72` commits) is one step and passes. Arm 4
+keeps the tag comparison, which is what its bullet says.
 
 ### Three exit statuses, and the third is not a verdict
 
