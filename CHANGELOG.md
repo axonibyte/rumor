@@ -3,6 +3,24 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.1.75 — 2026-12-13
+
+**The latency fixture retries its premise once, never its verdict, and says
+so** -- ratchet's fix for the CI reds at runs 974 and 1010 (coop main/1389-1392,
+reordered ahead of the queue at main/1415-1418). Test-only: no product code,
+flag or output changes.
+
+- **ONE RETRY, OF THE PREMISE ALONE.** `premiseRetry` runs the fixture's
+  attempt a second time only when its timing premise refused -- a verdict
+  about the box -- and never a third. A latency verdict that went wrong is
+  never retried. Two refusals in a row fail by name with both attempts.
+- **A CLEARED REFUSAL IS PRINTED.** It writes one PROOF line with both
+  attempts' figures, so a runner that needs the retry every time reads
+  differently from one that never does.
+- **PROVED ON EVERY RUN.** The policy is driven by its own arm over scripted
+  attempts through a recording TB; 11 mutants checked. The PROOF pin moves
+  240 -> 241.
+
 ## 0.1.74 — 2026-12-13
 
 **A walk keeps every judgement and stamps the recorders a caller hands it** --
