@@ -39,6 +39,14 @@ run 978.
   the landed check passed (59 commits behind the head), the signature verified
   under the image's own identity, and the release v0.1.61 was created with its
   three assets, the first release the OKC runners have published.
+- **BOTH SIDES DRIVEN.** Run 984 drove only the passing side, and rook named
+  it (coop main/1395): a security-gate check never seen refusing is the class
+  `tests/hygiene` exists for. The check now lives in `tools/landed-verdict.sh`
+  with a six-case battery over a scratch repository — main's head, an ancestor
+  two behind it, a commit on a branch off main, a rewrite of main's head, a
+  landed commit that is not a bump, an unresolvable ref — each refused or
+  passed by name; `ci.yml` runs it in the batteries step, the tool is mapped
+  and counted (8 → 9), and the methodology names it.
 
 ## 0.1.73 — 2026-12-13
 
