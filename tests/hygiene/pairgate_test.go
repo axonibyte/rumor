@@ -66,8 +66,19 @@ func TestNoArmSkipsForAMissingPairOnItsOwn(t *testing.T) {
 	// internal/browser, 2 in cmd/rumor's watch seam) and 7 tests/run call
 	// sites reading the product's verdict (browserobserve 2, shrinkbudget 2,
 	// browserwalk 1, heardrows 1, snapRunIn 1). Retyped deliberately when it
-	// changes.
-	const want = 37
+	// changes. 39 at R12 d1a: capture_test.go's capSession guards both halves
+	// of the pair (driver, browser), +2. d1a's own gate ran with that file
+	// still untracked, and this scan reads TRACKED files only, so the first
+	// commit carried 37 and went red the moment it was committed (coop
+	// r12.1): a gate run before `git add` cannot see a new test file here.
+	// 41 at R12 d2: internal/report/live_test.go builds the model from a live
+	// capture (quill, coop r12.2/11 C1) and guards both halves of the pair the
+	// same way, +2.
+	// 43 at R12 d5: internal/report/pdf_test.go prints a rendered report
+	// through the stage's own browser to read its bookmarks, and guards both
+	// halves of the pair the same way, +2. Staged before its gate, and still
+	// missed: the figure was not raised with the arm (coop r12.5).
+	const want = 43
 	if sites != want {
 		t.Fatalf("%d browser arm(s) call internal/pair, want %d: an arm was added or removed "+
 			"without this figure, or lost its guard", sites, want)

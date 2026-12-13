@@ -314,6 +314,33 @@ type Bindings struct {
 	// reference, which `rumor validate`'s arm 19 cell 7 resolves.
 	DeadlineInstants []string
 	Seeding          map[string]any
+	// Redaction stays the RESERVED MAP for anything the table carries beyond
+	// the selectors: the sixth reserved table and the fifth to take the split
+	// [quiesce] made at R6.2 (seeding is carried whole). RedactionSensitive is
+	// the typed half, which is what R12 d7a adds.
+	Redaction map[string]any
+	// RedactionSensitive is THE SELECTORS A REPORT MUST NEVER SHOW: CSS
+	// selectors naming the page elements whose contents are sensitive -- a
+	// card number, a secret the toy plants. The visual diagnosis capture masks
+	// them in the screenshot AND the DOM snapshot of every frame
+	// (docs/diagnose.md, Redaction). Password fields are masked by their type
+	// without being named; this is for what a type cannot say.
+	//
+	// DECLARED ONCE FOR THE PROJECT AND NOT PER ACTION, `[refusal].message`'s
+	// reason one table over: what is sensitive is a property of the pages, not
+	// of one action that reaches them.
+	//
+	// DECLARED BEFORE THE READER EXISTS (rook's ruling, coop breakout-r12/1):
+	// d1's capture lands after this field so it masks real declarations rather
+	// than a field that does not exist. Nothing in the walk reads it.
+	//
+	// THE SHAPE IS REFUSED HERE AND THE MATCH IS JUDGED NOWHERE: an empty or
+	// whitespace selector is refused at its own index beside decl's own
+	// refusals of a scalar and a non-string element; a selector declared
+	// twice is carried, because a selector is not a lookup key and masking
+	// twice is masking once; whether a selector matches anything is a fact
+	// about a live page and is the capture's to say, frame by frame.
+	RedactionSensitive []string
 
 	// Uses is the project's ASK: the faults, volume targets and upgrades it
 	// wants. `describe`'s capabilities is what the adapter can actually do, and
@@ -794,6 +821,7 @@ func Parse(doc map[string]any) Report {
 		{"deadline", &b.Deadline},
 		{"refusal", &b.Refusal},
 		{"seeding", &b.Seeding},
+		{"redaction", &b.Redaction},
 	} {
 		if t, ok := r.Table(reserved.key, false); ok {
 			// THE PROBES ARE TYPED AND THE REST OF THE TABLE IS STILL CARRIED.
@@ -885,6 +913,55 @@ func Parse(doc map[string]any) Report {
 				// fact about a live answer and belongs to the reader that has
 				// one, not to this parser.
 				b.RefusalMessage = t.Str("message", false)
+			}
+			if reserved.key == "redaction" {
+				// OPTIONAL AT THE PARSE and a bare table declares nothing to
+				// mask, the reserved-table convention (contents, not presence;
+				// coop rumor/1359). `decl.Strings` refuses a scalar and a
+				// non-string element at the key's own path; ONE shape decl
+				// cannot see is refused here, at its own index: an EMPTY
+				// selector, because "" and "   " match nothing and mask
+				// nothing, so a project writing one meant something else.
+				//
+				// THE WHITESPACE READ IS NEW TO THIS FILE (quill, coop
+				// r12.7/3): nothing else here trims, because every other
+				// string is a NAME looked up somewhere and a name with a
+				// space in it fails its lookup by itself. A selector is
+				// looked up on a live page by a browser that trims nothing,
+				// so "   " would be sent and would match nothing, silently.
+				//
+				// AND THE SIBLING IS DIFFERENT ON PURPOSE: `[deadline].instants`
+				// accepts an empty name, because an instant nothing reads is
+				// only inert; a selector that masks nothing is a hole in a
+				// report, which is SAFETY. The asymmetry is held by a cell
+				// that asserts both sides in one place (bindings_test.go,
+				// TestTheAsymmetryBetweenSelectorsAndInstantsIsDeliberate), so
+				// harmonizing either way fails by name.
+				//
+				// A SELECTOR DECLARED TWICE IS NOT REFUSED (quill, r12.7/3):
+				// the duplicates this file refuses are LOOKUP KEYS, where the
+				// second would silently win; a selector is not a key and
+				// masking twice is masking once. Both entries are carried. A
+				// selector that matches no page is not a fault here either: the
+				// page is live and the capture has it.
+				//
+				// AND THE CARRIED SELECTOR IS THE TRIMMED ONE (rook's ruling,
+				// coop r12.7/14, on quill's measurement at /13): CSS ignores a
+				// selector's edge whitespace, but whether chromedriver's css
+				// strategy does is a LIVE fact, and this phase keeps live facts
+				// with the capture. Trimming here, with the value the emptiness
+				// check already computes, means no such fact ever reaches d1.
+				var kept []string
+				for i, sel := range t.Strings("sensitive", false) {
+					trimmed := strings.TrimSpace(sel)
+					if trimmed == "" {
+						t.Refuse(fmt.Sprintf("sensitive[%d]", i),
+							"an empty selector matches nothing and masks nothing; name the element or drop the entry")
+						continue
+					}
+					kept = append(kept, trimmed)
+				}
+				b.RedactionSensitive = kept
 			}
 			if reserved.key == "quiesce" {
 				for _, pr := range t.Tables("probe") {

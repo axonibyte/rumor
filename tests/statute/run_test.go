@@ -203,8 +203,12 @@ func TestTheSuiteExaminesSomething(t *testing.T) {
 	// reads identically whether every mutant died or none ran. So the sizes are
 	// asserted before any verdict is reported.
 	pkgs := load(t)
-	if len(pkgs) != 5 {
-		t.Fatalf("expected 5 statute packages, found %d: %v", len(pkgs), names(pkgs))
+	// 5 -> 6 for examples/wrong-rule, R11 d5's deliberately wrong statute
+	// (issue 132). It is a statute package like any other to this harness --
+	// its cases pin what it DOES, so a wrong clause is held to the same
+	// standard as a right one.
+	if len(pkgs) != 6 {
+		t.Fatalf("expected 6 statute packages, found %d: %v", len(pkgs), names(pkgs))
 	}
 	totalCases, totalMutants := 0, 0
 	for _, p := range pkgs {
@@ -230,8 +234,13 @@ func TestTheSuiteExaminesSomething(t *testing.T) {
 	// 45 -> 47 WITH D4c's INSTANT READING: the reset as nanoseconds, which
 	// `[deadline].instants` names so a walk can land on it -- one case for
 	// an instant reported and one for an application reporting none.
-	if totalCases != 47 {
-		t.Errorf("expected 47 cases across the five packages, counted %d", totalCases)
+	// 47 -> 50 FOR examples/wrong-rule (R11 d5, issue 132): the untold second
+	// claim the wrong clause mis-holds, the all-told case where that clause is
+	// inert, and the package's own corroboration control -- which it carries
+	// rather than borrowing, on the ruling that refused examples/twin an
+	// exemption (fable, coop r4/63). Each carries its reason in its own `why`.
+	if totalCases != 50 {
+		t.Errorf("expected 50 cases across the six packages, counted %d", totalCases)
 	}
 	// 19, NOT 20, and the shortfall is documented rather than accidental: I
 	// declared 20 from a guess and this assertion caught it. planted-lie has
@@ -244,8 +253,12 @@ func TestTheSuiteExaminesSomething(t *testing.T) {
 	// check and m18 drops the count judgement's guard, and each is killed from
 	// the ledger by a case the same change added.
 	// 41 -> 42 for m19.
-	if totalMutants != 42 {
-		t.Errorf("expected 42 mutants across the five packages, counted %d", totalMutants)
+	// 42 -> 45 FOR examples/wrong-rule's THREE (R11 d5, issue 132), and one of
+	// them is not a weakening: m3 RESTORES the planted error's missing
+	// knowledge guard, so the clause the fixture is about is covered by a
+	// mutant like any other. Its mutants/README.md says which is which.
+	if totalMutants != 45 {
+		t.Errorf("expected 45 mutants across the six packages, counted %d", totalMutants)
 	}
 	proof.Logf(t, "PROOF examined %d package(s), %d case(s), %d mutant(s)",
 		len(pkgs), totalCases, totalMutants)
@@ -538,8 +551,10 @@ func TestNoStatuteCallsPrint(t *testing.T) {
 	// file that stopped being examined shows here even while the corpus count
 	// stays right.
 	// 46 -> 47 for m19.
-	if modulesScanned != 47 {
-		t.Errorf("scanned %d modules, expected 47 (5 statutes + 42 mutants); a count that drifts means a file stopped being examined", modulesScanned)
+	// 47 -> 51 for examples/wrong-rule: its statute and three mutants (R11 d5,
+	// issue 132).
+	if modulesScanned != 51 {
+		t.Errorf("scanned %d modules, expected 51 (6 statutes + 45 mutants); a count that drifts means a file stopped being examined", modulesScanned)
 	}
 	// 37 -> 40 FOR THE SAME THREE CASES, and this count is deliberately its own
 	// rather than read off the corpus: the claim here is that every case the
@@ -552,8 +567,11 @@ func TestNoStatuteCallsPrint(t *testing.T) {
 	// 45 -> 47 WITH D4c's INSTANT READING: the reset as nanoseconds, which
 	// `[deadline].instants` names so a walk can land on it -- one case for
 	// an instant reported and one for an application reporting none.
-	if evaluations != 47 {
-		t.Errorf("evaluated %d cases under the print hook, expected 47", evaluations)
+	// 47 -> 50 FOR examples/wrong-rule's THREE CASES (R11 d5, issue 132): the
+	// untold second claim the wrong clause mis-holds, the all-told case where
+	// that clause is inert, and the package's own corroboration control.
+	if evaluations != 50 {
+		t.Errorf("evaluated %d cases under the print hook, expected 50", evaluations)
 	}
 	// The proof line states the count it MEASURED. Printing "0 prints"
 	// unconditionally put a contradiction one line under the finding when this

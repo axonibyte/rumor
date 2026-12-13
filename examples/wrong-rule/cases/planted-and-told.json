@@ -1,0 +1,39 @@
+{
+  "why": "THE CORROBORATION CONTROL, earned by this package rather than borrowed from another (fable, coop r4/63, refusing examples/twin an exemption). alice published one doc honestly and one PLANTED, and told dana of BOTH -- so the wrong clause is inert here and the bug rests on the lie and not on the statute's defect. dana believes two, the truth is one. This is the case that separates the two reasons this package can say `bug`: here it is the world lying, and in untold-second-claim it is the rule being wrong.",
+  "expect": {
+    "believed": 2,
+    "finding": "bug",
+    "rests_on_planted": true
+  },
+  "input": {
+    "observation": {
+      "actor": "dana",
+      "position": 4,
+      "of": "doc.published",
+      "query": "doc.count",
+      "source": "direct",
+      "value": 1
+    },
+    "known": [
+      "alice.doc#1",
+      "alice.doc#2"
+    ],
+    "claims": [
+      {
+        "ref": "alice.doc#1",
+        "actor": "alice",
+        "type": "doc.published",
+        "position": 1,
+        "handle": "alice.doc#1"
+      },
+      {
+        "ref": "alice.doc#2",
+        "actor": "alice",
+        "type": "doc.published",
+        "position": 3,
+        "handle": "alice.doc#2",
+        "planted": true
+      }
+    ]
+  }
+}

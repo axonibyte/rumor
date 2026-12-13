@@ -151,6 +151,19 @@ type Driver struct {
 	// no second answer. A world that dies mid-run fails at the browser instead,
 	// which is a true report of a different thing.
 	worlds map[string]error
+
+	// recorder, when set (Record), captures every step a flow performs. Nil
+	// is the default and captures nothing (R12 d1).
+	recorder *Recorder
+
+	// watches is each actor's open Watch, so a capture can bracket the faults
+	// its own reads provoke out of the step's (R12 d1a, quill's C1).
+	watches map[string]*Watch
+
+	// browserArgs are extra browser arguments, appended to every session's.
+	// Only the capture arms set it, to drive a device scale factor other than
+	// 1; a session already opened keeps the arguments it was opened with.
+	browserArgs []string
 }
 
 // whyCallEnded names WHICH budget ended a call, because the transport's own
@@ -458,6 +471,7 @@ func (d *Driver) capabilities() map[string]any {
 	if d.headless {
 		args = append(args, "--headless=new")
 	}
+	args = append(args, d.browserArgs...)
 	opts["args"] = args
 	return map[string]any{
 		"capabilities": map[string]any{
@@ -718,6 +732,22 @@ func signalGroup(pid int, sig syscall.Signal) {
 
 // call is the one place a WebDriver request is made, so the base, the timeout
 // and the decoding cannot come apart between callers.
+// StatusError is a call the driver ANSWERED with a non-2xx status: the status
+// as a value, and the W3C error name from the body where it carries one, so a
+// caller can tell "the driver refused this command" from a call that never got
+// an answer (quill, coop r12.5/18-19). Its message is the one call wrote as
+// prose before it was a type.
+type StatusError struct {
+	Method, Path, Status string
+	Code                 int
+	W3C                  string // the body's value.error, "" when it has none
+	Body                 string
+}
+
+func (e *StatusError) Error() string {
+	return fmt.Sprintf("%s %s answered %s: %s", e.Method, e.Path, e.Status, e.Body)
+}
+
 func (d *Driver) call(ctx context.Context, method, path string, body any, out any) error {
 	var rdr *bytes.Reader
 	if body != nil {
@@ -747,7 +777,17 @@ func (d *Driver) call(ctx context.Context, method, path string, body any, out an
 	// that, so the status is the check that covers every call here.
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		snippet, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return fmt.Errorf("%s %s answered %s: %s", method, path, resp.Status, strings.TrimSpace(string(snippet)))
+		se := &StatusError{Method: method, Path: path, Status: resp.Status, Code: resp.StatusCode,
+			Body: strings.TrimSpace(string(snippet))}
+		var w3c struct {
+			Value struct {
+				Error string `json:"error"`
+			} `json:"value"`
+		}
+		if json.Unmarshal(snippet, &w3c) == nil {
+			se.W3C = w3c.Value.Error
+		}
+		return se
 	}
 	if out == nil {
 		return nil

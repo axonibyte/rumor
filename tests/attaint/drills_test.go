@@ -162,7 +162,12 @@ func TestEveryDrillTripsItsOwnArm(t *testing.T) {
 			// 45 -> 47 WITH D4c's INSTANT READING: the reset as nanoseconds, which
 			// `[deadline].instants` names so a walk can land on it -- one case for
 			// an instant reported and one for an application reporting none.
-			if rep.Packages != 5 || rep.Cases != 47 || rep.Mutants != 42 || rep.Rules != 31 {
+			// 5/47/42/31 -> 6/50/45/34 FOR R11 d5's examples/wrong-rule (issue
+			// 132). A drill is a damaged copy of the WHOLE tree, so the
+			// deliberately wrong statute is in every drill's corpus too -- and
+			// it has to be, or a drill would be examining a smaller tree than
+			// the one the arms are declared against.
+			if rep.Packages != 6 || rep.Cases != 50 || rep.Mutants != 45 || rep.Rules != 34 {
 				t.Fatalf("%s examined %d package(s), %d case(s), %d rule(s), %d mutant(s); every drill is a damaged copy of the whole tree",
 					d.id, rep.Packages, rep.Cases, rep.Rules, rep.Mutants)
 			}

@@ -11,8 +11,9 @@ drill and its own clause.
 
 `every package's planted ledger and case` — currently
 `examples/planted-lie/{ledger,cases}/with-planted.*`,
-`examples/twin/{ledger,cases}/planted-publish.*` and
-`examples/toy/{ledger,cases}/planted-join.*`
+`examples/twin/{ledger,cases}/planted-publish.*`,
+`examples/toy/{ledger,cases}/planted-join.*` and
+`examples/wrong-rule/{ledger,cases}/planted-and-told.*`
 
 In each, the tag is removed from the ledger AND the case stops declaring itself
 a corroboration control, so no case anywhere in the corpus expects
@@ -46,8 +47,18 @@ designed, even when it still goes red.
 ## The exact refusal
 
 ```
-REFUSED no-case-declares-a-corroboration-control: no case in any of the 3 package(s) declares rests_on_planted=true, so the corroboration control was never exercised; 3 case(s) carry a planted claim and 1 package(s) declare the rule
+REFUSED no-case-declares-a-corroboration-control: no case in any of the 6 package(s) declares rests_on_planted=true, so the corroboration control was never exercised; 3 case(s) carry a planted claim and 4 package(s) declare the rule
 ```
+
+THIS BLOCK HAD GONE FALSE BEFORE R11 d5 TOUCHED IT, and is corrected here
+rather than left: the two figures come from `rep.Packages` and
+`rep.Corroborating` (`internal/attaint/attaint.go`), so "3" and "1" were the
+whole corpus and the single declaring package as they stood before R4.3. The
+prose below records the R4.3 and R5.2 widenings; this quoted text was not
+updated at either, because nothing gates it -- the harness asserts the CLAUSE
+and the refusal count, never this string. The three cases still carrying a
+planted claim are the incidental ones this drill does not strip, which is why
+that figure alone did not move.
 
 ## Why this arm and not another
 
@@ -85,3 +96,19 @@ glob cannot tell you it has stopped covering something.
 
 The overlay is generated from the package's own source alongside the cases, so
 the stripped copy cannot drift from what it strips.
+
+## Widened a third time in R11 d5, for the same reason again
+
+`examples/wrong-rule` earned a control of its own -- `planted-and-told`, where
+alice publishes one doc honestly and one planted and tells dana of both -- on
+the ruling that refused the twin an exemption (fable, coop r4/63). Without
+stripping it this drill produced ZERO refusals, exactly as in R4.3 and R5.2:
+every other package's control was gone and this one still stood. That is now
+three times, and the file still names its packages for the reason it always
+has.
+
+ONE THING THIS PACKAGE'S STRIP DOES NOT DO, worth saying because the drill
+reads differently here: `wrong-rule`'s statute is deliberately wrong, so its
+case is still `bug` with the tag gone -- the finding does not depend on the
+plant. What the strip removes is the ATTRIBUTION, `rests_on_planted`, which is
+the only thing this arm is about.
