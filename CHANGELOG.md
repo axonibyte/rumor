@@ -3,6 +3,32 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.1.76 — 2026-12-13
+
+**`rumor run --diagnose DIR --diagnose-full` writes the diagnosis report from
+the walk** -- R12 d4d-1 (rumor#142, split at coop r12.4/40), with the
+readability fixes its first real report surfaced (r12.4/54). Re-cut onto
+v0.1.75 under the one-PR rule (coop main/1410).
+
+- **THE REPORT, FROM THE WALK AS RUN.** `--diagnose DIR --diagnose-full`
+  writes DIR/report.html and DIR/frames/: the run's seed, stages, profile and
+  the binary's own version; the project's commit when it is a git tree; the
+  stopping finding derived from its own judgement on the ledger rebuilt at its
+  seal; the walk's page faults; the recorded steps with the API transcript
+  placed at their stamped positions. It implies `--browser-check`, since a UI
+  defect lives in a page.
+- **REFUSED WITHOUT `--diagnose-full`, BY NAME.** The default report is the
+  shrunk one, which needs the shrink's final replay recorded (d4d-2); writing
+  the unshrunk walk under the shrunk name would be the misreading. A report
+  asked for and not written is said on stderr and never exits 0.
+- **A RUN THAT IS NOT A DECLARED CASE SAYS SO.** `rumor explain`'s heading and
+  reproduction line read "a run of DIR, not a declared case", never two
+  blanks.
+- **THE PAGE READS IN WORDS.** An unpaired observation reads "not judged
+  against an expected value" rather than "expected <nil>"; an absent value
+  reads "absent: the page did not carry it" rather than Go's `<nil>`; and the
+  first step after an observation is said in words, not "after step 0".
+
 ## 0.1.75 — 2026-12-13
 
 **The latency fixture retries its premise once, never its verdict, and says
