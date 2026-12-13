@@ -687,6 +687,14 @@ ci = "check"
 docs = ["docs/release.md", "docs/testing-methodology.md"]
 
 [[entry]]
+# The tag pipeline's landed check as a script with a battery (coop main/1395): a
+# security-gate step that had been seen passing and never refusing.
+path = "tools/landed-verdict.sh"
+# ci: the tag pipeline reads it; ci.yml runs its 6-case self-test
+ci = "check"
+docs = ["docs/release.md", "docs/testing-methodology.md"]
+
+[[entry]]
 # govulncheck's verdict. Mapped to release.md because what it decides is
 # whether the vulnerability gate passes, blocks or refuses, and to the testing
 # methodology because its whole reason for being a file rather than five lines

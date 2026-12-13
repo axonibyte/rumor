@@ -198,7 +198,10 @@ func TestEveryToolsEntryDeclaresWhetherCIRunsIt(t *testing.T) {
 	// public half instead of a hostname only forge-01's jail ever satisfied,
 	// and ci.yml runs the script's 8-case self-test in the batteries step, so
 	// the entry is a `check` by the same test this arm applies to the others.
-	const declaredChecks = 8
+	// EIGHT -> NINE is tools/landed-verdict.sh (2026-12-13, coop main/1395): the
+	// tag pipeline's landed check, which is part of a security gate, as a script
+	// with a battery that drives its refusing side; ci.yml runs the 6 cases.
+	const declaredChecks = 9
 	if checks != declaredChecks {
 		t.Errorf("%d tools/ entries are declared `check`, and this arm pins %d: if that is "+
 			"a deliberate change, move the literal with it; if it is not, a check has "+

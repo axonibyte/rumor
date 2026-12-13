@@ -269,31 +269,26 @@ jobs:
           # OBJECT's sha, and comparing that to a commit sha never matches --
           # a defect I found in the gate by driving it against a real annotated
           # tag rather than a fixture.
-          TAGGED=$(timeout 30 git rev-parse "${TAG}^{commit}")
-          MAINHEAD=$(timeout 30 git rev-parse origin/main)
-          echo "tagged commit  $TAGGED"
-          echo "main head      $MAINHEAD"
-          # LANDED MEANS AN ANCESTOR OF MAIN, NOT MAIN'S HEAD. The equality
-          # check was written for the push trigger, where a tag lands seconds
-          # after its fast-forward and is the head. It refused every DISPATCH
-          # of an older tag: on 2026-12-13 eleven releases (v0.1.61 to v0.1.72)
-          # landed by one fast-forward and were tagged, their pipeline runs
-          # refused on provisioning, and the re-dispatch after the fix refused
-          # here with "not the head of main" (run 978) -- a landed release,
-          # signed and verified, that could never publish because a later one
-          # had landed after it. What the check is FOR is a tag on a commit
-          # main does not carry (a branch, a rewrite), and an ancestor test
-          # refuses exactly that and nothing else. Named narrowing: a landed
-          # tag may now publish after later tags have landed; it could not
-          # before. The subject check below is unchanged.
-          timeout 30 git merge-base --is-ancestor "$TAGGED" "$MAINHEAD" \
-            || { echo "the tagged commit is not on main (not an ancestor of its head), so this tag does not name a landed release. Publishing nothing."; exit 1; }
-          if [ "$TAGGED" = "$MAINHEAD" ]; then echo "PROOF the tagged commit is main's head"; else echo "PROOF the tagged commit is an ancestor of main's head ($(timeout 30 git rev-list --count "$TAGGED".."$MAINHEAD") commit(s) behind it), a landed release dispatched after later ones"; fi
-          SUBJECT=$(timeout 30 git log -1 --format=%s "$TAGGED")
-          echo "subject        $SUBJECT"
-          echo "$SUBJECT" | grep -qE '^release: v[0-9]+\.[0-9]+\.[0-9]+$' \
-            || { echo "the tagged commit is not a bump commit: its subject is not 'release: vX.Y.Z'. Publishing nothing."; exit 1; }
-          echo "PROOF the tagged commit has landed on main and is a bump commit"
+          # THE READING IS tools/landed-verdict.sh, WITH ITS OWN BATTERY, for the
+          # reason verify-tag-verdict.sh and signer-identity.sh are files: this
+          # check is part of a security gate (it refuses a release built from a
+          # commit main does not carry), a workflow step is exercised only by
+          # running the workflow, and the ancestor form that replaced the old
+          # equality check had been seen passing (run 984) and never refusing
+          # (rook, coop main/1395). The script's six cases drive both sides in a
+          # scratch repository; ci.yml's batteries step runs them. The equality
+          # form refused every dispatch of an older landed tag (run 978,
+          # v0.1.61: eleven releases landed by one fast-forward on 2026-12-13,
+          # so none could equal the head); named narrowing, carried from that
+          # fix: a landed tag may publish after later tags have landed.
+          lrc=0
+          sh tools/landed-verdict.sh "$TAG" origin/main > ../landed.log 2>&1 || lrc=$?
+          cat ../landed.log
+          case "$lrc" in
+            0) echo "PROOF the tagged commit has landed on main and is a bump commit ($(sed -n '1s/^CLAUSE //p' ../landed.log))" ;;
+            1) echo "REFUSED: $(sed -n '2p' ../landed.log)"; exit 1 ;;
+            *) echo "tools/landed-verdict.sh could not read the tree (exited $lrc). Publishing nothing."; exit 1 ;;
+          esac
 
       - name: the tag, the version file and the changelog agree
         run: |
