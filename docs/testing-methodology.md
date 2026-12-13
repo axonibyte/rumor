@@ -861,7 +861,10 @@ count: all 9 clauses over 10 cases. That is the same arrangement, and the same
 reason, as `tools/govulncheck-verdict.sh`, `tools/verify-tag-verdict.sh` and
 `tools/signer-identity.sh` (the release signer's identity read from the key's
 public half, eight cases, because a hostname inline in the tag pipeline was
-true for one jail and false for every pot).
+true for one jail and false for every pot), and `tools/landed-verdict.sh` (has
+the tagged commit landed on main and is it a bump, six cases over a scratch
+repository, because a security-gate check that has only ever been seen passing
+has not been tested).
 Two of the nine clauses exist only to refuse a contradiction rather than to act
 on one: a clean exit beside a diff means the tool's documented contract and our
 reading of it disagree, and acting on either would be acting on a contract we
