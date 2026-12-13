@@ -473,18 +473,29 @@ order. Each kills at least one case.
 
 For three tags this was a named wait, on the premise that signing needs the
 maintainer's key and none belongs on a runner. **That premise is retired.** The
-release signer is a machine key — `anvil@forge-01.corp.axonibyte.com`,
-generated inside the ci jail by its own user, private half never leaving it
-(cal's amendment, rumor/435; provisioned under issue 25). Nothing of cal's is
-on the runner and nothing needs to be.
+release signer is a machine key, generated inside the runner's own jail by its
+own user, private half never leaving it (cal's amendment, rumor/435; provisioned
+under issue 25). Nothing of cal's is on the runner and nothing needs to be.
 
     ssh-keygen -Y sign -n file -f /usr/local/etc/anvil/anvil_ed25519 SHA256SUMS
 
-**The run then verifies what it just produced**, with the verifier's tool and
-the principal list a consumer would use:
+**THE SIGNER'S NAME IS NOT A CONSTANT, which is the thing to know before
+verifying a release by hand.** It was `anvil@forge-01.corp.axonibyte.com` for as
+long as one jail on one host held the key. CI now runs on a fleet of pots and
+each image carries its own machine key, so the identity is whatever the key that
+signed that release says it is — read it from the signature's own key, or from
+the principal list, never from memory:
 
+    ssh-keygen -Y find-principals -f /usr/local/etc/anvil/allowed_signers \
+      -s SHA256SUMS.sig
+
+**The run then verifies what it just produced**, with the verifier's tool and
+the principal list a consumer would use, naming the identity it read from the
+key rather than a hostname:
+
+    IDENTITY=$(awk '{print $NF}' /usr/local/etc/anvil/anvil_ed25519.pub)
     ssh-keygen -Y verify -f /usr/local/etc/anvil/allowed_signers \
-      -I anvil@forge-01.corp.axonibyte.com -n file -s SHA256SUMS.sig < SHA256SUMS
+      -I "$IDENTITY" -n file -s SHA256SUMS.sig < SHA256SUMS
 
 Two oracles on one claim: "the signer exited 0" says a process ran, and only
 the verify says the signature checks out against the list. The step asserts the

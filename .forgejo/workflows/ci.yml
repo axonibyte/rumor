@@ -1159,6 +1159,19 @@ jobs:
           cat ../vt-self.log
           test "$rc" -eq 124 && { echo "HANG: the tag verdict's self-test exceeded 120s. RUNNER finding."; exit 124; }
           test "$rc" -eq 0 || { echo "the tag verdict's own self-test FAILED, so the tag pipeline's reading of git verify-tag means nothing"; exit "$rc"; }
+          # THE SIGNER IDENTITY, for the same reason and in the same list. The value it
+          # replaces was a constant in tag-pipeline.yml that only one runner could
+          # satisfy, and a workflow step is exercised only by pushing a tag -- so the
+          # battery is the only thing that can tell us the reading still works. Its two
+          # real-key cases are the forge-01 key and the OKC image's, and a constant
+          # cannot satisfy both, which is the property under test.
+          rc=0
+          timeout 120 sh tools/signer-identity.sh --self-test > ../si-self.log 2>&1 || rc=$?
+          cat ../si-self.log
+          test "$rc" -eq 124 && { echo "HANG: the signer identity's self-test exceeded 120s. RUNNER finding."; exit 124; }
+          test "$rc" -eq 0 || { echo "the signer identity's own self-test FAILED, so the tag pipeline cannot be trusted to name the signer"; exit "$rc"; }
+          grep -qE '^8 passed, 0 failed' ../si-self.log \
+            || { echo "the signer identity self-test did not report its 8 cases: a case stopped being reached, or the script changed without this literal"; exit 1; }
           # NO DECLARED COUNT FOR THIS ONE, and the reason is stated rather
           # than left as an inconsistency: tools/verify-tag-verdict.sh belongs
           # to the tag pipeline (issue 39), and pinning its case count here

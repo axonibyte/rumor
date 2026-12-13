@@ -23,10 +23,13 @@
 # THE SIGNATURE IS NO LONGER A WAIT (issue 27, v0.1.6). It was one for three
 # tags, on the premise that signing needs a key of cal's and none belongs on a
 # runner. The premise died on 2026-10-13: the release signer is a MACHINE key,
-# anvil@forge-01.corp.axonibyte.com, generated inside this jail by its own user
-# and never leaving it (cal's amendment at rumor/435, provisioned by ibis under
-# issue 25). So the pipeline signs, verifies its own signature back against the
-# committed principal list, and publishes. A missing key is now a refusal that
+# generated inside the runner's own jail by its own user and never leaving it
+# (cal's amendment at rumor/435, provisioned by ibis under issue 25). So the
+# pipeline signs, verifies its own signature back against the committed
+# principal list, and publishes. The signer was
+# anvil@forge-01.corp.axonibyte.com while one jail held the key; CI now runs on
+# a fleet and each image has its own, so this file reads the identity from the
+# key rather than naming a host (coop main/1378-1380). A missing key is now a refusal that
 # NAMES THE FILE, not a wait for a decision -- the decision was made.
 #
 # AND IT PUBLISHES, which the epic asked for and three tags did not do: the
@@ -477,7 +480,7 @@ jobs:
           # WAIT" for a maintainer key to arrive on the runner. Both halves of
           # that premise are dead: cal's amendment at rumor/435 decided SSH
           # signing, and nothing of the maintainer's belongs on a runner. The
-          # key is anvil@forge-01.corp.axonibyte.com, generated inside this jail
+          # key is a machine key generated inside the runner's own jail
           # by its own user and never leaving it, provisioned under issue 25 and
           # proven to sign as act_runner (ibis rumor/451).
           #
@@ -511,7 +514,35 @@ jobs:
           # tool and the committed principal list, which is also the only thing
           # here that would catch a signature made with a key nobody trusts.
           SIGNERS=/usr/local/etc/anvil/allowed_signers
-          IDENTITY=anvil@forge-01.corp.axonibyte.com
+          # THE IDENTITY IS THE SIGNING KEY'S OWN, NOT A HOSTNAME THIS FILE REMEMBERS.
+          # It read anvil@forge-01.corp.axonibyte.com, which was true for as long as
+          # exactly one jail on one host held the release key. CI now runs on a fleet of
+          # pots in OKC and each image carries its OWN machine key, generated in the image
+          # by act_runner and never copied off it (coop main/1378-1380). Measured in
+          # ci-runner 1.4 before this change: a signature that image had just made
+          # verifies as its own identity -- Good "file" signature ... SHA256:c8o/zh7C...
+          # -- and against the hardcoded forge-01 identity answers "Could not verify
+          # signature", exit 255. So the hardcoded name turns every correctly provisioned
+          # runner but one into a refusal.
+          #
+          # Reading the identity from the key's public half keeps exactly the property
+          # this step exists for: the signature must verify as the signer, and that
+          # (identity, key) pair must be in the committed principal list. An attacker who
+          # swaps both the key and its comment still has to get that pair into
+          # allowed_signers, which ships in the image.
+          # tools/signer-identity.sh, for the reason verify-tag-verdict.sh is a file:
+          # a value inline here is only exercised by pushing a tag, and this one was
+          # wrong for every runner but forge-01. Its battery runs in ci.yml.
+          KEY=/usr/local/etc/anvil/anvil_ed25519
+          irc=0
+          sh tools/signer-identity.sh "$KEY.pub" > ../identity.log 2>&1 || irc=$?
+          cat ../identity.log
+          test "$irc" -eq 0 \
+            || { echo "tools/signer-identity.sh could not name the signing identity (exited $irc). Publishing nothing."; exit 1; }
+          IDENTITY=$(sed -n '2p' ../identity.log)
+          test -n "$IDENTITY" \
+            || { echo "signer-identity.sh exited 0 and printed no identity, which is the shape this pipeline refuses everywhere else. Publishing nothing."; exit 1; }
+          echo "PROOF the signing identity is $IDENTITY, read from $KEY.pub"
           test -r "$SIGNERS" \
             || { echo "the allowed-signers file $SIGNERS is unreadable, so this run cannot verify its own signature. PROVISIONING finding, publishing nothing."; exit 1; }
           rc=0
