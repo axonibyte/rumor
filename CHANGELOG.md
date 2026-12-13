@@ -3,6 +3,32 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.1.78 — 2026-12-13
+
+**`--diagnose DIR` reports the shrunk run, and each judged observation carries
+its verdict** -- R12 d4d-2 (rumor#142, parts i-iii), re-cut onto v0.1.77 under
+the one-PR rule (coop main/1410).
+
+- **THE SHRUNK RUN IS THE DEFAULT.** `--diagnose DIR` alone, refused by name
+  until now, reports the shrink's verified final trace: replayed once more on
+  the shrink's restored clean world, checked to still reproduce, and recorded
+  for the report alone, with the cover's mode reading `shrunk`. The walk is not
+  captured, and stdout stays the same run's. When there is no shrunk run (the
+  walk found nothing, the shrink's gate did not reproduce, or it stopped at its
+  budget) no report is written, stderr says which, and the walk is never
+  substituted under the shrunk name. `--diagnose-full` still reports the walk.
+- **THE SHRUNK REPORT PRINTS TOO.** With `--diagnose-format pdf` the shrunk
+  report goes to a bookmarked `report.pdf`, through the same browser.
+- **A REPLAY KEEPS ITS WHOLE RECORD.** `schedule.ReplayRecord` returns the
+  replay's judgements and facts, which the shrunk report and d6's reproduction
+  check both need.
+- **A JUDGED OBSERVATION SHOWS ITS VERDICT.** Each UI observation a check
+  judged is paired with that judgement's verdict by its handle, never "the
+  latest read", and the card reads "judged: bug" or "not judged". The name
+  moves with it: `UIObservation.Expected` is `Judged` and its JSON key
+  `judged`. No released output writes that structure and no document promises
+  it, so this is not a contract change.
+
 ## 0.1.77 — 2026-12-13
 
 **`--diagnose-format pdf` prints the report to a bookmarked PDF** -- R12 d5
