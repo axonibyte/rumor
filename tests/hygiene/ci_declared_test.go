@@ -193,7 +193,12 @@ func TestEveryToolsEntryDeclaresWhetherCIRunsIt(t *testing.T) {
 	// `check` because the test step invokes it, and it earns the bit the hard
 	// way -- the runner emits a step in one flush, so before it every line of
 	// a 1400-second suite carried the same stamp and overlap was unreadable.
-	const declaredChecks = 7
+	// SEVEN -> EIGHT is tools/signer-identity.sh (2026-12-13, coop main/1385):
+	// the tag pipeline reads the release signer's identity from the key's
+	// public half instead of a hostname only forge-01's jail ever satisfied,
+	// and ci.yml runs the script's 8-case self-test in the batteries step, so
+	// the entry is a `check` by the same test this arm applies to the others.
+	const declaredChecks = 8
 	if checks != declaredChecks {
 		t.Errorf("%d tools/ entries are declared `check`, and this arm pins %d: if that is "+
 			"a deliberate change, move the literal with it; if it is not, a check has "+

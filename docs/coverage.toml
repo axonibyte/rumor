@@ -678,6 +678,15 @@ ci = "check"
 docs = ["docs/release.md", "docs/testing-methodology.md"]
 
 [[entry]]
+# The signer's identity, read from the release key's public half rather than a
+# hostname the workflow remembers (coop main/1378-1387): a value inline in
+# tag-pipeline.yml was true for exactly one jail and false for every OKC pot.
+path = "tools/signer-identity.sh"
+# ci: the tag pipeline reads it; ci.yml runs its 8-case self-test
+ci = "check"
+docs = ["docs/release.md", "docs/testing-methodology.md"]
+
+[[entry]]
 # govulncheck's verdict. Mapped to release.md because what it decides is
 # whether the vulnerability gate passes, blocks or refuses, and to the testing
 # methodology because its whole reason for being a file rather than five lines
