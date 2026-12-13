@@ -28,6 +28,13 @@ run 978.
   positive case is the dispatch pass that follows this release (v0.1.61
   through v0.1.72 published and read back), and a `fixture-v*` tag on a
   commit main does not carry drives the refusal.
+- **THE SIGNER-IDENTITY PATH.** v0.1.73's verify step called
+  `tools/signer-identity.sh` from `dist`, where no `tools/` exists; run 981
+  (v0.1.61 dispatched on this branch) passed the landed check and then read
+  "cannot open tools/signer-identity.sh", exit 127. The step now calls the
+  workflow's own copy at `../src-tree/tools/`, which is also the copy the
+  resolve step takes from the workflow's commit, so a dispatch proving a new
+  pipeline runs the new pipeline's tool and never the tag's.
 
 ## 0.1.73 — 2026-12-13
 
