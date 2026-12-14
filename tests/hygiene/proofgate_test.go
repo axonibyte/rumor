@@ -189,7 +189,11 @@ func TestEveryProofLineGoesThroughTheHelper(t *testing.T) {
 	// resolver arms above were green through it, because each reads the loop
 	// and none reads the line printed when the loop finds nothing (quill, coop
 	// main/1336; fable's ruling, main/1351).
-	const sitesInTrackedTests = 244
+	// 244 -> 245 is R12 d7b's redaction fixture (tests/run/redaction_test.go):
+	// one PROOF line saying how many files and images the scan read, how many
+	// frames masked the planted value, and how many tokens were redacted, so a
+	// green run says what it covered.
+	const sitesInTrackedTests = 245
 	if sites != sitesInTrackedTests {
 		t.Errorf("%d call(s) of the helper in tracked test files, want %d: if that is "+
 			"deliberate, move the literal with it; if not, PROOF lines have been lost",

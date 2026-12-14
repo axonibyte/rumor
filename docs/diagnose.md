@@ -305,6 +305,35 @@ selectors on pages, and a response is not a page, so a field the project
 counts as sensitive travels in the transcript as answered. Share a report with
 that in mind.
 
+**The redaction fixture (R12 d7b, `tests/run/redaction_test.go`).** A copy of
+`examples/toy` whose `create_event` title is a planted value, declared
+sensitive, is walked through a real browser and diagnosed in full, and every
+byte the diagnosis writes is read for it: each file as text, and every PNG --
+each frame's file and each one the report inlines -- decoded and counted for
+the sentinel colour. It passes when the planted value is in no frame, no
+screenshot and nowhere on the report page outside the api transcript; when the
+session token is in no file at all, in the clear, with the redaction mark where
+the page carried it; and when the cover's "api bodies" row says what the
+transcript keeps. That last is the declared limit above, and the done-when is
+the PAGE by fable's ruling (coop r12.7/37, written into rumor#142): scrubbing a
+declared value out of an api body is matching by value in JSON, its own design,
+filed as its own issue. A dropped DOM mask fails it by naming the frames the
+value reached.
+
+DECLARE EVERY ELEMENT THAT CARRIES THE VALUE, not the one you have in mind:
+the toy echoes the title into both `<h1 id="title">` and the head's `<title>`,
+and with `#title` alone every frame kept the head's copy (measured). The
+fixture declares `["#title", "title"]`. A selector masks what it matches and
+nothing else.
+
+WHAT IT DOES NOT PROVE: the screenshot's mask over the planted value. The toy's
+event page carries the session token in its source, so Capture withholds that
+page's screenshot by its own rule and the value is never in a PNG to mask; the
+pixel mask is held by `internal/browser`'s own arm on token-free pages. Nor
+does it read `report.pdf`'s compressed streams: the PDF is printed from
+`report.html` with exactly two print parameters and no header or footer, which
+`internal/browser`'s `TestThePrintSendsExactlyItsTwoParameters` keeps true.
+
 **What each frame says, so nothing is quiet.** Per selector and per browsing
 context, how many elements it matched; every accepted selector that matched
 nothing anywhere, listed by name as `unmatched` (reported, not refused --
