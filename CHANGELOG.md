@@ -3,6 +3,23 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.1.82 — 2026-12-14
+
+**The latency fixture judges its premise on the page's own window** --
+ratchet's fix for the second failure shape rook measured at coop main/1439,
+on rook's ruling at r12/42. Test-only: no product code, flag or output
+changes.
+
+- **THE PAGE STAMPS ITS WINDOW.** The fixture's page records when its timer
+  arms, when a click lands and when the timer removes the form, and the
+  premise is read off arm-to-click -- not off the click step's own timing,
+  which missed the end of the page load and the work between the steps.
+- **A CLICK THAT NEVER LANDED IS THE BOX ONLY WHEN THE PAGE SAYS SO** -- its
+  timer fired and nothing was captured. Capture present, or a timer that
+  never fired, is a real failure and is never retried.
+- **TWO COMMENTS NOW NAME THE REASON THAT HOLDS**, in `premiseRetry` and in
+  `checkReproduction` (quill's notes at coop main/1430 and 1463-1464).
+
 ## 0.1.81 — 2026-12-14
 
 **The release gate refuses a version that skips a number** -- rumor#159,
