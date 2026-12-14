@@ -252,9 +252,16 @@ func (g *diagnosis) keysOf(dir string, p schedule.Project, rec schedule.Record,
 
 // checkReproduction compares the report's capture-on replay (on, recorded by
 // g's own recorder) with the capture-off replay (off) and sets the cover's
-// reproduction and the side-by-side timings (R12 d6 part 3). The reported
-// finding stands as the walk's for CheckReplays, so two empty replays could
-// never read "exactly".
+// reproduction and the side-by-side timings (R12 d6 part 3).
+//
+// TWO EMPTY REPLAYS NEVER READ "exactly" HERE, and not because of what this
+// call passes: CheckReplays gets onKeys as both its walk and its capture-on
+// run, so its own guard -- a walk that found something with both replays
+// empty -- cannot fire at this site. What holds is upstream (quill, coop
+// main/1463-1464): a walk with no finding has nothing to shrink and so no
+// shrunk run, and the diagnosis is not written (run.go's shrunk path); and
+// this is called only on that shrunk path, so under --diagnose-full the
+// reproduction stays nil and the cover reads "not checked".
 func (g *diagnosis) checkReproduction(dir string, p schedule.Project, on, off schedule.Record,
 	offRec *webdriver.Recorder, offStamps *stepStamps) error {
 	onKeys, err := g.keysOf(dir, p, on, g.recorder, g.stamps)

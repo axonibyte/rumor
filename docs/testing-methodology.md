@@ -2224,6 +2224,19 @@ fails and prints for itself, so the fixture's wiring is a single call whose
 removal does not build — when the caller held its own `Fatal`, dropping that
 `Fatal` passed two refusals silently and nothing committed could see it.
 
+**AND THE PREMISE IS MEASURED ON THE QUANTITY IT GUARDS, NOT A PROXY FOR IT**
+(rook's ruling, coop r12/42). The first cut judged the latency premise on the
+click step's own timing; the window the page's timer races opens when its
+script arms the timer, inside the navigate, so the end of the page load and
+the work between the steps were unseen. Measured idle, the proxy missed 15-45ms;
+under load a capture-off run stopped at the click with a 17ms click, the
+premise reading as held while the window was gone. The page now stamps its own
+clock at arming, click and removal, and the premise is read off those. The
+fallback -- reclassifying a capture-off stop as the box -- was ruled second,
+because a reclassification guesses at a cause the page can simply report; and
+even the measured path keeps the guard: a click that never landed is the box
+only when the timer fired AND nothing was captured.
+
 **WHAT THE PROOF PIN COUNTS IS TEXT** (quill and ratchet, coop main/1422-1425).
 `TestEveryProofLineGoesThroughTheHelper` finds a site by the helper called on
 an argument named `t` with a format beginning PROOF. A diagnostic that matters

@@ -148,14 +148,22 @@ is removed T after load, and a flow that opens it and clicks `#go` reaches
 the click with capture off and stops there with capture on, because the
 navigate's after frame and the click's before frame outlast the form. T IS
 DERIVED IN THE RUN, never fixed: the arm first drives the same page with no
-timer, capture off and on, reads the uncaptured click (the median of three:
-it is small and noisy, and one slow sample would close the window) and the
-half-captures around it, and sets T between them (the geometric mean of the one times 1.5
+timer, capture off and on, reads the uncaptured window -- the page's own
+clock from the moment its script arms the timer to the moment the click lands,
+which the page stamps and the arm reads back (the median of three: it is small
+and noisy, and one slow sample would close the window) -- and the
+half-captures around the click, and sets T between them (the geometric mean of the one times 1.5
 and the other over 1.5). A fixed T held only on boxes slow enough to capture,
 so a faster box failed the arm for being fast. The fixture's own run is held
 to the same margins, and a box where no T fits, or where the run drifted
 outside it, REFUSES by name with every figure rather than giving a verdict
-about latency. A refusal is a verdict about the box, so the PREMISE is retried
+about latency. The window is read off the page and not off the click step's
+own timing, because the timer starts inside the navigate: the click's timing
+misses the end of the page load and the work between the steps, and under load
+that unseen part closed the window while the click itself took 17ms. A
+capture-off click that never lands is the box only when the page shows its
+timer fired AND nothing was captured; with capture present it is capture
+running where it must not, a verdict. A refusal is a verdict about the box, so the PREMISE is retried
 once and the verdict never is: a first refusal the retry clears passes, and
 prints both attempts' figures on a PROOF line the job log keeps, so a runner
 growing slower shows its rate before both attempts refuse; a second refusal

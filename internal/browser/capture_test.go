@@ -996,9 +996,167 @@ const fleetingMargin = 1.5
 // #go is a form whose submit button is the click's FIRST selector, so the
 // uncaptured click is one element lookup and not a miss and then a hit; its
 // submit is swallowed so the page stays put.
-const fleetingPage = `<form id="go" onsubmit="return false"><button type="submit">go</button></form>` +
-	`<script>const t = new URLSearchParams(location.search).get("t");` +
-	`if (t !== null) setTimeout(() => document.getElementById("go").remove(), Number(t));</script>`
+//
+// THE PAGE STAMPS ITS OWN WINDOW (rook's ruling at coop r12/42): the clock
+// reading when its script arms the timer, when a click lands, and when the
+// timer removes #go, so the fixture judges its premise on the window the
+// timer actually races -- arm to click -- and not on the click step's Action,
+// which misses the end of navigate and the work between the steps (measured
+// at r12/43: 15-45ms on an idle box, and a capture-off run stopped at the
+// click under load with a 17ms Action, rook main/1439).
+const fleetingPage = `<form id="go" onsubmit="window.clickedAt = performance.now(); return false">` +
+	`<button type="submit">go</button></form>` +
+	`<script>window.armedAt = performance.now(); const t = new URLSearchParams(location.search).get("t");` +
+	`if (t !== null) setTimeout(() => { window.removedAt = performance.now(); ` +
+	`document.getElementById("go").remove() }, Number(t));</script>`
+
+// fleetingStamps reads what the timed page wrote of its own window.
+func fleetingStamps(t *testing.T, ctx context.Context, d *Driver) pageWindow {
+	t.Helper()
+	session, _ := d.SessionFor(ctx, "alice")
+	var v struct {
+		Value []*float64 `json:"value"`
+	}
+	if err := d.call(ctx, http.MethodPost, "/session/"+session+"/execute/sync", map[string]any{
+		"script": `return [window.armedAt ?? null, window.clickedAt ?? null, window.removedAt ?? null]`,
+		"args":   []any{},
+	}, &v); err != nil {
+		t.Fatal(err)
+	}
+	if len(v.Value) != 3 {
+		t.Fatalf("the page's stamps read %v, want three", v.Value)
+	}
+	return pageWindow{armed: v.Value[0], clicked: v.Value[1], removed: v.Value[2]}
+}
+
+// driveFleeting drives the fixture's flow on page with r recording, and
+// answers the flow's response and the page's window, or the premise's refusal
+// when the click on the timed page raced the form's timer.
+func driveFleeting(t *testing.T, ctx context.Context, d *Driver, base, page string, r *Recorder,
+	T time.Duration) (wire.FlowResponse, pageWindow, string) {
+	t.Helper()
+	d.Record(r)
+	defer d.Record(nil)
+	resp, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("fleeting", nav(page),
+		map[string]any{"step": "click", "target": "go"}))
+	// A STALE CLICK ON THE TIMED PAGE IS THE PREMISE FAILING, NOT A FAULT:
+	// the click found #go and the timer removed it before the click landed,
+	// so the uncaptured click took as long as T (coop r12.5/24). NOT driven
+	// deterministically: the race is timing's.
+	if err != nil && T > 0 && isStale(err) {
+		return resp, pageWindow{}, fmt.Sprintf("IN THE RUN: at T=%v the click raced the form's timer and found it "+
+			"gone (%v)", T, err)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Steps) != 2 {
+		t.Fatalf("recorded %d steps, want 2: %+v", len(r.Steps), r.Steps)
+	}
+	framesSayWhy(t, r.Steps)
+	return resp, fleetingStamps(t, ctx, d), ""
+}
+
+// offJudgement is the capture-off run of the fixture at T, judged on the
+// page's window: ONE helper the fixture and its wiring arm both call, so what
+// the arm drives is the path the fixture takes.
+func offJudgement(t *testing.T, ctx context.Context, d *Driver, base string, r *Recorder,
+	T time.Duration) (refused, failed string, window time.Duration) {
+	t.Helper()
+	resp, page, why := driveFleeting(t, ctx, d, base, fmt.Sprintf("/fleeting?t=%d", T.Milliseconds()), r, T)
+	if why != "" {
+		return why, "", 0
+	}
+	return judgeOff(offRunOf(resp, page, r.Steps), T)
+}
+
+// THE OFF-RUN JUDGEMENT IS WIRED TO THE PAGE, driven in a real browser where
+// the outcome is not timing's to choose: at T=1ms the timer removes #go long
+// before any click can land. With capture off that is the PREMISE, measured
+// by the page; with capture ON it is a VERDICT -- capture ran where it must
+// not -- and never the box. A fixture that judged the off run without the
+// page's stamps, or without reading whether its steps captured, fails here.
+func TestTheOffJudgementIsWiredToThePage(t *testing.T) {
+	ctx, d, base := capSession(t)
+	refused, failed, _ := offJudgement(t, ctx, d, base, &Recorder{Dir: t.TempDir(), NoFrames: true}, time.Millisecond)
+	if failed != "" || !strings.Contains(refused, "timer fired") {
+		t.Errorf("capture off at T=1ms read refused %q failed %q, want the premise refused on the page's stamps",
+			refused, failed)
+	}
+	refused, failed, _ = offJudgement(t, ctx, d, base, &Recorder{Dir: t.TempDir(), Screenshots: true}, time.Millisecond)
+	if refused != "" || !strings.Contains(failed, "capture ran where it must not") {
+		t.Errorf("capture ON at T=1ms read refused %q failed %q, want a verdict naming capture", refused, failed)
+	}
+}
+
+// pageWindow is what the fixture's page stamped, in its own clock's
+// milliseconds; nil is a stamp the page never wrote.
+type pageWindow struct {
+	armed, clicked, removed *float64
+}
+
+// offRun is what a capture-off drive of the timed page left: the flow's
+// answer, the page's stamps, and whether any step captured anything.
+type offRun struct {
+	reached  int
+	stopped  wire.Stop
+	page     pageWindow
+	captured bool
+}
+
+// offRunOf is what judgeOff reads from a capture-off drive: the flow's answer,
+// the page's stamps, and whether ANY step captured -- one step is enough for
+// capture to have run where it must not.
+func offRunOf(resp wire.FlowResponse, page pageWindow, steps []StepCapture) offRun {
+	o := offRun{reached: resp.Reached, stopped: resp.Stopped, page: page}
+	for _, st := range steps {
+		if st.Timing != nil && st.Timing.Capture != nil {
+			o.captured = true
+		}
+	}
+	return o
+}
+
+// judgeOff READS A CAPTURE-OFF RUN AT T on the page's own window (rook's
+// ruling at coop r12/42). It answers the premise's refusal -- the box spent
+// the window, which is a verdict about the box -- or a VERDICT failure, which
+// is never retried, or the window the premise held at.
+//
+// A click that never landed is the PREMISE only when the page shows its timer
+// fired and the run captured nothing: with capture absent, timing is the one
+// thing that can have spent the window. A click that never landed with
+// capture present is capture leaking into the run that must not capture, and
+// one that never landed while the timer never fired is not timing at all;
+// both are verdicts. So is a page that never stamped its arming, which is the
+// instrument failing rather than the box.
+func judgeOff(o offRun, T time.Duration) (refused, failed string, window time.Duration) {
+	if o.page.armed == nil {
+		return "", "the timed page never stamped its arming, so its window cannot be read", 0
+	}
+	if o.page.clicked != nil {
+		window = time.Duration((*o.page.clicked - *o.page.armed) * float64(time.Millisecond))
+		if o.reached != 2 || o.stopped != "" {
+			return "", fmt.Sprintf("with capture off the click landed after %v and yet the flow read reached %d, "+
+				"stopped %q", window, o.reached, o.stopped), window
+		}
+		if float64(window)*fleetingMargin > float64(T) {
+			return fmt.Sprintf("IN THE RUN: T=%v needs the uncaptured window, arm to click, at most T/%v "+
+				"(the page measured %v)", T, fleetingMargin, window), "", window
+		}
+		return "", "", window
+	}
+	if o.captured {
+		return "", fmt.Sprintf("with capture off the click never landed, and the run CAPTURED: capture ran where "+
+			"it must not, so this is not the box (reached %d, stopped %q)", o.reached, o.stopped), 0
+	}
+	if o.page.removed == nil {
+		return "", fmt.Sprintf("with capture off the click never landed and the timer never fired, so timing "+
+			"cannot explain it (reached %d, stopped %q)", o.reached, o.stopped), 0
+	}
+	return fmt.Sprintf("IN THE RUN: at T=%v the timer fired %v after arming and the uncaptured click had not "+
+		"landed (the page measured it; nothing was captured)", T,
+		time.Duration((*o.page.removed-*o.page.armed)*float64(time.Millisecond))), "", 0
+}
 
 // fleetingT is the timer the fixture runs at, DERIVED IN THE RUN from what
 // this box measured rather than fixed (quill, coop r12.6/9: a constant held
@@ -1046,29 +1204,9 @@ func framesSayWhy(t *testing.T, steps []StepCapture) {
 // waits on the replay path (d4). This proves the page diverges and why.
 func TestTheLatencyFixtureDivergesUnderCaptureAlone(t *testing.T) {
 	ctx, d, base := capSession(t)
-	// drive answers the flow's response, or the premise's refusal when the
-	// click on the timed page raced the form's timer.
-	drive := func(page string, r *Recorder, T time.Duration) (wire.FlowResponse, string) {
+	drive := func(page string, r *Recorder, T time.Duration) (wire.FlowResponse, pageWindow, string) {
 		t.Helper()
-		d.Record(r)
-		defer d.Record(nil)
-		resp, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("fleeting", nav(page),
-			map[string]any{"step": "click", "target": "go"}))
-		// A STALE CLICK ON THE TIMED PAGE IS THE PREMISE FAILING, NOT A FAULT:
-		// the click found #go and the timer removed it before the click landed,
-		// so the uncaptured click took as long as T (coop r12.5/24). NOT driven
-		// deterministically: the race is timing's.
-		if err != nil && T > 0 && isStale(err) {
-			return resp, fmt.Sprintf("IN THE RUN: at T=%v the click raced the form's timer and found it gone (%v)", T, err)
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(r.Steps) != 2 {
-			t.Fatalf("recorded %d steps, want 2: %+v", len(r.Steps), r.Steps)
-		}
-		framesSayWhy(t, r.Steps)
-		return resp, ""
+		return driveFleeting(t, ctx, d, base, page, r, T)
 	}
 	// halfCaptures is the navigate's and the click's captures halved: the
 	// after frame of the one and the before frame of the other, which is what
@@ -1077,8 +1215,8 @@ func TestTheLatencyFixtureDivergesUnderCaptureAlone(t *testing.T) {
 		return (*on.Steps[0].Timing.Capture + *on.Steps[1].Timing.Capture) / 2
 	}
 	premise := func(when string, T, uncaptured, between time.Duration) string {
-		return fmt.Sprintf("%s: T=%v needs the uncaptured click at most T/%v (measured %v) and the "+
-			"half-captures around it at least %vT (measured %v)", when, T, fleetingMargin, uncaptured,
+		return fmt.Sprintf("%s: T=%v needs the uncaptured window, arm to click, at most T/%v (measured %v) and "+
+			"the half-captures around the click at least %vT (measured %v)", when, T, fleetingMargin, uncaptured,
 			fleetingMargin, between)
 	}
 
@@ -1088,48 +1226,53 @@ func TestTheLatencyFixtureDivergesUnderCaptureAlone(t *testing.T) {
 	// did not happen is a defect, not a box too slow.
 	attempt := func(n int) (refused, held string) {
 		t.Helper()
-		// THE UNCAPTURED CLICK IS THE MEDIAN OF THREE (quill, coop r12.6/12):
-		// it is tens of milliseconds and noisy, and a spike can only shrink
-		// the window.
-		var clicks []time.Duration
+		// THE UNCAPTURED WINDOW IS THE MEDIAN OF THREE (quill, coop r12.6/12),
+		// read off the page from arm to click (rook, r12/42): it is tens of
+		// milliseconds and noisy, and a spike can only shrink the window.
+		var windows []time.Duration
 		for range 3 {
 			calOff := &Recorder{Dir: t.TempDir(), NoFrames: true}
-			drive("/fleeting", calOff, 0)
-			clicks = append(clicks, calOff.Steps[1].Timing.Action)
+			_, w, _ := drive("/fleeting", calOff, 0)
+			if w.armed == nil || w.clicked == nil {
+				t.Fatalf("the calibration page stamped arm %v click %v: on a page with no timer the click lands",
+					w.armed, w.clicked)
+			}
+			windows = append(windows, time.Duration((*w.clicked-*w.armed)*float64(time.Millisecond)))
 		}
-		slices.Sort(clicks)
+		slices.Sort(windows)
 		calOn := &Recorder{Dir: t.TempDir(), Screenshots: true}
 		drive("/fleeting", calOn, 0)
 		h0 := halfCaptures(calOn)
-		u0 := clicks[1]
+		u0 := windows[1]
 		T, ok := fleetingT(u0, h0)
-		t.Logf("attempt %d calibrated: uncaptured clicks %v (median %v), half-captures %v -> T=%v", n, clicks, u0, h0, T)
+		t.Logf("attempt %d calibrated: uncaptured windows %v (median %v), half-captures %v -> T=%v", n, windows, u0, h0, T)
 		if !ok {
 			return premise("WHEN CALIBRATED (no T fits)", T, u0, h0), ""
 		}
 
 		page := fmt.Sprintf("/fleeting?t=%d", T.Milliseconds())
-		off, on := &Recorder{Dir: t.TempDir(), NoFrames: true}, &Recorder{Dir: t.TempDir(), Screenshots: true}
-		offResp, why := drive(page, off, T)
+		on := &Recorder{Dir: t.TempDir(), Screenshots: true}
+		refused, failed, u := offJudgement(t, ctx, d, base, &Recorder{Dir: t.TempDir(), NoFrames: true}, T)
+		if failed != "" {
+			t.Error(failed)
+			return "", ""
+		}
+		if refused != "" {
+			return refused, ""
+		}
+		onResp, _, why := drive(page, on, T)
 		if why != "" {
 			return why, ""
 		}
-		onResp, why := drive(page, on, T)
-		if why != "" {
-			return why, ""
-		}
-		u, h := off.Steps[1].Timing.Action, halfCaptures(on)
-		t.Logf("attempt %d at T=%v: uncaptured click %v, half-captures %v", n, T, u, h)
-		if float64(u)*fleetingMargin > float64(T) || float64(h) < float64(T)*fleetingMargin {
+		h := halfCaptures(on)
+		t.Logf("attempt %d at T=%v: uncaptured window %v, half-captures %v", n, T, u, h)
+		if float64(h) < float64(T)*fleetingMargin {
 			return premise("IN THE RUN", T, u, h), ""
-		}
-		if offResp.Reached != 2 || offResp.Stopped != "" {
-			t.Errorf("with capture off the flow read %+v, want both steps reached", offResp)
 		}
 		if onResp.Reached != 1 || onResp.Stopped != wire.StopStep {
 			t.Errorf("with capture on the flow read %+v, want it stopped at the click", onResp)
 		}
-		return "", fmt.Sprintf("T=%v: uncaptured click %v, half-captures %v", T, u, h)
+		return "", fmt.Sprintf("T=%v: uncaptured window %v, half-captures %v", T, u, h)
 	}
 
 	premiseRetry(t, attempt)
@@ -1168,8 +1311,12 @@ func premiseRetry(t testing.TB, attempt func(n int) (refused, held string)) {
 		t.Fatalf("THIS BOX DID NOT SATISFY THE FIXTURE'S PREMISE TWICE, so no verdict on latency is "+
 			"given -- attempt 1, %s; attempt 2, %s", first, second)
 		// No return is needed for the PROOF line below to stay silent on a TB
-		// whose Fatalf returns: proof.Logf writes nothing once t has failed
-		// (measured: with a return here, its mutant survived every arm).
+		// whose Fatalf returns: proof.Logf writes nothing once t has failed,
+		// a guard it documents and tests/hygiene arms. That is the reason, not
+		// a mutant: adding a return here is EQUIVALENT -- a real *testing.T
+		// never comes back from Fatalf -- so its survival chooses between
+		// nothing (quill, coop main/1430). proof.go keeps the opposite form for
+		// its own refusal, where no such guard stands behind it.
 	}
 	proof.Logf(t, "PROOF the latency fixture's premise refused once and the retry held it -- "+
 		"attempt 1 refused, %s; attempt 2 held at %s", first, held)
@@ -1241,6 +1388,74 @@ func TestThePremiseIsRetriedOnceAndSaysSo(t *testing.T) {
 				t.Errorf("%s: the failure %q does not carry %q", c.name, rec.fatal, w)
 			}
 		}
+	}
+}
+
+// THE CAPTURE-OFF RUN IS JUDGED ON THE PAGE'S OWN WINDOW (rook's ruling at
+// coop r12/42), driven on stamps written here so every answer is proved on
+// every run: a click inside T/1.5 holds at the page's window; a SCRIPTED SLOW
+// WINDOW -- a click landing past T/1.5, and a timer firing before the click
+// landed with nothing captured -- refuses as the premise; and a click that
+// never landed while capture ran, or while the timer never fired, or a page
+// that never stamped its arming, or a click that landed under a flow that
+// stopped, is a VERDICT, never the box.
+func TestTheOffRunIsJudgedOnThePagesWindow(t *testing.T) {
+	ms := func(v float64) *float64 { return &v }
+	const T = 200 * time.Millisecond
+	for _, c := range []struct {
+		name            string
+		o               offRun
+		refused, failed string // a fragment each must carry; "" = must be empty
+		window          time.Duration
+	}{
+		{"the click lands inside T/1.5", offRun{reached: 2, page: pageWindow{armed: ms(1000), clicked: ms(1090)}},
+			"", "", 90 * time.Millisecond},
+		{"SLOW: the click lands past T/1.5", offRun{reached: 2, page: pageWindow{armed: ms(1000), clicked: ms(1140)}},
+			"arm to click", "", 140 * time.Millisecond},
+		{"SLOW: the timer fired first, nothing captured", offRun{reached: 1, stopped: wire.StopStep,
+			page: pageWindow{armed: ms(1000), removed: ms(1200)}}, "timer fired 200ms after arming", "", 0},
+		{"the timer fired first, and the run CAPTURED", offRun{reached: 1, stopped: wire.StopStep, captured: true,
+			page: pageWindow{armed: ms(1000), removed: ms(1200)}}, "", "capture ran where it must not", 0},
+		{"the click never landed and the timer never fired", offRun{reached: 1, stopped: wire.StopStep,
+			page: pageWindow{armed: ms(1000)}}, "", "timer never fired", 0},
+		{"the page never stamped its arming", offRun{reached: 2, page: pageWindow{clicked: ms(1090)}},
+			"", "never stamped its arming", 0},
+		{"the click landed and yet the flow stopped", offRun{reached: 1, stopped: wire.StopStep,
+			page: pageWindow{armed: ms(1000), clicked: ms(1090)}}, "", "and yet the flow read", 90 * time.Millisecond},
+	} {
+		refused, failed, window := judgeOff(c.o, T)
+		for _, f := range []struct{ got, want, what string }{{refused, c.refused, "refusal"}, {failed, c.failed, "failure"}} {
+			if (f.want == "") != (f.got == "") || !strings.Contains(f.got, f.want) {
+				t.Errorf("%s: the %s read %q, want one carrying %q", c.name, f.what, f.got, f.want)
+			}
+		}
+		if window != c.window {
+			t.Errorf("%s: window %v, want %v", c.name, window, c.window)
+		}
+	}
+	// offRunOf CARRIES WHAT THE RUN LEFT, and capture on EITHER step counts:
+	// a run whose navigate captured and whose click did not still captured.
+	took := 5 * time.Millisecond
+	for _, c := range []struct {
+		name  string
+		steps []StepCapture
+		want  bool
+	}{
+		{"nothing captured", []StepCapture{{Timing: &StepTiming{}}, {Timing: &StepTiming{}}}, false},
+		{"the navigate captured", []StepCapture{{Timing: &StepTiming{Capture: &took}}, {Timing: &StepTiming{}}}, true},
+		{"the click captured", []StepCapture{{Timing: &StepTiming{}}, {Timing: &StepTiming{Capture: &took}}}, true},
+	} {
+		o := offRunOf(wire.FlowResponse{Reached: 1, Stopped: wire.StopStep}, pageWindow{armed: ms(7)}, c.steps)
+		if o.captured != c.want || o.reached != 1 || o.stopped != wire.StopStep || o.page.armed == nil || *o.page.armed != 7 {
+			t.Errorf("%s: offRunOf read %+v, want captured %v with the answer and stamps carried", c.name, o, c.want)
+		}
+	}
+	// THE BOUNDARY HOLDS: a window of exactly T/1.5 is inside the margin, as
+	// the fixture's check before the page's stamps had it, so > and >= cannot
+	// read alike here.
+	if refused, failed, _ := judgeOff(offRun{reached: 2, page: pageWindow{armed: ms(1000), clicked: ms(1100)}},
+		150*time.Millisecond); refused != "" || failed != "" {
+		t.Errorf("a window of exactly T/1.5 read refused %q failed %q, want it held", refused, failed)
 	}
 }
 
