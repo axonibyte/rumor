@@ -3,6 +3,26 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.1.83 — 2026-12-14
+
+**The redaction fixture: a planted secret reaches no page artifact** -- R12 d7b
+(rumor#142). Test-only: no product code, flag or output changes.
+
+- **A PLANTED VALUE ON A REAL PAGE.** A copy of the toy whose event title is a
+  planted value, declared sensitive, is walked through a real browser and
+  diagnosed in full. Every file the diagnosis writes is read for it -- as text,
+  and every screenshot decoded -- and it is in no frame, no screenshot and
+  nowhere on the report page outside the api transcript. The session token is
+  in no file at all.
+- **THE TRANSCRIPT IS A STATED LIMIT, NOT A PASS.** A page selector cannot
+  reach an api body, and the report's cover says so; scrubbing declared values
+  from api bodies is its own work, rumor#169 (fable's ruling, coop r12.7/37).
+- **DECLARE EVERY ELEMENT THAT CARRIES A VALUE.** The toy echoes the title into
+  the page heading and the head's `<title>`; declaring only the heading left
+  the value in every frame. `docs/diagnose.md` says so.
+- **THE PDF STAYS DERIVED.** A new arm holds the PDF print to exactly its two
+  parameters, so no header or footer can put a path back into report.pdf.
+
 ## 0.1.82 — 2026-12-14
 
 **The latency fixture judges its premise on the page's own window** --
