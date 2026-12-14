@@ -3,6 +3,29 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.1.81 — 2026-12-14
+
+**The release gate refuses a version that skips a number** -- rumor#159,
+fable, from the regression report (coop main/1403, miss 5) and quill's
+narrowing (main/1408-1409, 1414).
+
+- **ARM 13, `version-not-successor`.** A bump's VERSION must be the patch,
+  minor or major step after the version `main` carries at the merge base
+  (0.1.70 -> 0.1.71, 0.2.0 or 1.0.0; nothing else), and the refusal names all
+  three. Arm 4 stops where its bullet's words stop, "not greater": a skipped
+  number is greater, so arm 4 admitted v0.1.72 while v0.1.71 was unused on
+  2026-12-13, and fixing the gap cost a rewrite of three releases. Driven
+  against that very range: refused, naming 0.1.71.
+- **MEASURED FROM `main`'s VERSION, NOT THE LATEST TAG.** Tags are cut by hand
+  in batches and lagged `main` by nine releases that day; an arm reading the
+  tag would refuse every correct bump while a batch is pending. One landing,
+  one number: a range that bumps twice before it lands is refused on its
+  second number, which is the shape of the miss itself.
+- **TESTS, BOTH SIDES.** A skip to 0.2.2 fires the arm alone; the minor step
+  0.3.0 passes; a range that bumps twice is refused; a seven-cell successor
+  battery drives the step shapes. The self-test grows 20 -> 23 cases with the
+  new tally, and the workflow's pinned literal moved at both sites.
+
 ## 0.1.80 — 2026-12-14
 
 **Every toolchain resolver's failure message names its own loop's order** --
