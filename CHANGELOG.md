@@ -3,6 +3,24 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.1.79 — 2026-12-14
+
+**A shrunk diagnosis checks its own reproduction** -- R12 d6 part 3
+(rumor#142), re-cut onto v0.1.78 under the one-PR rule (coop main/1410).
+
+- **TWO REPLAYS OF ONE PROVED TRACE.** After the shrink proves its final
+  shape, `--diagnose` replays that shape once more with capture OFF and
+  compares the two: `exactly`, `different` (with what was lost, gained or
+  moved a position) or `none`. A difference is pinned on capture latency
+  only where capture ran; two capture-off runs that differ rule it out.
+- **TWO EMPTY REPLAYS OF A RUN THAT FOUND SOMETHING READ `none`**, never
+  `exactly`, and the cover says neither replay reproduced the finding.
+- **THE STEPS STAND SIDE BY SIDE**, by actor and order, with each step's
+  action time and its capture time, a capture that was off staying empty
+  rather than reading as zero.
+- **NOT YET:** `--diagnose-full` reports "not checked", and the end-to-end
+  latency difference is not measured; `docs/diagnose.md` says both.
+
 ## 0.1.78 — 2026-12-13
 
 **`--diagnose DIR` reports the shrunk run, and each judged observation carries
