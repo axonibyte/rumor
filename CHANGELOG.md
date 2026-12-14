@@ -3,6 +3,25 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.1.80 — 2026-12-14
+
+**Every toolchain resolver's failure message names its own loop's order** --
+quill's find (coop main/1336), fable's ruling (main/1349-1354), re-cut onto
+v0.1.79 under the one-PR rule (coop main/1410).
+
+- **TEN STALE MESSAGES.** When go126 took the lead from go127 (2026-11-18,
+  main/1016) every resolver loop in ci.yml moved and its failure message did
+  not: nine GO messages went on saying "no go127, go126, go125 or go", and the
+  gofmt message still named the order from before run 719 put the bare name
+  last. The message prints only on a runner with no Go at all, so it is read by
+  whoever provisions that runner, to learn which name CI looks for first. All
+  ten, and the header prose, now name each loop's own order. No loop changed.
+- **AN ARM THAT PAIRS THEM.** tests/hygiene's
+  TestEveryResolverFailureNamesItsOwnOrder pairs each resolver with the
+  message after its loop and refuses one whose order differs, reading the
+  expected order from the loop and never from a list. Its vacuity guard counts
+  resolvers, pairs and messages from the file, and all three must agree.
+
 ## 0.1.79 — 2026-12-14
 
 **A shrunk diagnosis checks its own reproduction** -- R12 d6 part 3
