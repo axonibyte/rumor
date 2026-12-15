@@ -3,6 +3,32 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.0 — 2026-12-15
+
+**Milestone 2 closes: the diagnosis report proves itself on a planted defect
+read cold** -- the R12 phase's closing tag (rumor#142). This tag lands the
+second planted toy defect, the one the cold re-read was run against; toy and
+test code only, no product code, flag or output changes.
+
+- **THE RE-READ PLANT.** The guest page draws the viewer's own user id into an
+  empty attendee list with generated content, before the join lands: the API
+  says no attendees, the DOM is empty, the page shows you attending. The value
+  is seed-derived, so neither a fixed-string check nor a DOM-text check can
+  see it. Two gate remarks from the plant's gater are answered on the head: a
+  live arm reads the product's own witness so a plant that draws nothing
+  fails, and the CSS string helper is escaped.
+- **THE VERDICT, RECORDED HERE BECAUSE THE TAG CARRIES IT.** wren's cold read
+  of acfa29d (coop main/1607): all three clauses of #142 PASS. Clause 1 passed
+  the way it is meant: both UI-only defects were identified from report.html
+  alone, through the rendered-text witness landed in 0.1.86, which names the
+  element, the DOM text, the drawn text and the rule that differs them, and
+  declares its own reach. The two withheld screenshots stayed withheld and the
+  plant's CSS source is in no report: the remedy of 0.1.85 and 0.1.86 did not
+  weaken redaction. The first defect (0.1.84) was recognized from the public
+  record; the second was found.
+- **WHY A MINOR.** Before 1.0 a minor marks a milestone's closing tag; M2's
+  storyboard ends here and M3 opens from it.
+
 ## 0.1.86 — 2026-12-15
 
 **A rendered-text witness on every captured frame** -- found at the R12 gate
