@@ -201,8 +201,9 @@ type Appendix struct {
 	Frames []string `json:"frames"`
 
 	// Venire, Platform and Bindings are the epic's appendix (rumor#1, R11
-	// layout 5): the actors the run drew, the project's platform.toml, and the
-	// bindings' versions. Nil: not recorded by this run -- d4 supplies them
+	// layout 5): the actors the run drew, the project's platform.toml AS ITS
+	// VALUES -- never its text, whose comments are source (coop main/1556) --
+	// and the bindings' versions. Nil: not recorded by this run -- d4 supplies them
 	// (rook, coop r12.3/1).
 	Venire   *[]string `json:"venire"`
 	Platform *string   `json:"platform_toml"`

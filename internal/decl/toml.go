@@ -2,6 +2,7 @@ package decl
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/BurntSushi/toml"
 )
@@ -37,4 +38,21 @@ func TOML(data []byte) (map[string]any, error) {
 	// and the reachable form of the same worry lives in Load, where a decoder
 	// answering (nil, nil) is refused by name and driven by a test.
 	return doc, nil
+}
+
+// TOMLValues writes doc back out as TOML: the values a file declared, with
+// none of its comments, in the encoder's own order. It is how a report shows
+// what a run was configured with without carrying what the file's author wrote
+// ABOUT the configuration -- a comment is source, not a value, and one can
+// name a planted defect's trigger (wren, coop main/1556: the appendix embedded
+// platform.toml raw, and a comment in it read as the answer).
+//
+// IT ENCODES THE PARSED DOCUMENT, never edits the text: a "#" inside a string
+// is a value and stays, which no line-based stripper can promise.
+func TOMLValues(doc map[string]any) (string, error) {
+	var b strings.Builder
+	if err := toml.NewEncoder(&b).Encode(doc); err != nil {
+		return "", fmt.Errorf("writing the values back as TOML: %w", err)
+	}
+	return b.String(), nil
 }

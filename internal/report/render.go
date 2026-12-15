@@ -403,7 +403,7 @@ pre{white-space:pre-wrap;background:#f7f7f7;padding:.5em}
 
 <h2 id="appendix">Appendix</h2>
 <h3>venire</h3><p>{{with .Appendix.Venire}}{{range $i, $v := .}}{{if $i}}, {{end}}{{$v}}{{end}}{{else}}not recorded by this run{{end}}</p>
-<h3>platform.toml</h3><pre>{{recorded .Appendix.Platform}}</pre>
+<h3>platform.toml, its values (comments are not carried)</h3><pre>{{recorded .Appendix.Platform}}</pre>
 <h3>binding versions</h3><pre>{{recorded .Appendix.Bindings}}</pre>
 <h3>selectors that matched nothing</h3><p>{{range .Appendix.Unmatched}}<code>{{.}}</code> {{else}}none{{end}}</p>
 <h3>frame index</h3><p>{{range .Appendix.Frames}}<a href="frames/{{.}}">{{.}}</a> {{else}}none{{end}}</p>

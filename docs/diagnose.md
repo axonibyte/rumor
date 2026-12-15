@@ -80,8 +80,13 @@ through `html/template` and is escaped. The page follows the epic's order:
      observation, a banner for the clock -- each actor in one colour
      throughout, and each finding linked to its position and back.
   4. **Per-actor sections**, linking into the timeline.
-  5. **The appendix**: the venire, `platform.toml`, the binding versions,
-     selectors that matched nothing, and the frame index.
+  5. **The appendix**: the venire, `platform.toml`'s values, the binding
+     versions, selectors that matched nothing, and the frame index. The
+     platform file is carried as the VALUES it declares, written back from the
+     parsed file, and never as its text: a comment is the author's prose about
+     the configuration, and at the R12 gate one named the very plant the
+     reader was looking for (coop main/1556). A file that does not parse is
+     shown as not recorded, never raw.
 
 **A fault under a step says whose document raised it**, never assuming the
 window it was heard in: this step's document, another step's (named by actor,

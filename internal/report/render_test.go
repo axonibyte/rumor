@@ -383,7 +383,7 @@ func TestEveryBlockOfThePageReadsItsValue(t *testing.T) {
 		"ui observation":     "#seat-total: observed 3, judged: bug",
 		"actors":             `">dana</h3><p><a href="#entry-`,
 		"venire":             "<h3>venire</h3><p>alice, dana</p>",
-		"platform":           "<h3>platform.toml</h3><pre>PLATFORM-TOML-63</pre>",
+		"platform":           "<h3>platform.toml, its values (comments are not carried)</h3><pre>PLATFORM-TOML-63</pre>",
 		"bindings":           "<h3>binding versions</h3><pre>BINDINGS-58</pre>",
 		"unmatched":          "<code>#gone-field</code>",
 		"frame index":        `<a href="frames/0001-after.png">0001-after.png</a>`,

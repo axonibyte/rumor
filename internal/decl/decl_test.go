@@ -3,6 +3,7 @@ package decl
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -510,5 +511,77 @@ func TestInt64CarriesAnInstantThatIntWouldTruncate(t *testing.T) {
 			"width, an int at %d for the width AND the sign, an int32 at -9 (not 4294967287) "+
 			"for the sign; and an absent key reads 0 while a non-integer is refused at its "+
 			"own path", spring, -spring)
+	}
+}
+
+// TOMLValues KEEPS EVERY VALUE AND NO COMMENT (wren, coop main/1556): a
+// document with comments everywhere a comment can sit -- above a table, after
+// a value, inside an array of tables -- writes back with none of their text,
+// while a "#" INSIDE A STRING, which is a value, survives; and what it writes
+// decodes to the same document, so nothing the file declared was dropped.
+func TestTOMLValuesKeepsTheValuesAndDropsTheComments(t *testing.T) {
+	const src = `# COMMENT-TOP the plant fires when the count rolls over
+contract = "2" # COMMENT-AFTER
+note = "a # inside a string is a value"
+
+[adapter]
+# COMMENT-TABLE
+command = ["toy-adapter"]
+env = ["TOY_ADDR", "TOY_ZONE"]
+
+[[stage]]
+name = "browser" # COMMENT-AOT
+budget = 3
+`
+	doc, err := TOML([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := TOMLValues(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out, "COMMENT-") || strings.Contains(out, "plant fires") {
+		t.Errorf("a comment survived:\n%s", out)
+	}
+	if !strings.Contains(out, "a # inside a string is a value") {
+		t.Errorf("the string value carrying a # was lost or cut:\n%s", out)
+	}
+	back, err := TOML([]byte(out))
+	if err != nil {
+		t.Fatalf("what TOMLValues wrote is not TOML: %v\n%s", err, out)
+	}
+	if !reflect.DeepEqual(back, doc) {
+		t.Errorf("the values changed on the way through:\nwas  %#v\nnow  %#v", doc, back)
+	}
+
+	// AND ON THE FILES THIS TREE SHIPS, whose shapes a hand-written document
+	// can miss: every example's platform.toml writes back as the same values,
+	// with no line of it a comment.
+	files, err := filepath.Glob(filepath.Join("..", "..", "examples", "*", "platform.toml"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no example platform.toml found (%v): the shipped half reads nothing", err)
+	}
+	for _, f := range files {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc, err := TOML(raw)
+		if err != nil {
+			t.Fatalf("%s: %v", f, err)
+		}
+		out, err := TOMLValues(doc)
+		if err != nil {
+			t.Fatalf("%s: %v", f, err)
+		}
+		for _, line := range strings.Split(out, "\n") {
+			if strings.HasPrefix(strings.TrimSpace(line), "#") {
+				t.Errorf("%s wrote back a comment line: %q", f, line)
+			}
+		}
+		if back, err := TOML([]byte(out)); err != nil || !reflect.DeepEqual(back, doc) {
+			t.Errorf("%s did not write back as the same values (%v)", f, err)
+		}
 	}
 }

@@ -13,6 +13,7 @@ import (
 
 	"forge.axonibyte.com/axonibyte/rumor/internal/bindings"
 	webdriver "forge.axonibyte.com/axonibyte/rumor/internal/browser"
+	"forge.axonibyte.com/axonibyte/rumor/internal/decl"
 	"forge.axonibyte.com/axonibyte/rumor/internal/engine"
 	"forge.axonibyte.com/axonibyte/rumor/internal/explain"
 	"forge.axonibyte.com/axonibyte/rumor/internal/ledger"
@@ -101,9 +102,18 @@ func newDiagnosis(out, dir string, stages []string, profile string, seed uint64,
 	if full {
 		g.pickUp()
 	}
+	// THE APPENDIX CARRIES platform.toml's VALUES, NEVER ITS TEXT (wren, coop
+	// main/1556; rook's ruling, main/1558): a comment in the file is the
+	// author's prose about the configuration, and one named the plant a gate
+	// was reading for. Values are what the run was configured with, which is
+	// the appendix's purpose. A file that does not parse is not recorded
+	// rather than shown raw -- the run would not have started from it.
 	if raw, err := os.ReadFile(filepath.Join(dir, "platform.toml")); err == nil {
-		s := string(raw)
-		g.meta.Platform = &s
+		if doc, derr := decl.TOML(raw); derr == nil {
+			if s, eerr := decl.TOMLValues(doc); eerr == nil {
+				g.meta.Platform = &s
+			}
+		}
 	}
 	return g, nil
 }

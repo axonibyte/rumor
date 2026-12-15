@@ -35,3 +35,39 @@ func TestAPDFWithNoBrowserIsSaidAndNotWritten(t *testing.T) {
 		t.Errorf("a report.pdf exists with no browser to print it: %v", serr)
 	}
 }
+
+// THE APPENDIX RECORDS platform.toml's VALUES AND NONE OF ITS COMMENTS (wren,
+// coop main/1556; rook, main/1558), read where the diagnosis records it: a
+// project whose platform.toml carries a comment naming a plant gets a Meta
+// whose Platform holds the declared value and not one word of the comment.
+// And a platform.toml that does not parse is not recorded -- nil, which the
+// page renders as not recorded -- rather than shown raw.
+func TestTheAppendixRecordsThePlatformsValuesNotItsComments(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "platform.toml"),
+		[]byte("# COMMENT-PLANT the defect fires at capacity\ncontract = \"2\" # COMMENT-AFTER\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	g, err := newDiagnosis(t.TempDir(), dir, nil, "p", 7, nil, nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.meta.Platform == nil {
+		t.Fatal("a platform.toml that parses was not recorded")
+	}
+	if p := *g.meta.Platform; strings.Contains(p, "COMMENT-") || !strings.Contains(p, `contract = "2"`) {
+		t.Errorf("the appendix records %q: want the value and no comment", p)
+	}
+
+	bad := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bad, "platform.toml"), []byte("contract = \n# COMMENT-RAW\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	g, err = newDiagnosis(t.TempDir(), bad, nil, "p", 7, nil, nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.meta.Platform != nil {
+		t.Errorf("a platform.toml that does not parse was recorded as %q, want nil and never the raw text", *g.meta.Platform)
+	}
+}
