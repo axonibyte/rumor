@@ -1975,10 +1975,30 @@ func (s *server) handleUI(w http.ResponseWriter, r *http.Request) {
 			`p:has(> #count)::after{content:" of ` + strconv.Itoa(ev.Capacity+1) + `";font-size:1rem}</style>
 `
 	}
+	// THE RE-READ'S PLANT (R12, after the rendered-text witness; fable, coop
+	// main/1569 (c)): FOR A GUEST, THE ROSTER DRAWS ONE NAME IT DOES NOT HOLD.
+	// The viewer is painted into #attendees as one more list item by generated
+	// content, so the list's DOM -- every <li>, WebDriver's element text, the
+	// store, the API -- is the true roster and only the PIXELS add the viewer.
+	// It touches no count-shaped string and no element a reader parses: the
+	// count sentence above and pageCountRe's bytes are exactly as before.
+	//
+	// ON THE LIST ITSELF, NOT ON AN ITEM: a planted seed's shrunk report can
+	// render the list EMPTY, where an item's pseudo would draw nothing; the
+	// list's own ::after is drawn whatever it holds.
+	//
+	// GUEST, like the plant above and for the same reason: it is the only
+	// first render a committed seed reaches, and a role no other arm renders
+	// keeps clicking seed 1's agreeing pages agreeing (tests/run/witness_test.go).
+	rosterStyle := ""
+	if role == roleGuest {
+		rosterStyle = `<style>#attendees::after{content:"` + cssString(sess.UserID) + `";display:list-item}</style>
+`
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	page := `<!doctype html>
 <title>` + html.EscapeString(ev.Title) + `</title>
-` + capacityStyle + `
+` + capacityStyle + rosterStyle + `
 <h1 id="title">` + html.EscapeString(ev.Title) + `</h1>
 <p id="role">` + role + `</p>
 <p><span id="count">` + strconv.Itoa(ev.Rendered) + `</span> of ` + strconv.Itoa(ev.Capacity) + `</p>
@@ -1993,4 +2013,12 @@ func (s *server) handleUI(w http.ResponseWriter, r *http.Request) {
 		// Nowhere to report it to the client; the status is already sent.
 		fmt.Fprintf(os.Stderr, "toy: writing the page for %s: %v\n", ev.ID, err)
 	}
+}
+
+// cssString makes s safe inside a double-quoted CSS string: a backslash and a
+// quote are escaped, and a newline or carriage return, which would end the
+// string in the stylesheet, is written as its CSS escape. Every other rune is
+// left as itself, so a user id reads back as itself in the painted content.
+func cssString(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\A `, "\r", `\D `).Replace(s)
 }

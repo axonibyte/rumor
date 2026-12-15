@@ -98,7 +98,9 @@ func TestNoArmSkipsForAMissingPairOnItsOwn(t *testing.T) {
 	// witness_test.go's two real runs -- the planted seed that must write a
 	// witness and the agreeing seed that must write none -- guard it once each
 	// (+2), +4 on main's 50.
-	const want = 54
+	// 56 on the re-read's phase defect branch, on v0.1.86: cmd/toy/phase_test.go's
+	// live arm guards both halves of the pair, +2 on main's 54.
+	const want = 56
 	if sites != want {
 		t.Fatalf("%d browser arm(s) call internal/pair, want %d: an arm was added or removed "+
 			"without this figure, or lost its guard", sites, want)
