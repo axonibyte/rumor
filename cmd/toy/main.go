@@ -2015,10 +2015,12 @@ func (s *server) handleUI(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// cssString makes s safe inside a double-quoted CSS string: a backslash and a
-// quote are escaped, and a newline or carriage return, which would end the
-// string in the stylesheet, is written as its CSS escape. Every other rune is
-// left as itself, so a user id reads back as itself in the painted content.
+// cssString makes s safe inside a double-quoted CSS string that sits in a
+// <style> ELEMENT: a backslash and a quote are escaped; a newline or carriage
+// return, which would end the string, is written as its CSS escape; and "<" is
+// written as \3C so "</style>" cannot end the element, and the string with it,
+// from inside (plumb, gate thread /1). Every other rune is left as itself, so a
+// user id reads back as itself in the painted content.
 func cssString(s string) string {
-	return strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\A `, "\r", `\D `).Replace(s)
+	return strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\A `, "\r", `\D `, "<", `\3C `).Replace(s)
 }

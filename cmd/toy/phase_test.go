@@ -11,6 +11,7 @@ import (
 
 	"forge.axonibyte.com/axonibyte/rumor/internal/browser"
 	"forge.axonibyte.com/axonibyte/rumor/internal/pair"
+	"forge.axonibyte.com/axonibyte/rumor/internal/wire"
 )
 
 // itemRE reads the roster's items from the page bytes: every <li> inside
@@ -138,20 +139,62 @@ func TestTheReReadPlantIsUnreadByTheBrowser(t *testing.T) {
 		t.Fatalf("the browser reads the guest's roster as %q, which names the guest %q: the plant has "+
 			"leaked into the element text, where every page observation would read it", text, carolID)
 	}
+
+	// AND THE NAME IS DRAWN (plumb, gate thread /1: display:none in place of
+	// display:list-item survived every arm, so nothing proved the page paints
+	// the lie at all, and a plant that draws nothing gives a cold reader
+	// nothing to find). The product's own rendered-text reader -- the witness a
+	// Recorder takes on every driven step, the one the report embeds -- must
+	// see the roster DRAW the guest while its DOM does not hold them.
+	r := &browser.Recorder{Dir: t.TempDir()}
+	d.Record(r)
+	resp, _, err := d.Flow(ctx, "carol", h.ts.URL, carol, wire.FlowRequest{Action: "look",
+		Steps: []map[string]any{{"step": "navigate", "to": "/ui/events/" + id}}})
+	d.Record(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.Reached != 1 || len(r.Steps) != 1 {
+		t.Fatalf("the navigation reached %d step(s) and recorded %d: the arm needs the guest's page "+
+			"captured once, after", resp.Reached, len(r.Steps))
+	}
+	after := r.Steps[0].After
+	drawn := false
+	for _, w := range after.Witnesses {
+		if !strings.Contains(w.Block, "attendees") {
+			continue
+		}
+		inDOM := false
+		for _, item := range strings.Fields(w.DOM) {
+			inDOM = inDOM || item == carolID
+		}
+		inDrawn := false
+		for _, item := range strings.Fields(w.Rendered) {
+			inDrawn = inDrawn || item == carolID
+		}
+		drawn = drawn || (inDrawn && !inDOM)
+	}
+	if !drawn {
+		t.Fatalf("the witness on the guest's page shows no roster that DRAWS the guest %q without holding "+
+			"them (note %q, %d witness(es): %+v): the page paints nothing of the plant, so a report of it "+
+			"has nothing to show", carolID, after.WitnessNote, len(after.Witnesses), after.Witnesses)
+	}
 }
 
 // cssString is what the plant writes a user id through, so a user id that
 // carries a quote, a backslash or a newline cannot end the stylesheet's string
-// early and write CSS of its own.
+// early and write CSS of its own -- and a "<" cannot write "</style>" and end
+// the ELEMENT, which ends the string with it (plumb, gate thread /1).
 func TestCSSStringCannotEndTheString(t *testing.T) {
 	for in, want := range map[string]string{
-		`carol`:   `carol`,
-		`a"b`:     `a\"b`,
-		`a\b`:     `a\\b`,
-		"a\nb":    `a\A b`,
-		"a\rb":    `a\D b`,
-		`\"`:      `\\\"`,
-		"plain-1": "plain-1",
+		`carol`:    `carol`,
+		`a"b`:      `a\"b`,
+		`a\b`:      `a\\b`,
+		"a\nb":     `a\A b`,
+		"a\rb":     `a\D b`,
+		`\"`:       `\\\"`,
+		"</style>": `\3C /style>`,
+		"plain-1":  "plain-1",
 	} {
 		if got := cssString(in); got != want {
 			t.Errorf("cssString(%q) = %q, want %q", in, got, want)
