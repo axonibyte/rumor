@@ -193,7 +193,11 @@ func TestEveryProofLineGoesThroughTheHelper(t *testing.T) {
 	// one PROOF line saying how many files and images the scan read, how many
 	// frames masked the planted value, and how many tokens were redacted, so a
 	// green run says what it covered.
-	const sitesInTrackedTests = 245
+	// 245 -> 247 is R12 head 2's rendered-text witness (tests/run/
+	// witness_test.go): one PROOF line for the planted run, saying how many
+	// witness fragments report.html carries, and one for the agreeing run,
+	// saying how many after frames it read, so neither zero nor pass is silent.
+	const sitesInTrackedTests = 247
 	if sites != sitesInTrackedTests {
 		t.Errorf("%d call(s) of the helper in tracked test files, want %d: if that is "+
 			"deliberate, move the literal with it; if not, PROOF lines have been lost",

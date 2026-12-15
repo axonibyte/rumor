@@ -96,7 +96,22 @@ type Frame struct {
 	// verdict never depends on it; it is recorded so a missing file is never
 	// silent.
 	Error string `json:"error,omitempty"`
+	// Witnesses is every block of the page that is drawn and draws text other
+	// than its DOM's (fable's ruling, coop main/1569; rook's conditions,
+	// r12/112), at most WitnessCap of them; WitnessesMore counts the rest and
+	// NotDrawn the blocks drawn as nothing while their DOM has text. Never
+	// nil once read. WitnessNote says why there are none, so an empty list
+	// never means two things: "the page draws its DOM" when read and agreeing,
+	// "not read: ..." when the read failed, or the frame was not captured.
+	Witnesses     []Witness `json:"witnesses"`
+	WitnessesMore int       `json:"witnesses_more"`
+	NotDrawn      int       `json:"not_drawn"`
+	WitnessNote   string    `json:"witness_note,omitempty"`
 }
+
+// PageAgrees is a frame's WitnessNote when its page was read and every block
+// draws what its DOM says.
+const PageAgrees = "the page draws its DOM"
 
 // Wait is a wait step's condition and what became of it. A step that is not a
 // wait carries none, and the record says "none" rather than a duration nothing
@@ -361,9 +376,16 @@ func (b box) clip(c box) (box, bool) {
 // answers.
 func (d *Driver) frame(ctx context.Context, r *Recorder, actor, session, token, name, outline string) (f Frame) {
 	if r.NoFrames {
-		return Frame{Note: FramesOffNote}
+		return Frame{Note: FramesOffNote, WitnessNote: "not read: " + FramesOffNote}
 	}
 	f = Frame{HTML: name + ".html", Residue: DOMResidue}
+	// A CAPTURE THAT STOPS BEFORE THE PAGE WAS READ says so of its witness
+	// too, so an empty list is never silent about why.
+	defer func() {
+		if f.Witnesses == nil && f.WitnessNote == "" {
+			f.WitnessNote = "not read: the capture stopped before the page was read"
+		}
+	}()
 	// A FAULT THIS CAPTURE PROVOKES IS NOT THE STEP'S (quill C1, rook's ruling
 	// at coop r12.1/10-12): the step's faults so far are kept aside, the
 	// capture's window is drained and dropped, and the kept ones are put back.
@@ -419,7 +441,34 @@ func (d *Driver) frame(ctx context.Context, r *Recorder, actor, session, token, 
 		f.HTML = ""
 		return f
 	}
+	// THE RENDERED-TEXT WITNESS, read on the live page beside the snapshot and
+	// before any screenshot decision: it is text, redacted like the snapshot,
+	// so it stands where a withheld screenshot cannot. Bounded like the
+	// frame's own calls; a failed read is said and never fails the frame.
+	//
+	// IT FAILS CLOSED ON A REFUSED SELECTOR (quill, coop r12/147; rook's
+	// ruling, r12/150): a declared selector the browser will not parse masks
+	// nothing, so the text it named would be EMBEDDED in report.html, where a
+	// cover row naming the selector cannot take it back. The frame already
+	// knows which selectors were refused, so the witness is not read at all
+	// and its note names them.
 	f.Unmatched, f.Invalid = unmatched(sels, f.Matches), invalid(sels, f.Matches)
+	if len(f.Invalid) > 0 {
+		f.WitnessNote = "not read: the browser refused declared selector(s) " + strings.Join(f.Invalid, ", ") +
+			", so the witness could not be masked"
+	} else {
+		wctx, wcancel := context.WithTimeout(ctx, r.bound())
+		ws, more, hidden, werr := d.pageWitness(wctx, session, token, r.Sensitive)
+		wcancel()
+		if werr != nil {
+			f.WitnessNote = "not read: " + redact(werr.Error(), token)
+		} else {
+			f.Witnesses, f.WitnessesMore, f.NotDrawn = ws, more, hidden
+			if len(ws) == 0 && more == 0 {
+				f.WitnessNote = PageAgrees
+			}
+		}
+	}
 	if !r.Screenshots {
 		f.Note = "screenshot not asked for"
 		return f

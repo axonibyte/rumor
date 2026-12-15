@@ -535,3 +535,64 @@ func TestAbsentUnpairedAndObservedReadInWords(t *testing.T) {
 		}
 	}
 }
+
+// THE RENDERED-TEXT WITNESS IS EMBEDDED UNDER THE FINDING AND IN THE TIMELINE,
+// AND NONE IS WRITTEN WHERE THE PAGE AGREED (fable's ruling, coop main/1569;
+// rook's conditions at r12/112-117): a reader of report.html alone sees "the
+// DOM says '0 of 1', the page draws '0 of 2'" with the reasons, the count of
+// blocks drawn as nothing, the count of witnesses past the cap, and what the
+// witness cannot read -- the sentence wren could only reach by opening a frame
+// file (main/1568). THE ABSENCE half is the same page whose frame agreed: no
+// witness anywhere, and the timeline says the page draws its DOM, so an empty
+// list is never silent.
+func TestTheWitnessIsEmbeddedAndAbsentWhereThePageAgrees(t *testing.T) {
+	dir := t.TempDir()
+	plant := browser.Witness{Block: "p", DOM: "0 of 1", Rendered: "0 of 2",
+		Because: []string{`p font-size 0 hides " of 1"`, `p::after adds " of 2"`}}
+	page := func(after browser.Frame) string {
+		t.Helper()
+		in := fixture()
+		in.Steps = []browser.StepCapture{{Actor: "dana", Position: 4, Step: 1, Kind: "navigate", After: after}}
+		r := must(Build(in))
+		r.Findings = []Finding{{Rule: "seat-count", Actor: "dana", Position: 4, Verdict: "bug", Observed: "0",
+			AfterFrames: afterFrames(in.Steps, 4)}}
+		return renderString(t, r, dir)
+	}
+
+	got := page(browser.Frame{Witnesses: []browser.Witness{plant}, WitnessesMore: 2, NotDrawn: 3})
+	for _, want := range []string{
+		// under the finding, and again under the step in the timeline
+		`<div class="witness"><b>rendered differs</b> -- on <span style="color:`,
+		`</span>'s page, <code>p</code>: the DOM says <q>0 of 1</q>, the page draws <q>0 of 2</q>; ` +
+			`p font-size 0 hides &#34; of 1&#34;; p::after adds &#34; of 2&#34;`,
+		"and 2 more block(s) on that page draw text other than their DOM, not listed",
+		"3 block(s) on that page are drawn as nothing, counted and not listed",
+		"what this reads: the rendered text reads display, opacity",
+		// the limit an iframe needs, said (rook, coop r12/156)
+		"or text inside a nested frame, which is not read",
+		"after, rendered: 1 block(s) draw text other than their DOM",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("a page with a witness lacks %q", want)
+		}
+	}
+	if n := strings.Count(got, "the page draws <q>0 of 2</q>"); n != 2 {
+		t.Errorf("the witness appears %d time(s), want 2: once under the finding and once in the timeline", n)
+	}
+
+	// A FRAME WITH NEITHER A WITNESS NOR A NOTE -- one whose capture dropped
+	// the read -- says so, never "0 block(s)", which would read as a page that
+	// agreed (rook's shrunk-path arm counts these notes, r12/138).
+	if bare := page(browser.Frame{}); !strings.Contains(bare, "after, rendered: not read: the frame recorded no witness and no note</div>") ||
+		strings.Contains(bare, "0 block(s) draw text") {
+		t.Errorf("a frame that recorded no witness and no note is not said to be unread")
+	}
+
+	agreed := page(browser.Frame{Witnesses: []browser.Witness{}, WitnessNote: browser.PageAgrees})
+	if strings.Contains(agreed, `class="witness"`) {
+		t.Errorf("a page whose frame AGREED shows a witness")
+	}
+	if !strings.Contains(agreed, "after, rendered: the page draws its DOM</div>") {
+		t.Errorf("the timeline does not say the frame's page agreed")
+	}
+}

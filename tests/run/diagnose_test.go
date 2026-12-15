@@ -174,7 +174,24 @@ func TestAShrunkDiagnosisIsOfTheShrinksFinalReplay(t *testing.T) {
 	if s, f := count(out), count(full); s != f || s == 0 {
 		t.Errorf("the shrunk report holds %d frame file(s) and the full one %d: an unreduced shrink's final replay is one run, so they must match -- more means the walk was captured too", s, f)
 	}
-	proof.Logf(t, "PROOF shrunk seed 7: mode shrunk, stdout byte-equal to the plain run, %d frame file(s) = the full report's, printed to a %d-byte PDF with bookmarks", count(out), len(pdf))
+	// THE WITNESS IS WIRED ON THE SHRUNK PATH TOO (rook, coop r12/138): the
+	// gate and most users take plain --diagnose, and the rendered-text arms in
+	// witness_test.go run the walk as run. Every after frame of the shrunk
+	// report says what the page drew -- a witness, or that it agreed -- and none
+	// says it was not read, so a replay whose capture dropped the witness fails
+	// here by count.
+	afters, err := filepath.Glob(filepath.Join(out, "frames", "*-after.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	notes := strings.Count(page, "after, rendered: ")
+	if len(afters) == 0 || notes != len(afters) {
+		t.Errorf("the shrunk report's timeline carries %d rendered-text note(s) for %d after frame(s)", notes, len(afters))
+	}
+	if strings.Contains(page, "after, rendered: not read") {
+		t.Errorf("an after frame of the shrunk report says its page was not read")
+	}
+	proof.Logf(t, "PROOF shrunk seed 7: mode shrunk, stdout byte-equal to the plain run, %d frame file(s) = the full report's, %d after frame(s) each with its rendered-text note, printed to a %d-byte PDF with bookmarks", count(out), len(afters), len(pdf))
 }
 
 // A SHRINK THAT STOPS SHORT HAS NO SHRUNK RUN, AND SAYS SO (fable, coop
