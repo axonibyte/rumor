@@ -104,6 +104,39 @@ why where the picture would be. **A DOM snapshot is linked and never
 rendered**, so no captured page's markup or styles can reach the report's own
 layout. Two renders of one report are byte-identical.
 
+**The rendered-text witness says where a page draws other than its DOM**, in
+report.html itself, under the finding and under each step in the timeline.
+A defect can live wholly in how a page is drawn -- text at font-size 0 and
+an `::after` that writes a different figure -- with the DOM text right and
+the screenshot withheld for the actor's token, so before the witness the
+report held text that looked right and nothing else (coop main/1568-1569).
+At every captured frame, `browser.pageWitness` walks the live page's blocks,
+each block's own text with its child blocks witnessed as themselves, and
+reads computed style through WebDriver only:
+
+- A text node is judged by its parent's computed style; display:none and
+  opacity 0 hide a whole subtree, font-size 0 and visibility hidden do not.
+- `::before` and `::after` are judged by their own style, so content at an
+  inherited font-size 0 is not drawn; string content is unquoted, and any
+  other token is printed as `[unresolved ...]`, never as drawn text.
+- text-transform is applied; `<script>` and `<style>` text is not text.
+- A password field or an element a declared `[redaction]` selector matches
+  reads `[masked]` on both sides and names no value, and the token is
+  redacted as in a frame.
+
+A block that is drawn and draws different text is a **witness**: its DOM
+text, its drawn text, and node by node why. A block drawn as nothing while
+its DOM has text -- a closed menu -- is **counted**, once at its outermost
+block, and not listed; a block whose own text is all undrawn but whose
+generated content draws is drawn, and listed. A frame lists at most
+`browser.WitnessCap` (5) witnesses and counts the rest, and each string is
+cut at `browser.WitnessText` (240) characters with the cut said. **A page that
+agrees writes no witness**, and its timeline line says "the page draws its
+DOM"; a read that failed says "not read" and why, so an empty list is never
+silent. Wherever a witness is shown, so is what it cannot read: colour
+against the background, clipping, transforms that move text off-screen, and
+text drawn in an image or a canvas.
+
 ## The reproduction check
 
 **A report says whether a replay of its run found the same findings, and

@@ -52,6 +52,12 @@ const RangeSpan = 50
 // posRange is one timeline range, as its heading names it.
 type posRange struct{ Lo, Hi int }
 
+// witnessedFrame is a frame and the actor whose page it is.
+type witnessedFrame struct {
+	Actor string
+	Frame browser.Frame
+}
+
 func Render(w io.Writer, r *Report, framesDir string) error {
 	colour := map[string]string{}
 	for i, a := range r.Actors {
@@ -130,9 +136,15 @@ func Render(w io.Writer, r *Report, framesDir string) error {
 		"place":      func(i int, f browser.NetworkFault) string { return placement(r.Timeline, owner, i, f) },
 		"unheard":    func(s *browser.StepCapture) bool { return s.NetworkFaults == nil },
 		"show":       func(v any) string { return fmt.Sprint(v) },
-		"timing":     timing,
-		"after":      after,
-		"stepLine":   stepLine,
+		// witnessLimits is said under every witness, so a page that agrees
+		// is never read as a page that is honest.
+		"witnessLimits": func() string { return "what this reads: " + browser.WitnessLimits },
+		// witnessed pairs a frame with the actor whose page it is, for the
+		// "witnesses" block below.
+		"witnessed": func(actor string, f browser.Frame) witnessedFrame { return witnessedFrame{actor, f} },
+		"timing":    timing,
+		"after":     after,
+		"stepLine":  stepLine,
 		"observed": func(v any) string {
 			if v == nil {
 				return "absent: the page did not carry it"
@@ -370,6 +382,7 @@ pre{white-space:pre-wrap;background:#f7f7f7;padding:.5em}
 {{if .Cover.APIRedaction}}<tr><th>api bodies</th><td>{{.Cover.APIRedaction}}</td></tr>{{end}}
 </table>
 
+{{define "witnesses"}}{{$a := .Actor}}{{range .Frame.Witnesses}}<div class="witness"><b>rendered differs</b> -- on <span style="color:{{colour $a}}">{{$a}}</span>'s page, <code>{{.Block}}</code>: the DOM says <q>{{.DOM}}</q>, the page draws <q>{{.Rendered}}</q>{{range .Because}}; {{.}}{{end}}</div>{{end}}{{with .Frame.WitnessesMore}}<div class="witness">and {{.}} more block(s) on that page draw text other than their DOM, not listed</div>{{end}}{{if .Frame.Witnesses}}<div class="witness">{{with .Frame.NotDrawn}}{{.}} block(s) on that page are drawn as nothing, counted and not listed; {{end}}<small>{{witnessLimits}}</small></div>{{end}}{{end}}
 <h2 id="findings">Findings</h2>
 {{if not .Findings}}<p>none</p>{{end}}
 {{range $i, $f := .Findings}}<div class="finding" id="finding-{{$i}}">
@@ -377,6 +390,7 @@ pre{white-space:pre-wrap;background:#f7f7f7;padding:.5em}
 <p>verdict <b>{{show $f.Verdict}}</b>; observed <b>{{show $f.Observed}}</b></p>
 {{with $f.Derivation}}<p>the statute says {{.Verdict.Says}}{{range .Verdict.Rules}}; {{.Module}}:{{.Row}}{{if .Default}} (default row: no clause matched){{end}}{{end}}</p>{{else}}<p>not derived: the run handed in no ledger for this finding</p>{{end}}
 <div class="frames">{{range $f.AfterFrames}}{{$im := frame .Frame}}<figure>{{if $im.URI}}<img src="{{$im.URI}}" alt="{{.Actor}} {{after .Step}}">{{end}}<figcaption><span style="color:{{colour .Actor}}">{{.Actor}}</span>, {{after .Step}}: {{$im.Label}}{{if $im.Snippet}} -- <a href="frames/{{$im.Snippet}}">DOM snapshot</a>{{end}}</figcaption></figure>{{end}}</div>
+{{range $f.AfterFrames}}{{$a := .Actor}}{{template "witnesses" (witnessed $a .Frame)}}{{end}}
 </div>{{end}}
 
 <h2 id="timeline">Timeline</h2>
@@ -391,7 +405,8 @@ pre{white-space:pre-wrap;background:#f7f7f7;padding:.5em}
 {{with $e.Step}}<div>{{stepLine .}}{{if .Selector}} on <code>{{.Selector}}</code>{{end}}</div>
 <div class="frames">{{$b := frame .Before}}<figure>{{if $b.URI}}<img src="{{$b.URI}}" alt="before">{{end}}<figcaption>before: {{$b.Label}}{{if $b.Snippet}} -- <a href="frames/{{$b.Snippet}}">DOM snapshot</a>{{end}}</figcaption></figure>{{$a := frame .After}}<figure>{{if $a.URI}}<img src="{{$a.URI}}" alt="after">{{end}}<figcaption>after: {{$a.Label}}{{if $a.Snippet}} -- <a href="frames/{{$a.Snippet}}">DOM snapshot</a>{{end}}</figcaption></figure></div>
 {{if unheard .}}<div>network: not listened to</div>{{else}}{{range .NetworkFaults}}<div>network: {{.Kind}} {{.Status}} {{.Text}} -- {{place $i .}}</div>{{else}}<div>network: listened, quiet</div>{{end}}{{end}}
-{{range .UIObservations}}<div>{{.Element}}: observed {{observed .Observed}}, {{judged .Judged}}</div>{{end}}{{end}}
+{{range .UIObservations}}<div>{{.Element}}: observed {{observed .Observed}}, {{judged .Judged}}</div>{{end}}
+{{template "witnesses" (witnessed .Actor .After)}}<div>after, rendered: {{with .After.WitnessNote}}{{.}}{{else}}{{with .After.Witnesses}}{{len .}} block(s) draw text other than their DOM{{else}}not read: the frame recorded no witness and no note{{end}}{{end}}</div>{{end}}
 </div>{{end}}
 
 <h2 id="actors">Actors</h2>
