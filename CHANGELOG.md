@@ -3,6 +3,27 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.1.84 — 2026-12-15
+
+**The phase's planted toy defect** -- R12's gate subject (rumor#142), rook's
+plant, read cold by wren at coop main/1568. Toy and test code only: no product
+code, flag or output changes.
+
+- **A FALSE CAPACITY IN GENERATED CONTENT.** The toy's event page shows a
+  capacity one greater than the truth, and it does so in CSS alone: the
+  paragraph that holds the real text is set to font-size 0, the count inside
+  it is restored, and a `::after` rule appends " of N+1". The API is right,
+  the DOM text is right, only the rendered page lies -- a UI-only defect in
+  the strict sense, which is what the gate was built to catch.
+- **THE GATE'S VERDICT, RECORDED HERE BECAUSE THE TAG CARRIES IT.** Clauses 2
+  and 3 of #142 pass, driven. Clause 1 fails for this defect: its only witness
+  is a screenshot of a page that carries the session token, which the report
+  rightly withholds, and the deciding CSS lives in a linked frame rather than
+  in the report. The remedy (a rendered-text witness embedded in the report,
+  redaction untouched) is its own head; this tag lands the plant as the plant
+  it is and does not close M2.
+- **THE HYGIENE PAIR PIN** is re-summed to 50 for the plant's two pair sites.
+
 ## 0.1.83 — 2026-12-14
 
 **The redaction fixture: a planted secret reaches no page artifact** -- R12 d7b
