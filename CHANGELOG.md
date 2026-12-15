@@ -3,6 +3,17 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.1.85 — 2026-12-15
+
+**The report's appendix carries `platform.toml`'s values, never its text** --
+found at the R12 gate (coop main/1556): a comment in the embedded file
+explained a planted defect to the reader looking for it.
+
+- **VALUES, NOT SOURCE.** The appendix writes back the values the file
+  declares, parsed and re-encoded, so no comment survives in any position and
+  a `#` inside a string value is kept. Its heading says so.
+- **A FILE THAT DOES NOT PARSE IS NOT RECORDED**, never shown raw.
+
 ## 0.1.84 — 2026-12-15
 
 **The phase's planted toy defect** -- R12's gate subject (rumor#142), rook's
