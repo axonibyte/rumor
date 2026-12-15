@@ -3,6 +3,19 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.1.86 — 2026-12-15
+
+**A rendered-text witness on every captured frame** -- found at the R12 gate
+(coop main/1568): a defect drawn wholly in CSS, its screenshot withheld for
+the actor's token, left the report holding DOM text that looked right.
+
+- **WHERE THE PAGE DRAWS OTHER THAN ITS DOM, report.html says so**: the
+  block, its DOM text, its drawn text, and why -- under the finding and in
+  the timeline, with what the witness cannot read beside it.
+- **A PAGE THAT AGREES WRITES NONE** and says so; hidden blocks are counted,
+  not listed; five witnesses a frame and 240 characters a string, each cut
+  said. Masked elements and the token are redacted as in a frame.
+
 ## 0.1.85 — 2026-12-15
 
 **The report's appendix carries `platform.toml`'s values, never its text** --
