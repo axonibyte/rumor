@@ -3,6 +3,31 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.1 — 2026-12-16
+
+**A CORRECTION TO 0.2.0's PLANT BULLET, FIRST, as rook ruled it (coop
+main/1617, /1625).** 0.2.0 says the guest page draws the viewer "into an empty
+attendee list ... before the join lands". That is what the cold read SAW on the
+committed seeds, not what the plant does: the plant draws the guest's own user
+id into the attendee list with generated content WHATEVER the list holds. On
+the committed seeds the list is empty and the join has not landed, so the API
+says no attendees, the DOM is empty, and the page shows you attending. And
+"seed-derived" means the viewer's own id, so it differs by seed.
+
+**An accepted answer out of its declared shape is a finding** -- the first
+head of R13, the drivers phase (rumor#176).
+
+- **`[[action]].shape`** maps a dotted path into the answer -- `"body.id"`,
+  one quoted key, read by the same reader as `[refusal].message` -- to one JSON
+  type (string, number, bool, object, array), and is read only on an answer the
+  system ACCEPTED. A dropped field is the finding `shape` of kind `absent`, a
+  mistyped one kind `type`; the walk continues, the claim appends, the run
+  exits 3. NOT a refusal: a `response` miss is the system declining and
+  appends nothing, so a dropped field judged that way would vanish.
+- **Vocabulary v10** defines `shape` as the eighth finding, on a CALL fable
+  ruled. A flow's resumed answer is judged too, and its miss belongs to the
+  step that stopped.
+
 ## 0.2.0 — 2026-12-15
 
 **Milestone 2 closes: the diagnosis report proves itself on a planted defect
