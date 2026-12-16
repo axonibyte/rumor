@@ -197,7 +197,11 @@ func TestEveryProofLineGoesThroughTheHelper(t *testing.T) {
 	// witness_test.go): one PROOF line for the planted run, saying how many
 	// witness fragments report.html carries, and one for the agreeing run,
 	// saying how many after frames it read, so neither zero nor pass is silent.
-	const sitesInTrackedTests = 247
+	// 247 -> 249 is R13 d1a's `shape` finding (tests/run/shape_test.go): one
+	// PROOF line per miss kind driven end to end, saying the exit, the FOUND
+	// count and that the claim still minted; and one for the resumed flow,
+	// quoting the shape line the resume produced.
+	const sitesInTrackedTests = 249
 	if sites != sitesInTrackedTests {
 		t.Errorf("%d call(s) of the helper in tracked test files, want %d: if that is "+
 			"deliberate, move the literal with it; if not, PROOF lines have been lost",

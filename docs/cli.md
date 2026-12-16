@@ -565,7 +565,11 @@ v9): a 5xx response or a console entry at error or above, heard at a step's
 boundary. Its line reads `run: FOUND page_fault of kind console after step 4
 as member_1 -- console error: the page count disagrees with the store, the walk
 continued`, so a reader holding the binary and no toolchain sees what the run
-recorded.
+recorded. `shape` is the second (vocabulary v10): an accepted action whose
+answer drops or mistypes a field its bindings' `shape` declares. Its line reads
+`run: FOUND shape of kind absent after step 3 as author_1 -- publish_doc_ui's
+answer carries no "published_as", which its shape declares as string, the walk
+continued`.
 
 **The field between the actor and the clause is the FAULT'S OWN WORDS**, as the
 watch composed them: `console error: <text>` for a console entry, and `response

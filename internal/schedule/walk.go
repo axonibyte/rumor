@@ -389,6 +389,13 @@ type Step struct {
 	// records agree while their walks diverged.
 	Refused string
 
+	// Shaped is what the system's ACCEPTED answer broke of the action's
+	// declared `shape` (vocabulary v10, fable's ruling at coop r13.1/5), one
+	// `shape` finding per field. Set by perform, moved to rec.Walked by the
+	// step loop, and EXCLUDED from the record's JSON because rec.Walked is
+	// where a reader finds it: two homes for one finding would let them drift.
+	Shaped []engine.Finding `json:"-"`
+
 	// Hop is the tell this step made, where it made one: the receiver and the
 	// claim that travelled, as "guest_1 <- alice.event#1".
 	//
@@ -1129,6 +1136,13 @@ func Walk(ctx context.Context, p Project, sess *wire.Session, br Browser,
 			if rerr != nil {
 				return rec, fmt.Errorf("schedule: step %d: %w", n, rerr)
 			}
+			// A RESUMED FLOW'S ANSWER IS JUDGED TOO, and its misses belong to
+			// the step that STOPPED, for the same reason a resume's faults do:
+			// a resume is not a draw and updates that step's own record.
+			for _, f := range rec.Steps[pendAt].Shaped {
+				rec.Walked = append(rec.Walked, Walked{Finding: f, At: rec.Steps[pendAt].N, Actor: rec.Steps[pendAt].Actor})
+			}
+			rec.Steps[pendAt].Shaped = nil
 			if timedOut {
 				rec.Steps[pendAt].Verdicts = append(rec.Steps[pendAt].Verdicts, found.Says())
 				f := found
@@ -1315,6 +1329,13 @@ func Walk(ctx context.Context, p Project, sess *wire.Session, br Browser,
 		for _, h := range sessions.TakeHeard(n) {
 			rec.Walked = append(rec.Walked, walkedFault(h))
 		}
+		// AND WHAT THE SYSTEM ANSWERED OUT OF SHAPE AT THIS STEP (vocabulary
+		// v10), for the same reason and in the same place: the walk continues
+		// and the finding stands.
+		for _, f := range step.Shaped {
+			rec.Walked = append(rec.Walked, Walked{Finding: f, At: n, Actor: step.Actor})
+		}
+		step.Shaped = nil
 		// AND THE STEPS WHOSE PAGE COULD NOT BE HEARD, which is a different
 		// fact from a step that heard nothing and is kept separately so no
 		// reader can average them.
@@ -2538,6 +2559,41 @@ func Refusal(a bindings.Action, response any) (string, bool) {
 	return "", false
 }
 
+// ShapeMisses judges an ACCEPTED answer against the action's declared `shape`
+// and returns one `shape` finding per field it breaks, in sorted field order so
+// two attempts of one seed name the same misses (vocabulary v10).
+//
+// EXPORTED FOR Refusal's REASON: every reader of an accepted answer -- the
+// walk's send, its flow resume, and any stage after them -- must reach the
+// same verdict, so there is one reader and not a copy per caller.
+func ShapeMisses(actor string, a bindings.Action, response any) []engine.Finding {
+	if len(a.Shape) == 0 {
+		return nil
+	}
+	got, _ := response.(map[string]any)
+	var out []engine.Finding
+	for _, field := range sortedShapeKeys(a.Shape) {
+		want := a.Shape[field]
+		have, present := got[field]
+		switch {
+		case !present:
+			out = append(out, engine.Shape(actor, a.Name, field, engine.ShapeAbsent, want, nil))
+		case engine.JSONType(have) != want:
+			out = append(out, engine.Shape(actor, a.Name, field, engine.ShapeType, want, have))
+		}
+	}
+	return out
+}
+
+func sortedShapeKeys(m map[string]string) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
 // sortedKeys is the declaration's keys in a fixed order, so two attempts of one
 // seed name the SAME disagreement when an answer breaks more than one key. A
 // map's own order would make the recorded reason differ between attempts and
@@ -2699,6 +2755,7 @@ func resumeFlow(ctx context.Context, sess *wire.Session, sessions *Sessions,
 		*pend = pendingFlow{}
 		return engine.Finding{}, false, nil
 	}
+	step.Shaped = append(step.Shaped, ShapeMisses(step.Actor, a, resp.Response)...)
 	*pend = pendingFlow{}
 	if !done.Emits {
 		return engine.Finding{}, false, nil
@@ -3126,6 +3183,12 @@ func perform(ctx context.Context, sess *wire.Session, sessions *Sessions,
 		step.Refused = why
 		return out, nil
 	}
+	// THE SHAPE IS JUDGED ONLY ON AN ACCEPTED ANSWER, after Refusal and never
+	// before: a refused action did not happen, so there is no answer of the
+	// system's to call misshapen. And the claim still appends below on a miss,
+	// because the system TOOK the action -- the finding says it answered
+	// wrongly, not that it declined (ratchet, coop r13.1/6).
+	step.Shaped = append(step.Shaped, ShapeMisses(step.Actor, a, answer)...)
 
 	// AN ACTION THAT EMITS NOTHING MINTS NOTHING, and this is checked BEFORE
 	// the handle kind is asked for. fable ruled at coop r5/62 that such a step

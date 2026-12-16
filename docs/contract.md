@@ -157,6 +157,20 @@ is accepted whatever comes back -- the behavior every project had before R7.4.
 An arm that refuses such an action is `rumor validate`'s to add and has not
 been added.
 
+**`shape` IS NOT `response`, AND THE DIFFERENCE IS WHAT A MISS MEANS** (R13
+d1; rook, coop breakout-r13/3; fable's ruling at r13.1/5). `[[action]].shape`
+maps a field of the answer to one JSON type -- `string`, `number`, `bool`,
+`object` or `array`, any other word refused by name at parse, and an empty
+table refused because it would judge nothing. It is read only on an answer the
+system ACCEPTED, after `response` held. A field absent from the answer is the
+finding `shape` of kind `absent`; a field of another type is kind `type`. The
+walk CONTINUES and the claim APPENDS, because the system took the action and
+answered wrongly, which is a finding about the system; a `response` miss is the
+system declining, which appends nothing. Judged in the engine on the returned
+answer, so it holds for every adapter and the wire carries nothing new: the
+answer was always `response any`. A number is any JSON number, since the wire
+decodes every one as a float. An action declaring no `shape` judges nothing.
+
 **The refusal is recorded in the walk's RECORD and not as a ledger fact**: the
 step carries which action was refused, the declared key and what came back, so
 a replay and a shrink see a draw that was made and an action the world
@@ -406,7 +420,9 @@ context = "api"                # a context name, or "none"
 emits = ["user.created"]       # claim types this action appends
 requires = ["can_create"]      # preconditions AS STATUTE REFERENCES: rule names
 creates = ["user"]             # the keys `execute`'s `ids` comes back under
-response = { status = 201 }    # the expected response shape
+response = { status = 201 }    # equality on the answer; a miss is a REFUSAL
+shape = { id = "string" }      # the type each field of an ACCEPTED answer carries;
+                               #   a miss is the finding `shape` (vocabulary v10)
 
   [[action.args]]              # one per argument `execute`'s `args` carries
   name = "name"                #   the key in `args`
