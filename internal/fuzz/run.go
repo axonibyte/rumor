@@ -302,24 +302,12 @@ func answer(resp wire.ExecuteResponse, path string) (status int, errText string,
 // middle of the path ends the walk with "", for the reason above: a shape
 // mismatch is indistinguishable here from a missing message, and the run-level
 // clause is what reports it.
+//
+// THE WALK IS wire.At, the one reader of a path into an answer, shared with
+// `[[action]].shape` (rook, coop r13.1/14).
 func textAt(m map[string]any, path string) string {
-	if path == "" {
-		return ""
-	}
-	seg := strings.Split(path, ".")
-	var cur any = m
-	for _, name := range seg {
-		tbl, isTable := cur.(map[string]any)
-		if !isTable {
-			return ""
-		}
-		next, has := tbl[name]
-		if !has {
-			return ""
-		}
-		cur = next
-	}
-	if cur == nil {
+	cur, found := wire.At(m, path)
+	if !found || cur == nil {
 		return ""
 	}
 	if s, isStr := cur.(string); isStr {

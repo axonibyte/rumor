@@ -117,6 +117,73 @@ const FindingUITimedOut = "ui_timeout"
 // field.
 const FindingPageFault = "page_fault"
 
+// FindingShape is the EIGHTH finding, defined at vocabulary v10 (fable's
+// ruling on a CALL, coop r13.1/5): an ACCEPTED action's answer lacks a field
+// its bindings' `shape` declares, or carries it with another type.
+//
+// A FINDING AND NOT A KIND UNDER `bug`, by v7's test as page_fault passed it:
+// the declaration is right and the system answered, no statute was consulted so
+// no value disagreed, and no reader has anything to fix but the system under
+// test. And NOT A REFUSAL, which is what a `response` miss is: a refused action
+// appends no claim, so a dropped field judged as a refusal would vanish.
+//
+// THE WALK CONTINUES, page_fault's shape: it rides rec.Walked, and exits 3.
+const FindingShape = "shape"
+
+// The two kinds of FindingShape (fable, coop r13.1/5 item 3). NOT `missing`,
+// which v5 holds as an observation value; one word with two meanings is what
+// docs/vocabulary.md exists to prevent.
+const (
+	ShapeAbsent = "absent"
+	ShapeType   = "type"
+)
+
+// Shape is the walk's construction of the eighth finding, here for
+// PageFault's reason: the word and its shape get ONE home. The record names
+// the action, the field, the declared type and what came back, so a WRONG
+// DECLARATION is readable from the record rather than argued later (item 4).
+func Shape(actor, action, field, kind, declared string, got any) Finding {
+	var detail string
+	if kind == ShapeAbsent {
+		detail = fmt.Sprintf("%s's answer carries no %q, which its shape declares as %s", action, field, declared)
+	} else {
+		detail = fmt.Sprintf("%s's answer carries %q as %s (%v), which its shape declares as %s",
+			action, field, JSONType(got), got, declared)
+	}
+	return Finding{
+		Value:   FindingShape,
+		Defined: true,
+		Kind:    kind,
+		Overlay: &Overlay{
+			Rule:   "engine.shape",
+			Value:  FindingShape,
+			Detail: detail,
+			Reason: fmt.Sprintf("%s took %s and answered in a shape its bindings do not declare: %s. "+
+				"The walk continued, because the action was taken, and the finding stands", actor, action, detail),
+		},
+	}
+}
+
+// JSONType names a decoded JSON value's kind in ShapeTypes' words: "null" for
+// a JSON null, which no shape type admits.
+func JSONType(v any) string {
+	switch v.(type) {
+	case string:
+		return "string"
+	case float64, float32, int, int64, int32:
+		return "number"
+	case bool:
+		return "bool"
+	case map[string]any:
+		return "object"
+	case []any:
+		return "array"
+	case nil:
+		return "null"
+	}
+	return fmt.Sprintf("%T", v)
+}
+
 // UITimedOut is the finding a flow's second failed wait produces, and it is
 // constructed HERE so the word and the shape have one home: the walk is the
 // only producer today, and a second producer writing the overlay by hand would

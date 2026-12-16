@@ -1324,3 +1324,57 @@ timing = "immediate"
 		t.Errorf("a zone no database holds reads as %v, want nil", loc)
 	}
 }
+
+// A SHAPE NAMES ONE JSON TYPE PER FIELD, FROM A CLOSED SET (R13 d1, vocabulary
+// v10). Every type in ShapeTypes is carried; a type outside it is refused by
+// name with the set listed, a non-string type is refused, and an empty table is
+// refused because it would judge nothing. Each refusal lands at the field's own
+// path, where an author looks. The set is written out here rather than read
+// from ShapeTypes, so a word dropped from the set is a red and not an arm
+// agreeing with its own source.
+func TestAShapeNamesOneTypePerFieldFromAClosedSet(t *testing.T) {
+	with := func(shape any) Report {
+		doc := wellFormed()
+		doc["action"].([]any)[0].(map[string]any)["shape"] = shape
+		return Parse(doc)
+	}
+	all := map[string]any{"s": "string", "n": "number", "b": "bool", "o": "object", "a": "array"}
+	rep := with(all)
+	if !rep.OK() {
+		t.Fatalf("the five shape types were refused: %v", rep.Refusals)
+	}
+	got := rep.Bindings.Actions[0].Shape
+	for f, ty := range all {
+		if got[f] != ty {
+			t.Errorf("shape.%s is %q, want %q", f, got[f], ty)
+		}
+	}
+	if len(got) != 5 {
+		t.Errorf("shape carries %d fields, want 5: %v", len(got), got)
+	}
+	if rep := with(map[string]any{"id": "integer"}); rep.OK() ||
+		!names(rep.Refusals, "action[0].shape.id", `"integer" is not a shape type; the types are string, number, bool, object, array`) {
+		t.Errorf("an unknown type: %v", rep.Refusals)
+	}
+	if rep := with(map[string]any{"id": int64(1)}); rep.OK() ||
+		!names(rep.Refusals, "action[0].shape.id", "a shape field names its type as a string") {
+		t.Errorf("a non-string type: %v", rep.Refusals)
+	}
+	// THE TOML TRAP: an unquoted `body.id = "string"` decodes as a table under
+	// "body", and is refused with the quoting shown rather than as a bare
+	// "not a string". A quoted path is carried whole.
+	if rep := with(map[string]any{"body": map[string]any{"id": "string"}}); rep.OK() ||
+		!names(rep.Refusals, "action[0].shape.body", `a shape key is a path written as ONE quoted key, such as "body.<field>"`) {
+		t.Errorf("an unquoted dotted key: %v", rep.Refusals)
+	}
+	if rep := with(map[string]any{"body.id": "string"}); !rep.OK() || rep.Bindings.Actions[0].Shape["body.id"] != "string" {
+		t.Errorf("a quoted path was not carried whole: %v %v", rep.Refusals, rep.Bindings.Actions[0].Shape)
+	}
+	if rep := with(map[string]any{}); rep.OK() ||
+		!names(rep.Refusals, "action[0].shape", "a shape table declares no field, so it would judge nothing") {
+		t.Errorf("an empty shape: %v", rep.Refusals)
+	}
+	if rep := Parse(wellFormed()); rep.Bindings.Actions[0].Shape != nil {
+		t.Errorf("an action declaring no shape carries %v, want nil", rep.Bindings.Actions[0].Shape)
+	}
+}

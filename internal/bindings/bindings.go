@@ -22,6 +22,7 @@ package bindings
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -367,6 +368,14 @@ type Action struct {
 	Creates  []string
 	Response map[string]any
 
+	// Shape is the type each named PATH of an ACCEPTED answer must carry
+	// ("body.id", resolved by wire.At), read from `[[action]].shape` (R13 d1, fable's ruling at coop r13.1/5). It is
+	// NOT `response`: a `response` miss is the system REFUSING the action and
+	// appends no claim (contract.md, R7.4), while a `shape` miss is the system
+	// answering wrongly and is the eighth finding, `shape` (vocabulary v10).
+	// Nil where the action declares none, which judges nothing.
+	Shape map[string]string
+
 	// Contended is what this action contends on, when it does: where its limit
 	// is read and where what the system HOLDS is read. Zero for an action that
 	// declares none, which is every action in a project the concurrency stage
@@ -393,6 +402,13 @@ type Action struct {
 	// invent -- the count is fable's.
 	Touches []string
 }
+
+// ShapeTypes are the JSON types a `shape` field may name, in the order a
+// refusal lists them. They are JSON's own value kinds, read off the decoded
+// answer: a number is any JSON number, integral or not, because the wire
+// decodes every number as a float64 and a narrower type would be a claim the
+// answer cannot carry.
+var ShapeTypes = []string{"string", "number", "bool", "object", "array"}
 
 // Step is one step of a UI flow.
 // The four argument sources, ruled by fable at coop r5/68 and r5/72. They are
@@ -676,6 +692,40 @@ func Parse(doc map[string]any) Report {
 			action.Response = map[string]any{}
 			for _, k := range t.Keys() {
 				action.Response[k] = t.Any(k)
+			}
+			t.Done()
+		}
+		// SHAPE NAMES A TYPE PER PATH INTO THE ANSWER -- "body.id", read by
+		// wire.At, the reader `[refusal].message` uses -- from a closed set
+		// (ShapeTypes): a type
+		// outside it is refused by name rather than read as "anything", which
+		// is what an unrecognised word would otherwise come to mean at the
+		// walk. An empty table declares nothing and is refused too, since an
+		// author who wrote the table meant to judge something.
+		if t, ok := a.Table("shape", false); ok {
+			action.Shape = map[string]string{}
+			for _, k := range t.Keys() {
+				raw := t.Any(k)
+				v, isStr := raw.(string)
+				_, isTable := raw.(map[string]any)
+				switch {
+				case isTable:
+					// THE TOML TRAP (rook, coop r13.1/14): an UNQUOTED dotted
+					// key is a nested table, so `body.id = "string"` arrives
+					// here as a table under "body". A shape key is a PATH and
+					// is written quoted.
+					t.Refuse(k, fmt.Sprintf("a shape key is a path written as ONE quoted key, such as \"%s.<field>\" = \"string\"; "+
+						"an unquoted dotted key is a nested table in TOML", k))
+				case !isStr:
+					t.Refuse(k, "a shape field names its type as a string, one of "+strings.Join(ShapeTypes, ", "))
+				case !slices.Contains(ShapeTypes, v):
+					t.Refuse(k, fmt.Sprintf("%q is not a shape type; the types are %s", v, strings.Join(ShapeTypes, ", ")))
+				default:
+					action.Shape[k] = v
+				}
+			}
+			if len(t.Keys()) == 0 {
+				t.Refuse("", "a shape table declares no field, so it would judge nothing")
 			}
 			t.Done()
 		}
