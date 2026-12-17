@@ -3,6 +3,25 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.2 — 2026-12-17
+
+**`rumor drive http`: a project needs no adapter of its own for its api
+actions** -- R13 d1, the drivers phase's first child (rumor#176).
+
+- **THE HTTP FORMS.** `[http]`, `[[action]].http` and `[[observation]].http`
+  declare each request -- method, a path whose `{name}`s are whole escaped
+  segments, a body of literals and whole `"{name}"` templates -- and where its
+  answer's values are read, by path. Sessions are bearer or cookie; the
+  credential that travels is always the session token, so the transcript scrubs
+  it. The driver answers `{status, body}` for any status and can start the
+  system it drives, which never outlives it.
+- **examples/toy-http** is the toy bound this way, byte-equal but for its
+  binding: every named api-only row of seeds.lock finds the same set through it
+  as through the toy's own adapter.
+- **THE PHASE'S PLANT**: the toy drops an empty attendee list from a 200
+  answer. The toy's own adapter path accepts it; toy-http's declared `shape`
+  finds it (profile `shaping`).
+
 ## 0.2.1 — 2026-12-16
 
 **A CORRECTION TO 0.2.0's PLANT BULLET, FIRST, as rook ruled it (coop
