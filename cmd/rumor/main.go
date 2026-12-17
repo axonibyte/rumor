@@ -49,7 +49,7 @@ import (
 	"forge.axonibyte.com/axonibyte/rumor/internal/wire"
 )
 
-const usage = "usage: rumor docs --check\n       rumor check [--examples DIR]\n       rumor explain [--json] [--against DOC] PROJECT CASE\n       rumor validate PROJECT\n       rumor attaint [--examples DIR]\n       rumor run PROJECT [--seed N] [--steps N] [--profile NAME]\n       rumor report PROJECT [--profile NAME]\n       rumor fake-adapter [--surface FILE] [--contract VERSION] [--fail KIND] [--omit KIND.FIELD] [--id-salt S] [--stop-flow ACTION:AT:REASON[:TIMES[:THENAT]]] [--lacks KIND]"
+const usage = "usage: rumor docs --check\n       rumor check [--examples DIR]\n       rumor explain [--json] [--against DOC] PROJECT CASE\n       rumor validate PROJECT\n       rumor attaint [--examples DIR]\n       rumor run PROJECT [--seed N] [--steps N] [--profile NAME]\n       rumor report PROJECT [--profile NAME]\n       rumor fake-adapter [--surface FILE] [--contract VERSION] [--fail KIND] [--omit KIND.FIELD] [--id-salt S] [--stop-flow ACTION:AT:REASON[:TIMES[:THENAT]]] [--lacks KIND]\n       rumor drive http [PROJECT]"
 
 // coverageCheck is a seam, not indirection for its own sake: it lets a test
 // drive the WRITE handling below -- including the failed-write path -- without
@@ -364,6 +364,26 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			return 1
 		}
 		if !rep.OK() {
+			return 1
+		}
+		return 0
+	}
+	// `rumor drive http [PROJECT]` IS AN ADAPTER (R13 d1, architecture (B),
+	// coop r13.1/0-3): it reads the project's bindings and executes their
+	// http forms, speaking the wire protocol on stdio. Like fake-adapter, its
+	// stdout IS the protocol, so every report goes to stderr.
+	if len(args) >= 2 && args[0] == "drive" {
+		if args[1] != "http" || len(args) > 3 {
+			_, _ = fmt.Fprintf(stderr, "drive: the one driver is http: rumor drive http [PROJECT]\n")
+			_, _ = fmt.Fprintln(stderr, usage)
+			return 2
+		}
+		dir := "."
+		if len(args) == 3 {
+			dir = args[2]
+		}
+		if err := driveHTTP(dir, stdin, stdout); err != nil {
+			_, _ = fmt.Fprintf(stderr, "drive http: %v\n", err)
 			return 1
 		}
 		return 0

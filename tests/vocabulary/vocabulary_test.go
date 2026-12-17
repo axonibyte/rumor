@@ -270,7 +270,14 @@ const root = "../.."
 // and the sweep found the count before I did, for the third time running: the
 // arm failed on the number while the quote it holds was already in the
 // document.
-const declaredQuotes = 71
+// 71 -> 111 AT R13 d1b's examples/toy-http (rumor#176): the toy RE-BOUND through
+// `rumor drive http`, byte-equal to examples/toy but for bindings.toml,
+// platform.toml and README.md, so its statute and mutants carry the toy's 40
+// quotes again. The old figure protected every quote in six packages; the new
+// one protects the same quotes in seven, toy-http inside them, so a quote that
+// drifts there cannot land unseen (quill, coop r13.1/25 and /27). Found on d1b's
+// pre-flight, a sibling of the pins moved in the same head.
+const declaredQuotes = 111
 
 // knownChainGaps are the places where this file's warrant chain does NOT join,
 // each with what is known about why. THEY ARE DECLARED AND NOT EXCLUDED, which

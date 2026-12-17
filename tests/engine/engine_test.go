@@ -63,7 +63,13 @@ const (
 	// the corpus that is deliberately wrong. It is loaded and accepted here
 	// like any other: a wrong CLAUSE is still a well-formed statute, and the
 	// print() control below applies to it unchanged.
-	wantPackages = 6
+	// 6 -> 7 FOR examples/toy-http (R13 d1, rumor#176): the toy RE-BOUND through `rumor
+	// drive http`, byte-equal to examples/toy but for bindings.toml,
+	// platform.toml and README.md (tests/run's byte-equal arm). The old figure
+	// protected the six packages' files; the new one protects the same seven,
+	// toy-http inside it, so a change to it cannot land unseen -- VISIBILITY,
+	// not a second check of identical bytes (quill, coop r13.1/25 and /27).
+	wantPackages = 7
 	// 34 -> 37 AND 38 -> 39 AT R8.4, and the two move together because the
 	// statute gained a rule: examples/toy's page clause arrived with its own
 	// mutant (m16, the clause without `deleted`) and with the two cases that tell
@@ -83,8 +89,15 @@ const (
 	// where it is inert, and the package's own corroboration control -- and
 	// three mutants, one of which REPAIRS the planted error rather than
 	// weakening a correct clause.
-	wantCases   = 50
-	wantMutants = 45
+	// 50 -> 75 AND 45 -> 64, toy-http's 25 cases and 19 mutants being toy's,
+	// FOR examples/toy-http (R13 d1, rumor#176): the toy RE-BOUND through
+	// `rumor drive http`, byte-equal to examples/toy but for bindings.toml,
+	// platform.toml and README.md (tests/run's byte-equal arm). The old figures
+	// protected the six packages' files; the new ones protect the same seven,
+	// toy-http inside them, so a change to it cannot land unseen -- VISIBILITY,
+	// not a second check of identical bytes (quill, coop r13.1/25 and /27).
+	wantCases   = 75
+	wantMutants = 64
 )
 
 type observation struct {

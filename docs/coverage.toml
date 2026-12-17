@@ -464,6 +464,13 @@ path = "tests/run/*.go"
 docs = ["docs/cli.md", "docs/design.md"]
 
 [[entry]]
+# The live end-to-end arms of R13's drivers (rook's ruling, coop r13/19):
+# every arm that drives through `rumor drive http`, and each later driver's.
+# cli.md owns the subcommand; contract.md owns the forms it executes.
+path = "tests/drive/*.go"
+docs = ["docs/cli.md", "docs/contract.md"]
+
+[[entry]]
 # The verb's own walkable project. It is a FIXTURE and not an example: a
 # project whose weight table is complete, which examples/twin and examples/toy
 # were not on 2026-10-19 (the twin weights publish_doc and not publish_doc_ui;
@@ -494,6 +501,13 @@ docs = ["docs/contract.md", "docs/testing-methodology.md"]
 # speaks this protocol is cmd/rumor, which is mapped there already.
 path = "internal/wire/*.go"
 docs = ["docs/contract.md"]
+
+[[entry]]
+# `rumor drive http`, the adapter that executes a project's declared http forms
+# (R13 d1). docs/contract.md owns the forms it reads and the envelope it
+# answers in; docs/cli.md owns the subcommand, which cmd/rumor maps there.
+path = "internal/httpdrive/*.go"
+docs = ["docs/contract.md", "docs/cli.md"]
 
 [[entry]]
 # The vocabulary version constant, which docs/vocabulary.md's preamble promised

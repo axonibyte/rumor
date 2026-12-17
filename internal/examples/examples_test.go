@@ -22,7 +22,14 @@ const (
 	// wrong statute. This arm runs the committed tree and agrees case by case,
 	// so it holds the wrong statute to its OWN cases -- which is what makes the
 	// fixture's error a fact about the statute and not about the runner.
-	wantPackages = 6
+	// 6 -> 7 FOR examples/toy-http (R13 d1, rumor#176): the toy RE-BOUND through
+	// `rumor drive http`, byte-equal to examples/toy but for bindings.toml,
+	// platform.toml and README.md. The old figures protected six packages'
+	// files; the new ones protect the same seven, toy-http inside them, so a
+	// change to it cannot land unseen (quill, coop r13.1/25 and /27). FOUND ON
+	// THE PRE-FLIGHT, a sibling of the pins moved in the same head -- a count
+	// of the example set this head's own search missed.
+	wantPackages = 7
 	// 34 -> 35 AT R8.4: examples/toy gains viewer-reads-the-page, the browser
 	// source's control -- the same world as honest-count read through the PAGE
 	// rather than the API. It agreed on every one of its thirteen expectations
@@ -54,7 +61,14 @@ const (
 	// `[deadline].instants` names so a walk can land on it -- one case for
 	// an instant reported and one for an application reporting none.
 	// 47 -> 50 for examples/wrong-rule's three cases (R11 d5, issue 132).
-	wantCases = 50
+	// 50 -> 75, toy-http's 25 cases being toy's, FOR examples/toy-http (R13 d1, rumor#176): the toy RE-BOUND through
+	// `rumor drive http`, byte-equal to examples/toy but for bindings.toml,
+	// platform.toml and README.md. The old figures protected six packages'
+	// files; the new ones protect the same seven, toy-http inside them, so a
+	// change to it cannot land unseen (quill, coop r13.1/25 and /27). FOUND ON
+	// THE PRE-FLIGHT, a sibling of the pins moved in the same head -- a count
+	// of the example set this head's own search missed.
+	wantCases = 75
 )
 
 func TestRunOverTheCommittedTree(t *testing.T) {

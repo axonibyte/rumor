@@ -12,7 +12,8 @@ drill and its own clause.
 `every package's planted ledger and case` — currently
 `examples/planted-lie/{ledger,cases}/with-planted.*`,
 `examples/twin/{ledger,cases}/planted-publish.*`,
-`examples/toy/{ledger,cases}/planted-join.*` and
+`examples/toy/{ledger,cases}/planted-join.*`,
+`examples/toy-http/{ledger,cases}/planted-join.*` and
 `examples/wrong-rule/{ledger,cases}/planted-and-told.*`
 
 In each, the tag is removed from the ledger AND the case stops declaring itself
@@ -28,6 +29,11 @@ R4.3, its control survived a one-package overlay, the corpus still held a
 control, and attaint rightly did not refuse — so the drill produced 0 refusals
 where it wants exactly 1. The sentence being drilled is about the CORPUS, so the
 overlay is corpus-wide and the expected outcome is unchanged at one refusal.
+
+It happened a second time in R13 d1b: examples/toy-http is the toy re-bound,
+byte-equal but for its binding, so it carries the toy's control too, and the
+drill produced 0 refusals until toy-http's copy was stripped beside the toy's.
+Its overlay files are the toy's, byte for byte, as its pristine files are.
 
 A per-package guard was refused instead: it would make every package carry a lie
 to be allowed in.

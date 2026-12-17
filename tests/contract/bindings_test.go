@@ -53,8 +53,14 @@ func TestEveryExampleCarriesBindingsThatAgreeWithItsCases(t *testing.T) {
 	// deliberately wrong and its BINDINGS are not: the agreement checked below
 	// is what keeps the fixture's error confined to the one clause that carries
 	// it, so a wrong-rule package is held to this arm exactly like a right one.
-	if len(pkgs) != 6 {
-		t.Fatalf("%d bindings file(s) under examples/, want 6: %v", len(pkgs), pkgs)
+	// 6 -> 7 FOR examples/toy-http (R13 d1, rumor#176): the toy RE-BOUND through `rumor
+	// drive http`, byte-equal to examples/toy but for bindings.toml,
+	// platform.toml and README.md (tests/run's byte-equal arm). The old figure
+	// protected the six packages' files; the new one protects the same seven,
+	// toy-http inside it, so a change to it cannot land unseen -- VISIBILITY,
+	// not a second check of identical bytes (quill, coop r13.1/25 and /27).
+	if len(pkgs) != 7 {
+		t.Fatalf("%d bindings file(s) under examples/, want 7: %v", len(pkgs), pkgs)
 	}
 
 	for _, path := range pkgs {
@@ -243,8 +249,14 @@ func TestOnlyTheTwinDeclaresAPrecondition(t *testing.T) {
 	// about is unchanged and is the other half: an R1 package has no
 	// precondition rule for a `requires` to point at, so a `requires` there
 	// would still be an R1 fixture pretending to be the twin.
-	if got := strings.Join(withRequires, ","); got != "toy,twin" {
-		t.Errorf("packages declaring a precondition: %v, want exactly [toy twin]. An R1 package is a "+
+	// toy-http JOINS toy here FOR examples/toy-http (R13 d1, rumor#176): the toy RE-BOUND through `rumor
+	// drive http`, byte-equal to examples/toy but for bindings.toml,
+	// platform.toml and README.md (tests/run's byte-equal arm). The old figure
+	// protected the six packages' files; the new one protects the same seven,
+	// toy-http inside it, so a change to it cannot land unseen -- VISIBILITY,
+	// not a second check of identical bytes (quill, coop r13.1/25 and /27).
+	if got := strings.Join(withRequires, ","); got != "toy,toy-http,twin" {
+		t.Errorf("packages declaring a precondition: %v, want exactly [toy toy-http twin]. An R1 package is a "+
 			"LEDGER fixture whose statute has no precondition rule for a `requires` to point at "+
 			"(fable, coop r4/45); the twin is the one FIXTURE package that must have one, or arm 3 "+
 			"has no case material (fable, coop r4/63); and examples/toy is an application, whose "+

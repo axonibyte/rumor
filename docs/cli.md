@@ -24,7 +24,7 @@ offered as the check. One line per case, then a tally:
 ```
 planted-lie      honest-only                consistent  statute.rego:55            72 trace event(s)  agrees
 transitive-count charlie-explained          explained   statute.rego:61           284 trace event(s)  agrees
-check: 50 case(s) over 6 package(s) from ledger files, 50 agreed, 0 disagreed
+check: 75 case(s) over 7 package(s) from ledger files, 75 agreed, 0 disagreed
 ```
 
 Each line carries the finding, **the definition that produced it** — module and
@@ -185,10 +185,10 @@ demonstrated what it was cut to demonstrate.
 Plus four counting guards — no package, no case, no rule, no mutant — because
 every arm above is satisfied for free by an empty walk.
 
-**Seven kinds of line**, then a tally. Over `examples/` the run prints 108 of them;
+**Seven kinds of line**, then a tally. Over `examples/` the run prints 147 of them;
 one of each kind is shown here, and the counts in the tally are the whole run's:
 
-It was 84 until R7.4 and 98 until R11 d5, and the block below is what said so: the figure is one
+It was 84 until R7.4, 98 until R11 d5 and 108 until R13 d1b, and the block below is what said so: the figure is one
 line per rule-and-mutant pairing the corpus holds, so 103's three cases and its
 fourteenth mutant moved it. The gate caught the drift on the run that added
 them -- `docs --check` stayed green throughout, because a path-coverage check
@@ -200,6 +200,11 @@ line only where it reaches a kind no other case reaches, and a fifteenth mutant
 adds its pairing unconditionally. THE FIGURE EXCLUDES THE TALLY LINE, which is
 why `wc -l` over the run reads one higher than the number written here -- a
 reading that nearly cost a correct figure its correction.
+
+108 TO 147 IS examples/toy-http AND NOTHING ELSE: its 39 lines are the toy's
+39, line for line once the package name is set aside, because it is the toy
+re-bound with its statute, mutants and cases byte-equal. Measured as that diff
+on d1b's own run, not added up.
 
 93 TO 98 IS FOUR MUTANTS AND ONE RULE, taken as a set difference against
 v0.1.45's own run rather than reasoned from the corpus counts. R8/111's two
@@ -331,7 +336,7 @@ planted-lie      m1-ignores-position        alive from the cases only (the seal 
 planted-lie      bug                        reached by stripped-tag
 planted-lie      with-planted               cleared by removing 1 planted claim(s)
 transitive-count charlie-own-lie            planted but not a control: the strip clause is not applied
-attaint: 6 package(s), 50 case(s), 34 rule(s), 45 mutant(s); 4 planted lie(s) corroborated of 7, 4 cleared by removal, 3 planted-not-control; 34 rule(s) killed, 0 unmutated; 0 refusal(s)
+attaint: 7 package(s), 75 case(s), 49 rule(s), 64 mutant(s); 5 planted lie(s) corroborated of 8, 5 cleared by removal, 3 planted-not-control; 49 rule(s) killed, 0 unmutated; 0 refusal(s)
 LINES
 
 # BOTH GUARDS BELOW ARE UNCONDITIONAL, which the first cut got wrong: the total
@@ -1668,11 +1673,51 @@ for f in $(printf '%s\n' "$fakeusage" | tr ' ' '\n' | sed -n 's/^\[\(--[a-z-]*\)
 done
 ```
 
+## `rumor drive http`
+
+`rumor drive http [PROJECT]` is an ADAPTER (R13 d1, rumor#176): it speaks the
+wire protocol on stdio, as `rumor fake-adapter` does, and executes the project's
+declared http forms -- `[http]`, `[[action]].http`, `[[observation]].http`,
+described in docs/contract.md -- so a project needs no adapter of its own for
+its api actions. A project names it as its adapter:
+
+```toml
+[adapter]
+command = ["rumor", "drive", "http"]
+```
+
+PROJECT defaults to `.`, the adapter's own directory. Its STDOUT IS THE
+PROTOCOL, so every report goes to stderr. It answers each request in the toy
+adapter's envelope, `{status, body}`, for ANY status: a 409 is the system
+declining, which `response` judges as a refusal, never a fault.
+
+**IT STARTS THE SYSTEM ONLY WHEN IT MUST.** With `[http].base_env` set it talks
+to that address; unset, and with `[http.start]` declared, it starts the system on
+the first request that needs one and reads the address the system prints -- a
+`describe`, all `rumor validate` asks of an adapter spawned alone, starts
+nothing. It says `drive http: started <program> pid <pid> state <dir>` on
+stderr, and the system it started is killed BY PROCESS GROUP and its state
+directory removed when stdin closes or on SIGTERM or SIGINT; on Linux and
+FreeBSD a parent-death signal kills it too when the driver itself is killed,
+which leaves only the state directory behind.
+
+**IT WAITS AS LONG AS THE TOY'S OWN ADAPTER:** 20s for a started system to
+print its address, and 60s for each answer -- `cmd/toy-adapter`'s figures, so a
+slow start or a slow answer on a loaded box is not a fault through one driver
+and an answer through the other.
+
+**WHAT IT NEVER WRITES:** a request header or a cookie. A bearer session's token
+and a cookie session's cookie value are each the wire's session token, which the
+transcript scrubs wherever it appears.
+
+Exit status: 0 when stdin closes, 1 when the bindings are refused or declare no
+`[http]`, 2 on a usage error.
+
 ## Subcommands
 
 `docs --check` (R0.1), `check` (R2.3), `validate` (R4.3), `attaint` (R3.1),
-`explain` (R11) and `fake-adapter` (R4.1). Everything else arrives with the
-phase that owns it.
+`explain` (R11), `fake-adapter` (R4.1) and `drive http` (R13). Everything else
+arrives with the phase that owns it.
 
 ## Flags
 

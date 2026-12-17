@@ -167,7 +167,15 @@ func TestEveryDrillTripsItsOwnArm(t *testing.T) {
 			// deliberately wrong statute is in every drill's corpus too -- and
 			// it has to be, or a drill would be examining a smaller tree than
 			// the one the arms are declared against.
-			if rep.Packages != 6 || rep.Cases != 50 || rep.Mutants != 45 || rep.Rules != 34 {
+			// 6/50/45/34 -> 7/75/64/49: toy-http's 25 cases, 19 mutants and
+			// 15 rules being toy's, FOR examples/toy-http (R13 d1, rumor#176): the toy RE-BOUND through
+			// `rumor drive http`, byte-equal to examples/toy but for bindings.toml,
+			// platform.toml and README.md. The old figures protected six packages'
+			// files; the new ones protect the same seven, toy-http inside them, so a
+			// change to it cannot land unseen (quill, coop r13.1/25 and /27). FOUND ON
+			// THE PRE-FLIGHT, a sibling of the pins moved in the same head -- a count
+			// of the example set this head's own search missed.
+			if rep.Packages != 7 || rep.Cases != 75 || rep.Mutants != 64 || rep.Rules != 49 {
 				t.Fatalf("%s examined %d package(s), %d case(s), %d rule(s), %d mutant(s); every drill is a damaged copy of the whole tree",
 					d.id, rep.Packages, rep.Cases, rep.Rules, rep.Mutants)
 			}

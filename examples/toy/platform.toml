@@ -302,6 +302,21 @@ budget = "1m"
 # table.
 #
 # 4 AND NOT 2, measured: both reach verdicts, and 4 asks half as often.
+# `shaping` IS R13's PLANT PROFILE (R13 d1, rumor#176): `walking` with the
+# attendee list drawn, because the plant lives in that answer and the default
+# weight holds it at zero. API-ONLY ON PURPOSE: examples/toy-http runs the api
+# stage alone, and the same seed under this profile through both projects is
+# the plant's witness -- the toy's own adapter accepts the planted answer and
+# finds nothing of it, and `rumor drive http` with toy-http's declared shape
+# finds it. Identical in examples/toy and examples/toy-http.
+[profiles.shaping]
+stages = ["api"]
+seeds = 1
+budget = "1m"
+
+[weights.profile.shaping]
+list_attendees = 12
+
 [profiles.reconciling]
 stages = ["api"]
 seeds = 1

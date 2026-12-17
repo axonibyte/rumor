@@ -207,8 +207,14 @@ func TestTheSuiteExaminesSomething(t *testing.T) {
 	// (issue 132). It is a statute package like any other to this harness --
 	// its cases pin what it DOES, so a wrong clause is held to the same
 	// standard as a right one.
-	if len(pkgs) != 6 {
-		t.Fatalf("expected 6 statute packages, found %d: %v", len(pkgs), names(pkgs))
+	// 6 -> 7 FOR examples/toy-http (R13 d1, rumor#176): the toy RE-BOUND through `rumor
+	// drive http`, byte-equal to examples/toy but for bindings.toml,
+	// platform.toml and README.md (tests/run's byte-equal arm). The old figure
+	// protected the six packages' files; the new one protects the same seven,
+	// toy-http inside it, so a change to it cannot land unseen -- VISIBILITY,
+	// not a second check of identical bytes (quill, coop r13.1/25 and /27).
+	if len(pkgs) != 7 {
+		t.Fatalf("expected 7 statute packages, found %d: %v", len(pkgs), names(pkgs))
 	}
 	totalCases, totalMutants := 0, 0
 	for _, p := range pkgs {
@@ -239,8 +245,14 @@ func TestTheSuiteExaminesSomething(t *testing.T) {
 	// inert, and the package's own corroboration control -- which it carries
 	// rather than borrowing, on the ruling that refused examples/twin an
 	// exemption (fable, coop r4/63). Each carries its reason in its own `why`.
-	if totalCases != 50 {
-		t.Errorf("expected 50 cases across the six packages, counted %d", totalCases)
+	// 50 -> 75, toy-http's 25 cases being toy's, FOR examples/toy-http (R13 d1, rumor#176): the toy RE-BOUND through `rumor
+	// drive http`, byte-equal to examples/toy but for bindings.toml,
+	// platform.toml and README.md (tests/run's byte-equal arm). The old figure
+	// protected the six packages' files; the new one protects the same seven,
+	// toy-http inside it, so a change to it cannot land unseen -- VISIBILITY,
+	// not a second check of identical bytes (quill, coop r13.1/25 and /27).
+	if totalCases != 75 {
+		t.Errorf("expected 75 cases across the seven packages, counted %d", totalCases)
 	}
 	// 19, NOT 20, and the shortfall is documented rather than accidental: I
 	// declared 20 from a guess and this assertion caught it. planted-lie has
@@ -257,8 +269,14 @@ func TestTheSuiteExaminesSomething(t *testing.T) {
 	// them is not a weakening: m3 RESTORES the planted error's missing
 	// knowledge guard, so the clause the fixture is about is covered by a
 	// mutant like any other. Its mutants/README.md says which is which.
-	if totalMutants != 45 {
-		t.Errorf("expected 45 mutants across the six packages, counted %d", totalMutants)
+	// 45 -> 64, toy-http's 19 mutants being toy's, FOR examples/toy-http (R13 d1, rumor#176): the toy RE-BOUND through `rumor
+	// drive http`, byte-equal to examples/toy but for bindings.toml,
+	// platform.toml and README.md (tests/run's byte-equal arm). The old figure
+	// protected the six packages' files; the new one protects the same seven,
+	// toy-http inside it, so a change to it cannot land unseen -- VISIBILITY,
+	// not a second check of identical bytes (quill, coop r13.1/25 and /27).
+	if totalMutants != 64 {
+		t.Errorf("expected 64 mutants across the seven packages, counted %d", totalMutants)
 	}
 	proof.Logf(t, "PROOF examined %d package(s), %d case(s), %d mutant(s)",
 		len(pkgs), totalCases, totalMutants)
@@ -553,8 +571,14 @@ func TestNoStatuteCallsPrint(t *testing.T) {
 	// 46 -> 47 for m19.
 	// 47 -> 51 for examples/wrong-rule: its statute and three mutants (R11 d5,
 	// issue 132).
-	if modulesScanned != 51 {
-		t.Errorf("scanned %d modules, expected 51 (6 statutes + 45 mutants); a count that drifts means a file stopped being examined", modulesScanned)
+	// 51 -> 71: toy-http's statute and 19 mutants, FOR examples/toy-http (R13 d1, rumor#176): the toy RE-BOUND through `rumor
+	// drive http`, byte-equal to examples/toy but for bindings.toml,
+	// platform.toml and README.md (tests/run's byte-equal arm). The old figure
+	// protected the six packages' files; the new one protects the same seven,
+	// toy-http inside it, so a change to it cannot land unseen -- VISIBILITY,
+	// not a second check of identical bytes (quill, coop r13.1/25 and /27).
+	if modulesScanned != 71 {
+		t.Errorf("scanned %d modules, expected 71 (7 statutes + 64 mutants); a count that drifts means a file stopped being examined", modulesScanned)
 	}
 	// 37 -> 40 FOR THE SAME THREE CASES, and this count is deliberately its own
 	// rather than read off the corpus: the claim here is that every case the
@@ -570,8 +594,14 @@ func TestNoStatuteCallsPrint(t *testing.T) {
 	// 47 -> 50 FOR examples/wrong-rule's THREE CASES (R11 d5, issue 132): the
 	// untold second claim the wrong clause mis-holds, the all-told case where
 	// that clause is inert, and the package's own corroboration control.
-	if evaluations != 50 {
-		t.Errorf("evaluated %d cases under the print hook, expected 50", evaluations)
+	// 50 -> 75 FOR examples/toy-http (R13 d1, rumor#176): the toy RE-BOUND through `rumor
+	// drive http`, byte-equal to examples/toy but for bindings.toml,
+	// platform.toml and README.md (tests/run's byte-equal arm). The old figure
+	// protected the six packages' files; the new one protects the same seven,
+	// toy-http inside it, so a change to it cannot land unseen -- VISIBILITY,
+	// not a second check of identical bytes (quill, coop r13.1/25 and /27).
+	if evaluations != 75 {
+		t.Errorf("evaluated %d cases under the print hook, expected 75", evaluations)
 	}
 	// The proof line states the count it MEASURED. Printing "0 prints"
 	// unconditionally put a contradiction one line under the finding when this

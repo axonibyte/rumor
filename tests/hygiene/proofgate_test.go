@@ -201,7 +201,13 @@ func TestEveryProofLineGoesThroughTheHelper(t *testing.T) {
 	// PROOF line per miss kind driven end to end, saying the exit, the FOUND
 	// count and that the claim still minted; and one for the resumed flow,
 	// quoting the shape line the resume produced.
-	const sitesInTrackedTests = 249
+	// 249 -> 254 is R13 d1b's http driver (tests/run): toyhttp_test.go's three
+	// -- the byte-equal count with its one-byte self-test, the named rows found
+	// alike, and the plant caught by shape and missed by the adapter path --
+	// drivelife_test.go's one per exit path the started system did not
+	// survive, and driveredact_test.go's one per session scheme whose echoed
+	// credential reached no transcript.
+	const sitesInTrackedTests = 254
 	if sites != sitesInTrackedTests {
 		t.Errorf("%d call(s) of the helper in tracked test files, want %d: if that is "+
 			"deliberate, move the literal with it; if not, PROOF lines have been lost",

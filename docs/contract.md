@@ -537,6 +537,95 @@ requires = ["can_create"]
 The arm on a browser-stage action with no UI flow reads `[[action.flow]]`; it is
 what makes "the browser stage is enabled" more than a flag.
 
+### The http forms (`rumor drive http`)
+
+R13 d1 (rumor#176). A project bound through `rumor drive http` declares how the
+driver reaches it, and has no adapter of its own for its api actions.
+
+```toml
+[http]
+base_env = "TOY_ADDR"            # the variable holding the system's address
+                                 #   (host:port gains http://)
+  [http.start]                   # optional: start the system when base_env is unset
+  command = ["toy", "--addr", "127.0.0.1:0", "--state", "{state}"]
+  zone_env = "TOY_ZONE"          # together with zone_flag, or neither
+  zone_flag = "--zone"
+  [http.session]
+  method = "POST"
+  path = "/sessions"
+  body = { actor = "{actor}", context = "{context}" }
+  scheme = "bearer"              # bearer: token = a path; cookie: cookie = a name
+  token = "body.token"
+  [http.clock]                   # only where [clock] is declared
+  method = "POST"
+  path = "/clock"
+  body = { op = "{op}", t = "{t}" }
+  t = "body.t"
+  [[http.component]]             # what describe reports; adapter facts
+  name = "store"
+  stateful = true
+  [http.probe]                   # a [[quiesce.probe]] read, by its kind
+  queue_depth = { method = "GET", path = "/store/queue", value = "body.depth" }
+
+[[action]]
+name = "create_event"
+context = "api"
+emits = ["event.created"]
+creates = ["event"]
+# a creates names the PATH of its id, and that path must be in its shape
+shape = { "body.id" = "string" }
+http = { method = "POST", path = "/events", body = { title = "{title}" }, id = "body.id" }
+
+  [[action.args]]
+  name = "title"
+  source = "literal"
+  value = "standup"
+
+[[observation]]
+name = "event_count"
+source = "api"
+of = "event.created"
+args = ["event"]
+http = { method = "GET", path = "/events/{event}/count", value = "body.count", missing = [404] }
+```
+
+**THE ANSWER IS `{status, body}`**, the toy adapter's own envelope, so
+`response`, `shape` and `[refusal].message` read this driver and an adapter of
+the project's own alike. Every path into an answer is read by `wire.At`.
+
+**TEMPLATES ARE WHOLE.** A `{name}` in a path is a whole segment and is
+`url.PathEscape`d as one; a body value is a literal or exactly `"{name}"`, never
+spliced into a longer string, so a number stays a number. A `{name}` no
+argument supplies -- an action's declared args, an observation's args, the
+session's `actor` and `context`, the clock's `op` and `t` -- is refused at parse.
+
+**STATUSES.** An action's answer rides back for ANY status. An observation
+reads `missing` only for a status its `missing` names; any other status of 400
+or more is a fault. NUMBERS ARE KEPT EXACT, decoded as `json.Number`: a
+nanosecond instant is past 2^53, and a float would round it.
+
+**AN ABSENT ID IS A FINDING, NOT THE END OF THE RUN.** A `creates` reads its id
+at the path its `id` names, which must be in the action's `shape`; an answer
+without it is one `shape` finding, kind `absent`, the handle is left unbound,
+and the walk goes on, as it does after any finding.
+
+**THE CREDENTIAL IS THE TOKEN.** A bearer session's token, read at `token`,
+travels as `Authorization: Bearer`; a cookie session's token IS the named
+cookie's value, kept in a jar per session. Either way the credential that
+travels is the wire's session token, which the transcript scrubs.
+
+**REFUSED AT PARSE, BY NAME:** a method other than GET, POST, PUT, PATCH or
+DELETE; a path not starting with "/"; a template inside a segment or naming no
+argument; a spliced body value; a scheme other than bearer or cookie, and a
+`token` on a cookie session or a `cookie` on a bearer one; a `creates` with no
+`id` path, or an id path not named in its `shape`; a `missing` status outside
+400-599; an http form on a browser observation; `zone_env` without `zone_flag`.
+
+**WHAT IT DOES NOT SERVE:** a `flow`, which the browser drives, refused through
+`wire.UnservedKind`; and a browser observation, whose page and element come from
+an adapter's describe -- so a project bound through this driver runs api-stage
+profiles only.
+
 ### Reserved for the phase that owns them
 
 Present in the schema now, **accepted when absent and refused when malformed**,

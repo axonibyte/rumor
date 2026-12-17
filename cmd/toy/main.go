@@ -1602,6 +1602,19 @@ func (s *server) eventAttendees(w http.ResponseWriter, r *http.Request, id strin
 		fail(w, http.StatusForbidden, "the attendee list is the event admin's")
 		return
 	}
+	// *** THIS IS WHERE R13's DEFECT IS PLANTED. *** (R13 d1, rumor#176.) An
+	// EMPTY attendee list is dropped from the answer -- the shape of a Go
+	// `omitempty` on a slice -- so the status is right (200) and the answer
+	// lacks a field the project declares. Every reader that judges the STATUS
+	// accepts it: cmd/toy-adapter carries {status, body} and nothing in the
+	// toy's own bindings reads the body of this action, so the toy's adapter
+	// path sees nothing. Only a declared `shape` sees it, which is
+	// examples/toy-http's `"body.attendees" = "array"` -- the phase's rule that
+	// a feature's plant is caught by that feature and nothing older.
+	if len(ev.Attendees) == 0 {
+		writeJSON(w, http.StatusOK, map[string]any{"event": ev.ID})
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"event": ev.ID, "attendees": ev.Attendees})
 }
 

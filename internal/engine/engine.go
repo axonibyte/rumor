@@ -3,6 +3,7 @@ package engine
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -170,7 +171,7 @@ func JSONType(v any) string {
 	switch v.(type) {
 	case string:
 		return "string"
-	case float64, float32, int, int64, int32:
+	case float64, float32, int, int64, int32, json.Number:
 		return "number"
 	case bool:
 		return "bool"

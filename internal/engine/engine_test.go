@@ -509,8 +509,14 @@ func allFixtures(t *testing.T) [][2]string {
 	// hold nothing past their seals, which is what this walk is about -- the
 	// deliberately wrong clause is in the statute and not in the fixtures, so
 	// this arm reads them exactly like any other package's.
-	if len(out) != 50 {
-		t.Fatalf("expected the 50 committed fixtures, found %d: an empty or short walk is not a pass", len(out))
+	// 50 -> 75, toy-http's 25 ledger fixtures being toy's, FOR examples/toy-http (R13 d1, rumor#176): the toy RE-BOUND through `rumor
+	// drive http`, byte-equal to examples/toy but for bindings.toml,
+	// platform.toml and README.md (tests/run's byte-equal arm). The old figure
+	// protected the six packages' files; the new one protects the same seven,
+	// toy-http inside it, so a change to it cannot land unseen -- VISIBILITY,
+	// not a second check of identical bytes (quill, coop r13.1/25 and /27).
+	if len(out) != 75 {
+		t.Fatalf("expected the 75 committed fixtures, found %d: an empty or short walk is not a pass", len(out))
 	}
 	return out
 }

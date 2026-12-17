@@ -3218,6 +3218,16 @@ func perform(ctx context.Context, sess *wire.Session, sessions *Sessions,
 	// is why there is one of it.
 	if len(a.Creates) == 1 {
 		id, ok := ids[a.Creates[0]]
+		// AN http ACTION WHOSE ID PATH CAME BACK ABSENT OR MISTYPED IS ONE
+		// `shape` FINDING AND AN UNBOUND HANDLE, NEVER A CASCADE (coop
+		// r13.1/8, fable's /13): validate requires the id path to be named in
+		// the action's shape, so ShapeMisses has already recorded the miss,
+		// and the handle is minted and left unbound -- the walk's mechanism
+		// for an action with no id, under which a later action needing it is
+		// inapplicable rather than failing.
+		if !ok && a.HTTP != nil && a.HTTP.ID != "" && len(step.Shaped) > 0 {
+			return out, nil
+		}
 		if !ok {
 			// THE ADAPTER'S OWN ANSWER GOES IN THE REFUSAL, because `ids {}` has
 			// more than one cause and they need different fixes. ibis drove both

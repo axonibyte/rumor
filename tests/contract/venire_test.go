@@ -79,7 +79,13 @@ import (
 // Measured that its presence moves nothing taken elsewhere: the three digests
 // above are byte-identical with this profile and its weights table present and
 // absent, built from 04cf231 with and without d3's changes.
-var appendingProfiles = []string{"toy/clicking", "toy/planted", "toy/viewing"}
+// toy-http's three JOIN toy's FOR examples/toy-http (R13 d1, rumor#176): the toy RE-BOUND through `rumor
+// drive http`, byte-equal to examples/toy but for bindings.toml,
+// platform.toml and README.md (tests/run's byte-equal arm). The old figure
+// protected the six packages' files; the new one protects the same seven,
+// toy-http inside it, so a change to it cannot land unseen -- VISIBILITY,
+// not a second check of identical bytes (quill, coop r13.1/25 and /27).
+var appendingProfiles = []string{"toy-http/clicking", "toy-http/planted", "toy-http/viewing", "toy/clicking", "toy/planted", "toy/viewing"}
 
 func TestNoCommittedProfileQuietlyChangesItsActorPool(t *testing.T) {
 	files, err := filepath.Glob(filepath.Join(examplesDir, "*", "platform.toml"))
@@ -185,7 +191,14 @@ func poolOf(ms []platform.Member) string {
 // walk did not take it before this commit and does not now. A second claimer
 // adds a profile that reads it and changes no unprofiled figure -- and the gate
 // is what said so, not the reasoning: this arm failed first, naming the list.
-var claimingProfiles = []string{"toy/clicking", "toy/dst-fall", "toy/dst-spring", "toy/viewing"}
+// toy-http's four JOIN toy's FOR examples/toy-http (R13 d1, rumor#176): the toy RE-BOUND through `rumor
+// drive http`, byte-equal to examples/toy but for bindings.toml,
+// platform.toml and README.md (tests/run's byte-equal arm). The old figure
+// protected the six packages' files; the new one protects the same seven,
+// toy-http inside it, so a change to it cannot land unseen -- VISIBILITY,
+// not a second check of identical bytes (quill, coop r13.1/25 and /27).
+var claimingProfiles = []string{"toy-http/clicking", "toy-http/dst-fall", "toy-http/dst-spring", "toy-http/viewing",
+	"toy/clicking", "toy/dst-fall", "toy/dst-spring", "toy/viewing"}
 
 // committedObservations is the observations each committed platform's PROJECT
 // declares -- the set every profile of that package observes -- stated per
@@ -206,8 +219,15 @@ var claimingProfiles = []string{"toy/clicking", "toy/dst-fall", "toy/dst-spring"
 // the whole point -- a claim that takes one of these names makes this set and
 // the files disagree, which is the comparison below.
 var committedObservations = map[string][]string{
-	"toy":  {"event_count", "event_tally", "invitation_expiry", "store_event_count"},
-	"twin": {"doc.count"},
+	"toy": {"event_count", "event_tally", "invitation_expiry", "store_event_count"},
+	// toy-http's are toy's FOR examples/toy-http (R13 d1, rumor#176): the toy RE-BOUND through `rumor
+	// drive http`, byte-equal to examples/toy but for bindings.toml,
+	// platform.toml and README.md (tests/run's byte-equal arm). The old figure
+	// protected the six packages' files; the new one protects the same seven,
+	// toy-http inside it, so a change to it cannot land unseen -- VISIBILITY,
+	// not a second check of identical bytes (quill, coop r13.1/25 and /27).
+	"toy-http": {"event_count", "event_tally", "invitation_expiry", "store_event_count"},
+	"twin":     {"doc.count"},
 }
 
 // TestNoCommittedProfileQuietlyChangesWhatItObserves is the observations
@@ -351,8 +371,15 @@ func TestNoCommittedProfileQuietlyChangesWhatItObserves(t *testing.T) {
 // its rows witness is heard by the WATCH beneath a step rather than read as a
 // value, which is a kind of finding no row before these carried.
 var committedProfiles = map[string][]string{
-	"toy":  {"dst-fall", "dst-spring", "expiring", "planted", "settling", "walking"},
-	"twin": {},
+	"toy": {"dst-fall", "dst-spring", "expiring", "planted", "settling", "walking"},
+	// toy-http's are toy's: one seeds.lock, byte-equal FOR examples/toy-http (R13 d1, rumor#176): the toy RE-BOUND through `rumor
+	// drive http`, byte-equal to examples/toy but for bindings.toml,
+	// platform.toml and README.md (tests/run's byte-equal arm). The old figure
+	// protected the six packages' files; the new one protects the same seven,
+	// toy-http inside it, so a change to it cannot land unseen -- VISIBILITY,
+	// not a second check of identical bytes (quill, coop r13.1/25 and /27).
+	"toy-http": {"dst-fall", "dst-spring", "expiring", "planted", "settling", "walking"},
+	"twin":     {},
 }
 
 // TestNoCommittedProfileCanSeeAPage is D12's construction held against the

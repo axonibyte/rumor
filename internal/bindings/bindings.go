@@ -214,6 +214,10 @@ type Bindings struct {
 	Claims       map[string]Claim
 	Roles        []Role
 
+	// HTTP is the project's `[http]`, how `rumor drive http` reaches it (R13
+	// d1); nil for a project bound through an adapter of its own.
+	HTTP *HTTP
+
 	// Reserved for the phase that owns each, and carried as read: the keys
 	// inside them belong to R6, R7 and R20, and checking them against a key set
 	// this phase would be inventing is how a schema acquires fields nothing
@@ -401,6 +405,10 @@ type Action struct {
 	// no arm refuses the first, and a nineteenth arm is not this package's to
 	// invent -- the count is fable's.
 	Touches []string
+
+	// HTTP is how `rumor drive http` sends this action (R13 d1); nil where the
+	// project is bound through an adapter of its own.
+	HTTP *HTTPCall
 }
 
 // ShapeTypes are the JSON types a `shape` field may name, in the order a
@@ -603,6 +611,10 @@ type Observation struct {
 	// separator that was contract by accident. `query` is the observation's
 	// name alone again.
 	Args []string
+
+	// HTTP is how `rumor drive http` reads this observation (R13 d1); nil
+	// where the project is bound through an adapter of its own.
+	HTTP *HTTPCall
 }
 
 // Claim is when one claim type settles.
@@ -748,6 +760,23 @@ func Parse(doc map[string]any) Report {
 		for _, s := range a.Tables("flow") {
 			action.Flow = append(action.Flow, step(s))
 		}
+		// THE HTTP FORM IS READ AFTER THE ARGS, because its templates are
+		// checked against them (R13 d1).
+		action.HTTP = actionHTTP(a, action.Args)
+		if action.HTTP != nil {
+			// THE ID A `creates` RETURNS IS A PATH NAMED IN `shape` (coop
+			// r13.1/8): an absent id is then one `shape` finding, kind absent,
+			// and the handle is left unbound -- never a cascade of failures
+			// downstream of one miss.
+			switch {
+			case len(action.Creates) == 1 && action.HTTP.ID == "":
+				a.Refuse("http.id", fmt.Sprintf("%s creates %q, so its http form names the PATH of the id the answer carries, such as \"body.id\"",
+					action.Name, action.Creates[0]))
+			case action.HTTP.ID != "" && action.Shape[action.HTTP.ID] == "":
+				a.Refuse("http.id", fmt.Sprintf("the id path %q is not named in this action's shape; declare it, such as \"%s\" = \"string\", so an absent id is a shape finding",
+					action.HTTP.ID, action.HTTP.ID))
+			}
+		}
 		a.Done()
 		b.Actions = append(b.Actions, action)
 	}
@@ -783,6 +812,14 @@ func Parse(doc map[string]any) Report {
 			obs.Component = o.Str("component", true)
 		default:
 			o.Refuse("source", fmt.Sprintf("%q: not one of api, browser, direct", obs.Source))
+		}
+		// AN HTTP READ IS AN api OR A direct OBSERVATION'S: the toy serves its
+		// store's own reads over http (/store/...), and a browser observation
+		// is read off the page by the browser. Read BEFORE Done, which refuses
+		// every key nothing read.
+		obs.HTTP = observationHTTP(o, obs.Args)
+		if obs.HTTP != nil && obs.Source == wire.SourceBrowser {
+			o.Refuse("http", "a browser observation is read off the page by the browser, not over http; an api or a direct observation takes an http form")
 		}
 		o.Done()
 		b.Observations = append(b.Observations, obs)
@@ -861,6 +898,8 @@ func Parse(doc map[string]any) Report {
 		role.Done()
 		b.Roles = append(b.Roles, entry)
 	}
+
+	b.HTTP = parseHTTP(r)
 
 	for _, reserved := range []struct {
 		key  string

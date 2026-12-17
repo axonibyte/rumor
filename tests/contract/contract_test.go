@@ -265,8 +265,12 @@ func TestEveryTomlSampleInTheDocumentParses(t *testing.T) {
 	}
 
 	bindingSamples := tomlFences(t, text, "## Bindings schema")
-	if len(bindingSamples) != 2 {
-		t.Fatalf("%d toml sample(s) under the bindings schema, want 2 (the file and the UI flow)",
+	// 2 -> 3 FOR R13 d1's http forms (docs/contract.md, "The http forms"): a
+	// third sample, held to the same rule as the two before it -- it parses as
+	// bindings, so the documented forms cannot drift from what the parser
+	// accepts.
+	if len(bindingSamples) != 3 {
+		t.Fatalf("%d toml sample(s) under the bindings schema, want 3 (the file, the UI flow, the http forms)",
 			len(bindingSamples))
 	}
 	for i, sample := range bindingSamples {
