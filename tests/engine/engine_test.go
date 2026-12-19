@@ -96,7 +96,8 @@ const (
 	// protected the six packages' files; the new ones protect the same seven,
 	// toy-http inside them, so a change to it cannot land unseen -- VISIBILITY,
 	// not a second check of identical bytes (quill, coop r13.1/25 and /27).
-	wantCases   = 75
+	// 75 -> 77 WITH R11 FOLLOW-ON HEAD 1: recount-in-flight in toy and toy-http.
+	wantCases   = 77
 	wantMutants = 64
 )
 

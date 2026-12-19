@@ -111,7 +111,11 @@ own `says`, with no rule lines, because none held.
 
 Where an engine rule held a disagreement open, or ended it, the explanation
 carries a `THE BOUND` block: which bound applies, how much of it is left, and
-what would settle it.
+what would settle it. A committed case reaches it the way a walk does: `rumor
+check` and `rumor explain` judge a case with its package's eventual types and
+the prober's answer the case declares as `input.quiesce`, so `examples/toy`'s
+`recount-in-flight` is `pending` on a quiesce bound where its sibling
+`dropped-recount`, the same ledger read quiet, stands on the statute's `bug`.
 
 **There are two bound sources, not three.** A **declared duration** -- the
 statute's own `bound` for an eventual claim type -- and **quiesce**, which the

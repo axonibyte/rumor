@@ -277,7 +277,11 @@ const root = "../.."
 // one protects the same quotes in seven, toy-http inside them, so a quote that
 // drifts there cannot land unseen (quill, coop r13.1/25 and /27). Found on d1b's
 // pre-flight, a sibling of the pins moved in the same head.
-const declaredQuotes = 111
+// 111 -> 110 AT R11 FOLLOW-ON HEAD 1: internal/engine/pending.go no longer
+// quotes v1's "has no example yet", because v11 closed that gap with
+// examples/toy's recount-in-flight; the comment now says so in its own words
+// and attributes nothing. One quote gone, none added.
+const declaredQuotes = 110
 
 // knownChainGaps are the places where this file's warrant chain does NOT join,
 // each with what is known about why. THEY ARE DECLARED AND NOT EXCLUDED, which

@@ -19,12 +19,20 @@ rumor check [--examples DIR]
 Runs every worked example in `DIR` (default `examples/`) **from its ledger
 file**: the committed `.jsonl` is loaded through the store, sealed at the
 position its `.seal.json` records, and the observation in the case file is
-offered as the check. One line per case, then a tally:
+offered as the check -- judged with the eventual claim types the package's
+`bindings.toml` declares and the prober's answer the case declares as
+`input.quiesce` (`quiet`, `busy` or `timed_out`), so a case on an eventual type
+can be `pending` exactly as a walk would hold it. A case on an eventual type
+that declares no answer is refused rather than read as "not quiet"; on an
+immediate type the key is declared and never read. `examples/toy`'s
+`recount-in-flight` is the one committed case that is pending: the same ledger
+as `dropped-recount`, read while the quiesce probes still answer busy. One line
+per case, then a tally:
 
 ```
 planted-lie      honest-only                consistent  statute.rego:55            72 trace event(s)  agrees
 transitive-count charlie-explained          explained   statute.rego:61           284 trace event(s)  agrees
-check: 75 case(s) over 7 package(s) from ledger files, 75 agreed, 0 disagreed
+check: 77 case(s) over 7 package(s) from ledger files, 77 agreed, 0 disagreed
 ```
 
 Each line carries the finding, **the definition that produced it** — module and
@@ -336,7 +344,7 @@ planted-lie      m1-ignores-position        alive from the cases only (the seal 
 planted-lie      bug                        reached by stripped-tag
 planted-lie      with-planted               cleared by removing 1 planted claim(s)
 transitive-count charlie-own-lie            planted but not a control: the strip clause is not applied
-attaint: 7 package(s), 75 case(s), 49 rule(s), 64 mutant(s); 5 planted lie(s) corroborated of 8, 5 cleared by removal, 3 planted-not-control; 49 rule(s) killed, 0 unmutated; 0 refusal(s)
+attaint: 7 package(s), 77 case(s), 49 rule(s), 64 mutant(s); 5 planted lie(s) corroborated of 8, 5 cleared by removal, 3 planted-not-control; 49 rule(s) killed, 0 unmutated; 0 refusal(s)
 LINES
 
 # BOTH GUARDS BELOW ARE UNCONDITIONAL, which the first cut got wrong: the total
@@ -1499,7 +1507,11 @@ carol was never told of.
 applies (a declared duration with the instant it expires at, or quiesce, where
 the stage's prober decides and no clock time applies), how much of a duration
 remains, and what would settle it -- said only where something is actually
-waiting, since a timeout and a stale are verdicts rather than waits.
+waiting, since a timeout and a stale are verdicts rather than waits. `rumor
+explain examples/toy recount-in-flight` reaches it on a shipped case: the
+quiesce bound, held open while the case's declared prober answer is busy. No
+shipped example declares a duration bound, so the duration arm is driven through
+the command on a clock-controlled fixture under `cmd/rumor/testdata`.
 `docs/findings.md` carries the rest, including why the unjudgeable case cannot
 appear at all.
 

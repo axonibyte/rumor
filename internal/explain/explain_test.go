@@ -15,6 +15,7 @@ import (
 	"forge.axonibyte.com/axonibyte/rumor/internal/bindings"
 	"forge.axonibyte.com/axonibyte/rumor/internal/decl"
 	"forge.axonibyte.com/axonibyte/rumor/internal/engine"
+	"forge.axonibyte.com/axonibyte/rumor/internal/examples"
 	"forge.axonibyte.com/axonibyte/rumor/internal/ledger"
 )
 
@@ -37,6 +38,7 @@ type caseDoc struct {
 			Value  any    `json:"value"`
 			Role   string `json:"role"`
 		} `json:"observation"`
+		Quiesce string `json:"quiesce"`
 	} `json:"input"`
 }
 
@@ -175,7 +177,10 @@ func loadEdited(t *testing.T, pkg, name string, edit func(string) string) loaded
 	o := doc.Input.Observation
 	c := engine.Check{Actor: o.Actor, Query: o.Query, Of: o.Of,
 		Source: ledger.Source(o.Source), Value: o.Value, Role: o.Role}
-	f, err := engine.Evaluate(context.Background(), string(statute), rules, l, c)
+	// THROUGH examples.Judge, the command's own reader, so a case the command
+	// holds pending (the toy's recount-in-flight, under its declared busy
+	// probes) is pending here too and this loader cannot drift from it.
+	f, err := examples.Judge(context.Background(), pdir, doc.Input.Quiesce, string(statute), rules, l, &c)
 	if err != nil {
 		t.Fatalf("%s/%s: %v", pkg, name, err)
 	}
@@ -347,7 +352,15 @@ func TestToyBugsFireTheDefaultRow(t *testing.T) {
 		if len(d.Verdict.Rules) != 1 {
 			t.Fatalf("toy/%s fires %d definitions, and this arm reads one", name, len(d.Verdict.Rules))
 		}
-		isBug := d.Verdict.Value == "bug"
+		// THE STATUTE'S OWN WORD is what the default row is about: where an
+		// engine rule overrode it (the toy's recount-in-flight, held pending
+		// under its busy probes) the row the statute fired is the row its
+		// statute_value came off, not the overlay's.
+		said := d.Verdict.Value
+		if d.Verdict.Overridden {
+			said = d.Verdict.StatuteValue
+		}
+		isBug := said == "bug"
 		if isBug != d.Verdict.Rules[0].Default {
 			t.Errorf("toy/%s says %q off %s:%d (default %v)", name, d.Verdict.Says,
 				d.Verdict.Rules[0].Module, d.Verdict.Rules[0].Row, d.Verdict.Rules[0].Default)

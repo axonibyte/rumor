@@ -1,0 +1,38 @@
+# A CLOCK-CONTROLLED PROJECT WITH ONE EVENTUAL TYPE BOUNDED BY A DURATION, so
+# `rumor explain` can be driven to THE BOUND's duration arm through the command
+# (R11 follow-on head 1). No shipped example declares a duration bound: the toy
+# bounds `event.tallied` on quiesce for the reason its bindings.toml argues, and
+# the four statute-only packages control no clock. This fixture is the smallest
+# project that can -- 8-clock-no-control's shape with the clock it lacks on
+# purpose, and the claim type made eventual.
+
+[[action]]
+name = "publish_doc"
+context = "api"
+emits = ["doc.published"]
+requires = ["may_publish"]
+creates = ["doc"]
+touches = ["doc_store"]
+response = { status = 201 }
+
+[[observation]]
+name = "doc.count"
+source = "direct"
+of = "doc.published"
+component = "doc_store"
+
+# EVENTUAL AND BOUNDED BY A DURATION: a disagreement within 30s of the last
+# `doc.published` claim is `pending`, past it the statute's own word stands.
+[claim."doc.published"]
+timing = "eventual"
+bound = "30s"
+
+[uses]
+faults = ["latency"]
+volume = ["small"]
+upgrade = ["v1-to-v1"]
+
+# THE CLOCK IS WHAT MAKES A DURATION JUDGEABLE: without it the engine refuses
+# the bound rather than reading a missing clock as "past".
+[clock]
+form = "faked"

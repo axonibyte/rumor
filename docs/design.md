@@ -873,6 +873,22 @@ that produced it, every named sub-rule, and the OPA trace retained whole for
 example under `examples/`, so the claim can be re-run by anyone holding the
 binary.
 
+**A committed case is judged, not evaluated (R11 follow-on head 1, v0.2.3).**
+`internal/examples` called `Evaluate`, which takes no bindings, so no case
+could ever reach the engine's overlay however its package declared its claim
+types: `bound = "quiesce"` parsed, validated and did nothing to a case, the
+defect the walk had before it moved to `Judge`, one reader over. Both commands
+now go through `examples.Judge`: `engine.Judge` with the eventual types the
+package's `bindings.toml` declares (`schedule.EventualOf`, the one producer of
+them), a fresh register -- a case is one observation, so nothing was HELD
+before it and `stale` stays a walk's word -- and the prober's answer the case
+declares as `input.quiesce`, since a case has no prober to ask. A case on an
+eventual type that declares none is refused by the engine's own sentence rather
+than read as "not quiet". `examples.Judge` is exported so that
+`internal/explain`'s own cells load a case through the same reader; a second
+loader had evaluated the toy bare and would have read the pending case as the
+statute's `bug`.
+
 **Every named rule carries the lines it fired, not only the finding (R11,
 issue 132).** `Finding.Fired` names the definition rows whose body succeeded
 for the finding itself; `Finding.Definitions` does the same for EVERY rule the

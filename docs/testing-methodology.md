@@ -26,8 +26,16 @@ enforces it rather than describing it.
 
 Each package holds a `statute.rego`, a `cases/` directory recording the verdict
 every named rule must produce for a given ledger, and a `mutants/` directory of
-statutes that differ from it by one clause. `tests/statute/run_test.go` walks
-them and requires three things:
+statutes that differ from it by one clause. A case is judged through
+`examples.Judge` -- with the package's declared eventual types and the prober's
+answer the case declares as `input.quiesce` -- by `rumor check`, `rumor
+explain` and `internal/explain`'s own cells alike, so a committed case can be
+`pending` (`examples/toy`'s `recount-in-flight`, R11 follow-on head 1) and no
+second loader can drift from the command. The corpus's size is pinned in six
+places (the examples, engine, tests/engine, statute, attaint-drill and
+proof-site counts) on purpose: a case added or lost moves every pin, and each
+move carries its reason in the pin's own comment. `tests/statute/run_test.go`
+walks them and requires three things:
 
 - **The clean case green.** Every case's recorded expectation is compared
   against every rule the example owes, read from that package's `rules.json`

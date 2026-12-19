@@ -1,5 +1,5 @@
 {
-  "why": "THE R6 LEDGER ROW AS A CASE: a retry dropped, a count that never settles. bob joined alice's event and asked for a recount, which the worker applied; carol then joined and bob asked again, and cmd/toy's worker treats a repeat recount for an event it has already recounted as redundant and DROPS it. So the worker's tally still reports ONE while bob believes two and the whole truth is two -- the gap is not something he was never told of, so `explained` does not reach it and the finding is `bug`. THE API's COUNT IS NOT WHAT THIS OBSERVES: that number is R5's and moves with the write (fable, coop r6/82), and the claim type here is the worker's own `event.tallied`, declared eventual and bounded on quiesce. A case carries no quiesce answer, so what the engine adds on top of this -- `pending` while the probes read busy, `stale` once they read quiet and it still disagrees -- is driven by a WALK under the `settling` profile and never here.",
+  "why": "THE R6 LEDGER ROW AS A CASE: a retry dropped, a count that never settles. bob joined alice's event and asked for a recount, which the worker applied; carol then joined and bob asked again, and cmd/toy's worker treats a repeat recount for an event it has already recounted as redundant and DROPS it. So the worker's tally still reports ONE while bob believes two and the whole truth is two -- the gap is not something he was never told of, so `explained` does not reach it and the finding is `bug`. THE API's COUNT IS NOT WHAT THIS OBSERVES: that number is R5's and moves with the write (fable, coop r6/82), and the claim type here is the worker's own `event.tallied`, declared eventual and bounded on quiesce. THE CASE DECLARES ITS PROBER'S ANSWER (R11 follow-on head 1): `input.quiesce` is `quiet` here -- the worker had settled and the tally still disagrees -- so the engine's overlay has nothing to hold open and the statute's `bug` stands. recount-in-flight is THE SAME LEDGER read while the probes still answer busy, which is where `pending` lives. `stale` -- a HELD pending re-checked past its bound -- needs a register with history and is driven by a WALK under the `settling` profile, never by a case.",
   "expect": {
     "believed": 2,
     "role_sees_subject": true,
@@ -113,6 +113,7 @@
           "alice.event#1"
         ]
       }
-    ]
+    ],
+    "quiesce": "quiet"
   }
 }

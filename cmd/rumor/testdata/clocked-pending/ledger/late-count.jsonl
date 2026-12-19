@@ -1,0 +1,4 @@
+{"kind":"clock","position":1,"actor":"run","t":0}
+{"kind":"claim","position":2,"actor":"alice","type":"doc.published","ref":"alice.doc#1","handles":["alice.doc#1"]}
+{"kind":"told","position":3,"actor":"alice","to":"dana","claim_ref":"alice.doc#1"}
+{"kind":"clock","position":4,"actor":"run","t":10000000000}

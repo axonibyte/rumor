@@ -31,6 +31,7 @@ import (
 
 	"forge.axonibyte.com/axonibyte/rumor/internal/engine"
 	"forge.axonibyte.com/axonibyte/rumor/internal/ledger"
+	"forge.axonibyte.com/axonibyte/rumor/internal/schedule"
 )
 
 // Result is the tally one run produces. Cases is what it EXAMINED, which is
@@ -54,7 +55,64 @@ type caseDoc struct {
 			Value  any    `json:"value"`
 			Role   string `json:"role"`
 		} `json:"observation"`
+		// Quiesce is what the stage's prober answered when this observation
+		// was taken -- "quiet", "busy" or "timed_out" -- which is the input a
+		// `quiesce` bound is judged against (engine.Check.Quiesce). A CASE
+		// DECLARES IT because a case has no prober: the walk asks R6.2's
+		// probes and hands the answer in, and a committed case is that walk
+		// stopped at one observation. Absent is absent, not quiet: a case on
+		// an eventual type that declares none is refused by the engine
+		// rather than read as "not quiet" (ratchet, coop r6/8), and on an
+		// immediate type the answer is declared and never read.
+		Quiesce string `json:"quiesce"`
 	} `json:"input"`
+}
+
+// quiesceOf reads a case's declared prober answer into the engine's state,
+// refusing a word the engine has no state for by name rather than letting it
+// fall to the zero value, which is "no prober answered".
+func quiesceOf(word string) (engine.QuiesceState, error) {
+	switch word {
+	case "":
+		return engine.QuiesceAbsent, nil
+	case "quiet":
+		return engine.QuiesceQuiet, nil
+	case "busy":
+		return engine.QuiesceBusy, nil
+	case "timed_out":
+		return engine.QuiesceTimedOut, nil
+	}
+	return engine.QuiesceAbsent, fmt.Errorf("input.quiesce %q is not a prober's answer: wanted quiet, busy or timed_out, "+
+		"or no key where the observation's type is immediate", word)
+}
+
+// eventualsOf is the eventual claim types a package declares, as the engine
+// applies them -- read from its bindings.toml through the ONE producer of
+// engine.Eventual in non-test code (schedule.EventualOf), so a case and a walk
+// cannot disagree about which types may lag.
+//
+// A PACKAGE WITHOUT A BINDINGS FILE DECLARES NONE, and that is not an error:
+// the statute-only packages have no adapter and no eventual types. A bindings
+// file that is present and does not load IS one -- the cases of such a package
+// would be judged as though it declared nothing, and a `pending` would vanish
+// into the statute's word without a line saying so.
+func eventualsOf(pdir string) ([]engine.Eventual, error) {
+	path := filepath.Join(pdir, "bindings.toml")
+	if _, err := os.Stat(path); err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	rep, err := bindings.Load(path, decl.TOML)
+	if err != nil {
+		return nil, fmt.Errorf("%s does not load, so the package's eventual types cannot be read: %w", path, err)
+	}
+	if !rep.OK() {
+		return nil, fmt.Errorf("%s is refused, so the package's eventual types cannot be read: %d refusal(s), the first %q",
+			path, len(rep.Refusals), rep.Refusals[0].Error())
+	}
+	return schedule.EventualOf(rep.Bindings), nil
 }
 
 type sealDoc struct {
@@ -181,6 +239,34 @@ func Load(ctx context.Context, pdir, caseName string) (Case, error) {
 // evaluate is the one reader of a single case's own files. Both Load and the
 // walk go through it, so a change to what a case IS cannot reach one and miss
 // the other.
+// Judge is the one way a committed case is judged, used by evaluate for
+// `rumor check` and `rumor explain` and by internal/explain's cells, so a
+// second loader cannot drift from the command: it reads the prober's answer
+// the case declares as input.quiesce onto the check, takes the eventual types
+// the package's bindings.toml declares, and calls engine.Judge.
+//
+// JUDGE AND NOT Evaluate, for the reason internal/schedule's walk gives at
+// its own call: Evaluate takes no bindings and so can never reach the
+// overlay. Here it meant no committed case could be `pending` however its
+// package declared its types -- `bound = "quiesce"` parsed, validated and
+// did nothing to a case -- and THE BOUND block of `rumor explain` was
+// reachable by cells alone (quill, coop r11/181; R11 follow-on head 1).
+// The register is fresh: a case is one observation, so nothing was HELD
+// before it and `stale` -- a held pending re-checked past its bound -- is
+// a walk's word and never a case's.
+func Judge(ctx context.Context, pdir, quiesce, statute string, rules []string, l *ledger.Ledger, c *engine.Check) (engine.Finding, error) {
+	q, err := quiesceOf(quiesce)
+	if err != nil {
+		return engine.Finding{}, err
+	}
+	c.Quiesce = q
+	eventual, err := eventualsOf(pdir)
+	if err != nil {
+		return engine.Finding{}, err
+	}
+	return engine.Judge(ctx, statute, rules, l, *c, engine.Bindings{Eventual: eventual}, engine.NewRegister())
+}
+
 func evaluate(ctx context.Context, pdir, pkgName, caseName, statute string, rules []string) (Case, error) {
 	c := Case{Package: pkgName, Name: caseName, StatuteSHA: statuteDigest(statute), Statute: statute, Rules: rules}
 	var doc caseDoc
@@ -219,7 +305,7 @@ func evaluate(ctx context.Context, pdir, pkgName, caseName, statute string, rule
 		Value:  o.Value,
 		Role:   o.Role,
 	}
-	f, err := engine.Evaluate(ctx, statute, rules, l, c.Check)
+	f, err := Judge(ctx, pdir, doc.Input.Quiesce, statute, rules, l, &c.Check)
 	if err != nil {
 		return c, fmt.Errorf("%s/%s: %w", pkgName, caseName, err)
 	}

@@ -916,3 +916,81 @@ func TestBothFormsExplainOneFinding(t *testing.T) {
 		t.Fatalf("visibility-leak reports %d reached and %d not: this arm needs both", reached, unreached)
 	}
 }
+
+// --- R11 follow-on head 1: THE BOUND is reached through the command ------
+//
+// quill measured at 17ff930 (coop r11/181) that ZERO committed cases render
+// THE BOUND: boundLines returns nil unless the verdict is overridden, and the
+// examples path judged with no bindings, so d4's block was covered by cells
+// alone and a reader could not see the feature by running the tool on anything
+// shipped. These two arms drive `rumor explain` -- the real path, the committed
+// files -- to both bound sources.
+
+func TestExplainReachesTheQuiesceBoundOnAShippedCase(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if rc := run([]string{"explain", filepath.Join("..", "..", "examples", "toy"), "recount-in-flight"},
+		bytes.NewReader(nil), &stdout, &stderr); rc != 0 {
+		t.Fatalf("exit %d, stderr %q", rc, stderr.String())
+	}
+	text := stdout.String()
+	for _, want := range []string{
+		"FINDING    pending",
+		"the statute said bug; engine.pending overrode it",
+		"THE BOUND  quiesce -- the stage's prober decides, so no clock time applies",
+		"settled by bob asking event_tally again, or by the next full reconciliation",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the command's render omits %q (mutant: Evaluate instead of Judge in internal/examples -> FINDING bug, no block):\n%s", want, text)
+		}
+	}
+}
+
+func TestExplainReachesTheDurationBoundThroughTheCommand(t *testing.T) {
+	// NO SHIPPED EXAMPLE DECLARES A DURATION BOUND -- the toy bounds its one
+	// eventual type on quiesce for the reason its bindings.toml argues -- so
+	// the duration arm is driven on the smallest clock-controlled project
+	// that can reach it, committed under testdata and named as such. The
+	// strings are the command's own output along the real path; what this
+	// does NOT prove is that a shipped case reaches them.
+	var stdout, stderr bytes.Buffer
+	if rc := run([]string{"explain", filepath.Join("testdata", "clocked-pending"), "late-count"},
+		bytes.NewReader(nil), &stdout, &stderr); rc != 0 {
+		t.Fatalf("exit %d, stderr %q", rc, stderr.String())
+	}
+	text := stdout.String()
+	for _, want := range []string{
+		"FINDING    pending",
+		"the statute said bug; engine.pending overrode it until 30000000000",
+		"THE BOUND  a declared duration, expiring at 30s into the run (30000000000)",
+		"the run's clock made it judgeable: now is 10s into the run (10000000000)",
+		"20s (20000000000ns) remain",
+		"settled by dana asking doc.count again, or by the next full reconciliation",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the command's render omits %q:\n%s", want, text)
+		}
+	}
+}
+
+func TestCheckReportsTheShippedPendingCaseAsPendingAndAgreeing(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if rc := run([]string{"check", "--examples", filepath.Join("..", "..", "examples")},
+		bytes.NewReader(nil), &stdout, &stderr); rc != 0 {
+		t.Fatalf("exit %d, stderr %q", rc, stderr.String())
+	}
+	var line string
+	for _, ln := range strings.Split(stdout.String(), "\n") {
+		if strings.Contains(ln, "recount-in-flight") {
+			line = ln
+		}
+	}
+	if line == "" {
+		t.Fatalf("no line for toy/recount-in-flight:\n%s", stdout.String())
+	}
+	// THE LINE SAYS pending AND agrees: the finding is the engine's overlay,
+	// the agreement is the statute's rules against the case's expect, and the
+	// two are different questions (the expect pins `finding: bug`).
+	if !strings.Contains(line, "pending") || !strings.Contains(line, "agrees") {
+		t.Errorf("wanted pending and agrees on one line: %q", line)
+	}
+}

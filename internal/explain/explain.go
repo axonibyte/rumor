@@ -420,7 +420,7 @@ func Build(f engine.Finding, l *ledger.Ledger, c engine.Check, r Run) (*Derivati
 			Says:         f.Says(),
 			Kind:         f.Kind,
 			Rules:        rulesOf(f),
-			StatuteValue: f.StatuteValue,
+			StatuteValue: statuteValueOf(f),
 			Overridden:   f.Overlay != nil,
 			Overlay:      overlayOf(f),
 		},
@@ -470,6 +470,19 @@ func Build(f engine.Finding, l *ledger.Ledger, c engine.Check, r Run) (*Derivati
 // undefined finding has none, and the empty slice is the honest answer: no
 // clause held.
 func rulesOf(f engine.Finding) []RuleLine { return linesOf(f.Fired) }
+
+// statuteValueOf is the statute's own verdict ONLY where an engine rule
+// overrode it, which is what findings.md's schema says of `statute_value`
+// ("absent where none did"). engine.Judge records it on every finding so the
+// overlay can quote it; copying it unconditionally would make the key appear
+// on every judged derivation and say nothing, so the absence here is kept as
+// the statement the document makes of it.
+func statuteValueOf(f engine.Finding) any {
+	if f.Overlay == nil {
+		return nil
+	}
+	return f.StatuteValue
+}
 
 // linesOf renders statute definitions in module and row order. ONE READER for
 // the finding's own lines and for every other rule's, so the two orders cannot

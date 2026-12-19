@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"forge.axonibyte.com/axonibyte/rumor/internal/engine"
 	"forge.axonibyte.com/axonibyte/rumor/internal/proof"
 )
 
@@ -68,7 +69,7 @@ const (
 	// change to it cannot land unseen (quill, coop r13.1/25 and /27). FOUND ON
 	// THE PRE-FLIGHT, a sibling of the pins moved in the same head -- a count
 	// of the example set this head's own search missed.
-	wantCases = 75
+	wantCases = 77 // 75 -> 77 with recount-in-flight, the toy's one pending case, in toy and its byte-equal toy-http (R11 follow-on head 1)
 )
 
 func TestRunOverTheCommittedTree(t *testing.T) {
@@ -319,4 +320,117 @@ func TestAnUndefinedFindingIsNotPrintedAsNil(t *testing.T) {
 			"would satisfy the two assertions above, so this arm is what tells them apart:\n%s", got)
 	}
 	proof.Logf(t, "PROOF the walk names an absent finding rather than printing nil, and still prints the defined ones")
+}
+
+// --- R11 follow-on head 1: a case is judged with its package's bindings ----
+//
+// `rumor check` and `rumor explain` called engine.Evaluate, which takes no
+// bindings, so no committed case could ever be `pending`: `bound = "quiesce"`
+// parsed, validated and did nothing to a case, exactly the defect the walk had
+// before it moved to Judge. Both commands now judge through Judge with the
+// eventual types bindings.toml declares and the prober's answer the CASE
+// declares as `input.quiesce`, and these cells pin each half.
+
+func TestACaseOnAnEventualTypeIsHeldPendingWhileTheProbesAnswerBusy(t *testing.T) {
+	c, err := Load(context.Background(), filepath.Join(realTree, "toy"), "recount-in-flight")
+	if err != nil {
+		t.Fatalf("loading toy/recount-in-flight: %v", err)
+	}
+	if c.Finding.Value != "pending" || c.Finding.Overlay == nil || c.Finding.Overlay.Rule != "engine.pending" {
+		t.Fatalf("the finding is %v with overlay %+v, wanted pending by engine.pending (mutant: Evaluate instead of Judge -> bug)",
+			c.Finding.Value, c.Finding.Overlay)
+	}
+	if c.Finding.Overlay.Until != 0 {
+		t.Errorf("a quiesce bound has no instant, Until is %d", c.Finding.Overlay.Until)
+	}
+	if c.Check.Quiesce != engine.QuiesceBusy {
+		t.Errorf("the check carries %s, wanted the case's declared busy", c.Check.Quiesce)
+	}
+	if c.Finding.StatuteValue != "bug" {
+		t.Errorf("the statute's own word is %v, wanted bug: the overlay sits on it and does not replace it", c.Finding.StatuteValue)
+	}
+	proof.Logf(t, "PROOF toy/recount-in-flight is pending by engine.pending over a quiesce bound, the statute having said bug")
+}
+
+func TestTheSameLedgerReadQuietStandsOnTheStatutesWord(t *testing.T) {
+	c, err := Load(context.Background(), filepath.Join(realTree, "toy"), "dropped-recount")
+	if err != nil {
+		t.Fatalf("loading toy/dropped-recount: %v", err)
+	}
+	if c.Finding.Value != "bug" || c.Finding.Overlay != nil {
+		t.Fatalf("the finding is %v with overlay %+v, wanted the statute's bug with nothing held open: a first look at a quiet system has no lag to excuse",
+			c.Finding.Value, c.Finding.Overlay)
+	}
+	if c.Check.Quiesce != engine.QuiesceQuiet {
+		t.Errorf("the check carries %s, wanted the case's declared quiet", c.Check.Quiesce)
+	}
+}
+
+// editCase rewrites one case file in a copied package through edit.
+func editCase(t *testing.T, root, pkg, name string, edit func(map[string]any)) {
+	t.Helper()
+	path := filepath.Join(root, pkg, "cases", name+".json")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	edit(doc)
+	out, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, out, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestACaseOnAnEventualTypeWithNoQuiesceAnswerIsRefusedByName(t *testing.T) {
+	root := copyPackage(t, "toy")
+	editCase(t, root, "toy", "recount-in-flight", func(doc map[string]any) {
+		delete(doc["input"].(map[string]any), "quiesce")
+	})
+	_, err := Load(context.Background(), filepath.Join(root, "toy"), "recount-in-flight")
+	if err == nil {
+		t.Fatal("a case on an eventual type that declares no prober answer loaded, so silence was read as an answer")
+	}
+	for _, want := range []string{"recount-in-flight", "no quiesce answer was supplied", "event.tallied"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the refusal omits %q: %v", want, err)
+		}
+	}
+}
+
+func TestAnUnknownQuiesceWordIsRefusedByName(t *testing.T) {
+	root := copyPackage(t, "toy")
+	editCase(t, root, "toy", "recount-in-flight", func(doc map[string]any) {
+		doc["input"].(map[string]any)["quiesce"] = "settling"
+	})
+	_, err := Load(context.Background(), filepath.Join(root, "toy"), "recount-in-flight")
+	if err == nil {
+		t.Fatal("a case declaring a quiesce word the engine has no state for loaded")
+	}
+	for _, want := range []string{"recount-in-flight", `"settling"`, "quiet", "busy", "timed_out"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the refusal omits %q: %v", want, err)
+		}
+	}
+}
+
+func TestAQuiesceAnswerOnAnImmediateTypeChangesNothing(t *testing.T) {
+	root := copyPackage(t, "toy")
+	editCase(t, root, "toy", "stale-count", func(doc map[string]any) {
+		doc["input"].(map[string]any)["quiesce"] = "busy"
+	})
+	c, err := Load(context.Background(), filepath.Join(root, "toy"), "stale-count")
+	if err != nil {
+		t.Fatalf("a quiesce answer on an immediate type refused the case: %v", err)
+	}
+	if c.Finding.Value != "bug" || c.Finding.Overlay != nil {
+		t.Errorf("stale-count read %v with overlay %+v; event.joined is immediate, so the answer is declared and not read",
+			c.Finding.Value, c.Finding.Overlay)
+	}
 }

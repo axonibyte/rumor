@@ -515,8 +515,10 @@ func allFixtures(t *testing.T) [][2]string {
 	// protected the six packages' files; the new one protects the same seven,
 	// toy-http inside it, so a change to it cannot land unseen -- VISIBILITY,
 	// not a second check of identical bytes (quill, coop r13.1/25 and /27).
-	if len(out) != 75 {
-		t.Fatalf("expected the 75 committed fixtures, found %d: an empty or short walk is not a pass", len(out))
+	// 75 -> 77 WITH R11 FOLLOW-ON HEAD 1: recount-in-flight in toy and toy-http,
+	// dropped-recount's ledger under a second case file.
+	if len(out) != 77 {
+		t.Fatalf("expected the 77 committed fixtures, found %d: an empty or short walk is not a pass", len(out))
 	}
 	return out
 }

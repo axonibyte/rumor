@@ -448,6 +448,15 @@ docs = ["docs/diagnose.md"]
 path = "internal/explain/testdata/**"
 docs = ["docs/findings.md"]
 
+# The duration-bound fixture (R11 follow-on head 1): the smallest clock-
+# controlled project with an eventual type bounded by a duration, so `rumor
+# explain` reaches THE BOUND's duration arm through the command -- no shipped
+# example declares one. cli.md names it under `rumor explain`; findings.md owns
+# the block it reaches.
+[[entry]]
+path = "cmd/rumor/testdata/**"
+docs = ["docs/cli.md", "docs/findings.md"]
+
 [[entry]]
 # The handle table: design.md owns why it is per attempt and which collision
 # v1 names, and the vocabulary owns the handle's form, which this package's

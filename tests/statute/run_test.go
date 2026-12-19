@@ -251,8 +251,13 @@ func TestTheSuiteExaminesSomething(t *testing.T) {
 	// protected the six packages' files; the new one protects the same seven,
 	// toy-http inside it, so a change to it cannot land unseen -- VISIBILITY,
 	// not a second check of identical bytes (quill, coop r13.1/25 and /27).
-	if totalCases != 75 {
-		t.Errorf("expected 75 cases across the seven packages, counted %d", totalCases)
+	// 75 -> 77 WITH R11 FOLLOW-ON HEAD 1: recount-in-flight, the toy's one
+	// case whose finding is `pending` -- the same ledger as dropped-recount
+	// read while the quiesce probes still answer busy, so THE BOUND block is
+	// reached end to end by `rumor explain` on a shipped case -- in toy and in
+	// its byte-equal toy-http.
+	if totalCases != 77 {
+		t.Errorf("expected 77 cases across the seven packages, counted %d", totalCases)
 	}
 	// 19, NOT 20, and the shortfall is documented rather than accidental: I
 	// declared 20 from a guess and this assertion caught it. planted-lie has
@@ -600,8 +605,9 @@ func TestNoStatuteCallsPrint(t *testing.T) {
 	// protected the six packages' files; the new one protects the same seven,
 	// toy-http inside it, so a change to it cannot land unseen -- VISIBILITY,
 	// not a second check of identical bytes (quill, coop r13.1/25 and /27).
-	if evaluations != 75 {
-		t.Errorf("evaluated %d cases under the print hook, expected 75", evaluations)
+	// 75 -> 77 WITH R11 FOLLOW-ON HEAD 1: recount-in-flight in toy and toy-http.
+	if evaluations != 77 {
+		t.Errorf("evaluated %d cases under the print hook, expected 77", evaluations)
 	}
 	// The proof line states the count it MEASURED. Printing "0 prints"
 	// unconditionally put a contradiction one line under the finding when this

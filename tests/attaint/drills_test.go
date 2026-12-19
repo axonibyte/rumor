@@ -175,7 +175,10 @@ func TestEveryDrillTripsItsOwnArm(t *testing.T) {
 			// change to it cannot land unseen (quill, coop r13.1/25 and /27). FOUND ON
 			// THE PRE-FLIGHT, a sibling of the pins moved in the same head -- a count
 			// of the example set this head's own search missed.
-			if rep.Packages != 7 || rep.Cases != 75 || rep.Mutants != 64 || rep.Rules != 49 {
+			// 7/75/64/49 -> 7/77/64/49 WITH R11 FOLLOW-ON HEAD 1: recount-in-flight
+			// in toy and toy-http, a second case file over dropped-recount's ledger;
+			// no new rule or mutant.
+			if rep.Packages != 7 || rep.Cases != 77 || rep.Mutants != 64 || rep.Rules != 49 {
 				t.Fatalf("%s examined %d package(s), %d case(s), %d rule(s), %d mutant(s); every drill is a damaged copy of the whole tree",
 					d.id, rep.Packages, rep.Cases, rep.Rules, rep.Mutants)
 			}

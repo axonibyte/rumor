@@ -207,7 +207,9 @@ func TestEveryProofLineGoesThroughTheHelper(t *testing.T) {
 	// drivelife_test.go's one per exit path the started system did not
 	// survive, and driveredact_test.go's one per session scheme whose echoed
 	// credential reached no transcript.
-	const sitesInTrackedTests = 254
+	// 254 -> 255 is R11 follow-on head 1: internal/examples' cell for the
+	// toy's one pending case proves it through the helper.
+	const sitesInTrackedTests = 255
 	if sites != sitesInTrackedTests {
 		t.Errorf("%d call(s) of the helper in tracked test files, want %d: if that is "+
 			"deliberate, move the literal with it; if not, PROOF lines have been lost",

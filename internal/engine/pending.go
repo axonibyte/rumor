@@ -12,10 +12,13 @@ import (
 // THE CLOCK AND `pending`, which R2.3 is where the vocabulary says they get
 // driven (docs/vocabulary.md, Fact kinds: "no example carries a `clock` fact
 // until R2.3 drives one"). Both are driven here, in this package's tests, and
-// not by a fourth example package: v1 says plainly that `pending` "has no
-// example yet" because it needs an `eventual` type with a bound declared in the
-// bindings and the bindings artefact arrives with R4. Adding an example would
-// also move tests/statute's declared 3/17/19, which are R1's gated numbers.
+// not by a fourth example package: v1 said plainly that `pending` had no
+// example yet, because it needed an `eventual` type with a bound declared in
+// the bindings and the bindings artefact arrived with R4. Adding an example
+// would also have moved tests/statute's declared 3/17/19, R1's gated numbers.
+// THAT GAP CLOSED AT v11 (R11 follow-on head 1): a committed case is judged
+// with its package's bindings and examples/toy's recount-in-flight is
+// `pending` under `rumor check`; the clock is still driven here.
 //
 // A MEASUREMENT AGAINST THE SAME ENTRY, AND IT IS NOW SETTLED. This comment
 // used to report the Fact kinds note's told/clock claim as an open discrepancy

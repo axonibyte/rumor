@@ -1,0 +1,35 @@
+{
+  "why": "One document published at t=0 and told to dana; the run's clock then moved to 10s and dana's direct count reads TWO where the ledger holds one. The statute says `bug` -- which `expect` pins, because `expect` is the statute's and the overlay is the engine's -- and `doc.published` is eventual with a 30s bound, so with 20s of it left the engine holds the disagreement open as `pending` until 30s into the run. `rumor explain` on this case is the one path in the tree that reaches THE BOUND's duration arm end to end.",
+  "expect": {
+    "believed": 1,
+    "may_publish": true,
+    "finding": "bug",
+    "rests_on_planted": false
+  },
+  "input": {
+    "observation": {
+      "actor": "dana",
+      "position": 4,
+      "of": "doc.published",
+      "query": "doc.count",
+      "source": "direct",
+      "value": 2
+    },
+    "clock": {
+      "now": 10000000000
+    },
+    "known": [
+      "alice.doc#1"
+    ],
+    "claims": [
+      {
+        "ref": "alice.doc#1",
+        "actor": "alice",
+        "type": "doc.published",
+        "position": 2,
+        "handles": ["alice.doc#1"],
+        "t": 0
+      }
+    ]
+  }
+}
