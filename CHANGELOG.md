@@ -3,6 +3,58 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.3 — 2026-12-19
+
+**A committed case can be `pending`: `rumor check` and `rumor explain` judge
+with the package's bindings** -- R11 follow-on head 1 (quill, coop r11/181;
+fable /182).
+
+- **THE SEAM.** `internal/examples` called `engine.Evaluate`, which takes no
+  bindings, so no committed case could ever reach the engine's overlay however
+  its package declared its claim types: `bound = "quiesce"` parsed, validated
+  and did nothing to a case -- the defect the walk had before it moved to
+  `Judge`, one reader over. Both commands now judge through `engine.Judge` with
+  the eventual types `bindings.toml` declares (through `schedule.EventualOf`,
+  the one producer of them) and a fresh register, so `stale` -- a HELD pending
+  re-checked past its bound -- stays a walk's word and never a case's.
+- **THE CASE DECLARES ITS PROBER'S ANSWER.** A new case key, `input.quiesce`
+  (`quiet`, `busy` or `timed_out`), is what a `quiesce` bound is judged
+  against; a case has no prober, so it declares what the walk would have asked.
+  A case on an eventual type that declares none is REFUSED by the engine's own
+  sentence rather than read as "not quiet"; an unknown word is refused by name;
+  on an immediate type the key is declared and never read.
+- **`recount-in-flight`, the toy's one pending case** -- the same ledger as
+  `dropped-recount`, read while the probes still answer busy -- so THE BOUND
+  block is reached end to end by `rumor explain` on a shipped case, and
+  `rumor check` prints it `pending` and agreeing (the expect pins the statute's
+  `bug`; the overlay is the engine's). `dropped-recount` now declares `quiet`
+  and stands where it stood. Mirrored into `toy-http`, byte-equal. 75 -> 77
+  cases.
+- **THE DURATION ARM, DRIVEN THROUGH THE COMMAND BUT NOT ON A SHIPPED CASE,
+  named as the narrowing it is:** no shipped example declares a duration bound
+  (the toy bounds its one eventual type on quiesce for the reason its
+  bindings.toml argues; the four statute-only packages control no clock), so
+  the duration strings are driven by `rumor explain` on `cmd/rumor/testdata/
+  clocked-pending`, the smallest clock-controlled project that reaches them.
+  A shipped duration-bound case would need a toy claim type that is eventual by
+  time, which is a change to the toy's world and its own head.
+- **`verdict.statute_value` is now absent where no engine rule overrode the
+  statute**, as findings.md's schema has said of it all along. `engine.Judge`
+  records the statute's word on every finding so an overlay can quote it, and
+  `explain.Build` copied it unconditionally, so every judged derivation -- a
+  walk's report before this head, every case after it -- carried a key that
+  said nothing. Found by the schema fixture going red the moment cases were
+  judged; the fix is in `Build`, so `rumor run` reports lose the key too where
+  it was noise.
+- `examples.Judge` is exported: the one way a committed case is judged, used by
+  both commands and by `internal/explain`'s own loader, so a second reader
+  cannot drift from the command (its cells had evaluated the toy without
+  bindings and would have read the pending case as the statute's `bug`).
+- Docs: cli.md (`rumor check`'s judged path and `input.quiesce`, THE BOUND's
+  reach, the two quoted tallies), findings.md (a pending finding),
+  coverage.toml (the fixture). Count pins moved with their reasons: cases 75
+  -> 77 in examples, engine, statute, attaint drills; proof sites 254 -> 255.
+
 ## 0.2.2 — 2026-12-17
 
 **`rumor drive http`: a project needs no adapter of its own for its api
