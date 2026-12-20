@@ -209,7 +209,10 @@ func TestEveryProofLineGoesThroughTheHelper(t *testing.T) {
 	// credential reached no transcript.
 	// 254 -> 255 is R11 follow-on head 1: internal/examples' cell for the
 	// toy's one pending case proves it through the helper.
-	const sitesInTrackedTests = 255
+	// 255 -> 256 is rumor#155's behavioural arm (toolchain_resolver_test.go):
+	// one PROOF line saying how many workflow resolvers it RAN under a PATH
+	// holding every name they try, and that each picked the declared one.
+	const sitesInTrackedTests = 256
 	if sites != sitesInTrackedTests {
 		t.Errorf("%d call(s) of the helper in tracked test files, want %d: if that is "+
 			"deliberate, move the literal with it; if not, PROOF lines have been lost",

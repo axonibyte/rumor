@@ -2918,6 +2918,26 @@ behind it. A literal in the test would have had to be found and retyped by
 whoever next moved the directive, which is the thing that did not happen for
 nineteen days.
 
+**AND "EVERY RESOLVER" MEANT ONE FILE, TWICE.** The bare-name arm read `ci.yml`
+alone until 2026-11-13, when it was widened by NAME over every tracked file
+because the same order had survived in four languages. Five days later the
+leader arm was written — against `ci.yml` alone. So when `ci.yml`'s loops moved
+to `go126`, two Go suites, three Python tools and both resolvers in
+`tag-pipeline.yml` went on trying `go127` first for twenty-six days (rumor#155):
+on a box with both, the tree was tested by one compiler and enumerated, gated
+and RELEASED by another. The issue listed five sites; the release build was the
+sixth, and it was found by counting every list in the tree rather than by
+reading the ones somebody remembered. **A rule stated about every site and
+asserted over the file in front of you is a rule about that file**, and the
+lesson had already been paid for once in this same test file. The leader arm
+now has the bare-name arm's two keys — the shell grammar over every workflow,
+and the names over every tracked file — and a third arm RUNS each workflow
+resolver under a `PATH` holding every name it tries, because `tag-pipeline.yml`
+executes only on a tag and would otherwise first run its new order in the
+release it compiles. What that does not reach is stated where it is asserted:
+the names half reads the order of names on a line and not which list a loop
+iterates, and nothing in a tree can say the runner carries `go126` at all.
+
 **WHICH TOOLCHAIN A STEP CHOOSES AND WHICH ONE ITS CHILDREN INHERIT ARE
 DIFFERENT FACTS.** Run 1287: with `go126` leading, the vulnerability step's `$GO`
 was go1.26.11 and `govulncheck` was correctly rebuilt under it — then

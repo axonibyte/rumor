@@ -118,7 +118,12 @@ BOUNDED_TOOLS = {
     # spellings sit LAST in each group to match every resolver in the tree
     # (tests/hygiene/toolchain_resolver_test.go reads this list too). A
     # numbered spelling missing here is a compiler this checker cannot see.
-    "go127", "go126", "go125", "go", "gofmt127", "gofmt126", "gofmt125", "gofmt",
+    # go126 LEADS since rumor#155. This is a set and its order decides nothing
+    # here; it leads because the hygiene arm holds every list of these names
+    # in the tree to the toolchain go.mod declares, and an arm that excused
+    # this line for being harmless would be judging, per site, the very thing
+    # it exists to stop being judged per site.
+    "go126", "go127", "go125", "go", "gofmt126", "gofmt127", "gofmt125", "gofmt",
     "golangci-lint", "govulncheck",
 }
 

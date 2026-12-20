@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -37,6 +38,62 @@ func ciLines(t *testing.T) []string {
 		t.Fatalf("reading ci.yml: %v", err)
 	}
 	return strings.Split(string(raw), "\n")
+}
+
+// workflow is one file under .forgejo/workflows, read whole.
+type workflow struct {
+	name  string
+	lines []string
+}
+
+// workflows reads EVERY workflow, and the directory is the list. The arms
+// above and below that take ciLines read ci.yml alone, and for the ones that
+// now take this instead that was the narrowing rumor#155 is: tag-pipeline.yml
+// resolves a toolchain twice, in the same shell grammar, to compile the
+// RELEASE -- and it went on trying go127 first for twenty-six days after
+// ci.yml stopped, with every arm in this file green, because no arm that
+// knows which numbered name should lead had ever opened it. A file named here
+// would be the same defect one file later, so no file is named: a workflow
+// added tomorrow is read tomorrow, and one with no resolver adds nothing.
+func workflows(t *testing.T) []workflow {
+	t.Helper()
+	dir := filepath.Join("..", "..", ".forgejo", "workflows")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("listing the workflows: %v", err)
+	}
+	var out []workflow
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".yml") {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		if err != nil {
+			t.Fatalf("reading %s: %v", e.Name(), err)
+		}
+		out = append(out, workflow{e.Name(), strings.Split(string(raw), "\n")})
+	}
+	if len(out) == 0 {
+		t.Fatalf("no .yml under %s: there is no workflow to read, and a pass would be a pass on nothing", dir)
+	}
+	return out
+}
+
+// declaredToolchain turns go.mod's directive into the name a FreeBSD box
+// installs that toolchain under: `go 1.26.0` is `go126`. It returns the
+// directive as written, for messages, and the name.
+func declaredToolchain(t *testing.T) (directive, name string) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "..", "go.mod"))
+	if err != nil {
+		t.Fatalf("reading go.mod: %v", err)
+	}
+	m := regexp.MustCompile(`(?m)^go (\d+)\.(\d+)`).FindStringSubmatch(string(raw))
+	if m == nil {
+		t.Fatalf("go.mod states no `go <major>.<minor>` directive, so this arm has no rule to " +
+			"derive and cannot say which toolchain a resolver should lead with")
+	}
+	return m[0], "go" + m[1] + m[2]
 }
 
 // TestEveryToolchainResolverTriesTheBareNameLast is the structural half: over
@@ -112,21 +169,7 @@ func TestAResolverPicksTheNumberedToolchainOverABareOldOne(t *testing.T) {
 
 	run := func(t *testing.T, stubs map[string]string) string {
 		t.Helper()
-		dir := t.TempDir()
-		for name, version := range stubs {
-			body := "#!/bin/sh\necho \"go version " + version + " freebsd/amd64\"\n"
-			if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o755); err != nil {
-				t.Fatal(err)
-			}
-		}
-		script := strings.Join(loop, "\n") + "\necho \"PICKED=$GO\"\n"
-		cmd := exec.Command("/bin/sh", "-c", script)
-		cmd.Env = []string{"PATH=" + dir}
-		out, err := cmd.CombinedOutput()
-		if err != nil {
-			t.Fatalf("running the extracted resolver: %v\n%s", err, out)
-		}
-		return strings.TrimSpace(string(out))
+		return runResolver(t, loop, stubs)
 	}
 
 	// run 719's runner exactly: an old bare `go` beside a newer go127.
@@ -144,6 +187,88 @@ func TestAResolverPicksTheNumberedToolchainOverABareOldOne(t *testing.T) {
 				"no toolchain", got)
 		}
 	})
+}
+
+// runResolver runs one resolver loop, cut out of a workflow, under a PATH that
+// holds nothing but the named stub toolchains, and reports what it picked.
+func runResolver(t *testing.T, loop []string, stubs map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for name, version := range stubs {
+		body := "#!/bin/sh\necho \"go version " + version + " freebsd/amd64\"\n"
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	script := strings.Join(loop, "\n") + "\necho \"PICKED=$GO\"\n"
+	cmd := exec.Command("/bin/sh", "-c", script)
+	cmd.Env = []string{"PATH=" + dir}
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("running the extracted resolver: %v\n%s", err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// TestEveryWorkflowResolverPicksTheDeclaredToolchainOnABoxThatHasThemAll is the
+// behavioural half of the leader rule, as the arm above is of the bare-name one,
+// and it is the only thing in the tree that RUNS tag-pipeline.yml's resolvers
+// before a tag does.
+//
+// THAT WORKFLOW RUNS ONLY ON A TAG. No push exercises it, so a change to the
+// order its two resolvers try is first executed by the release it compiles
+// (rook, coop r12/73). So each GO resolver in every workflow is cut out and run
+// here under a PATH holding a stub for EVERY name the loop itself tries -- the
+// box that has them all, which is the box where order is the whole decision --
+// and it must pick the toolchain go.mod declares.
+//
+// WHAT THIS DOES NOT PROVE. It runs the loop and nothing after it: not that the
+// step then compiles with what the loop picked, not that the runner carries the
+// declared toolchain at all, and nothing about the pipeline's signing or
+// publishing. The first is the build step's own PROOF line (`compiled by:`),
+// read off the first real tag; the second is a provisioning fact no test in a
+// tree can hold.
+func TestEveryWorkflowResolverPicksTheDeclaredToolchainOnABoxThatHasThemAll(t *testing.T) {
+	directive, want := declaredToolchain(t)
+	driven, picks := 0, 0
+	for _, wf := range workflows(t) {
+		for _, l := range wf.lines {
+			picks += strings.Count(l, `{ GO="$c"; break; }`)
+		}
+		for i := 0; i+1 < len(wf.lines); i++ {
+			m := resolverLoop.FindStringSubmatch(wf.lines[i])
+			if m == nil || !strings.Contains(wf.lines[i+1], `{ GO="$c"; break; }`) {
+				continue
+			}
+			var loop []string
+			for j := i; j < len(wf.lines); j++ {
+				loop = append(loop, wf.lines[j])
+				if strings.TrimSpace(wf.lines[j]) == "done" {
+					break
+				}
+			}
+			stubs := map[string]string{}
+			for _, n := range strings.Fields(m[1]) {
+				stubs[n] = "stub-" + n
+			}
+			driven++
+			if got := runResolver(t, loop, stubs); got != "PICKED="+want {
+				t.Errorf("%s:%d resolves %v, and on a box carrying every one of those names it gave %q, "+
+					"want PICKED=%s: go.mod declares %s, and this step would compile with a toolchain "+
+					"the module never asked for", wf.name, i+1, strings.Fields(m[1]), got, want, directive)
+			}
+		}
+	}
+	// Two counts from the same files, as in the first arm: a GO pick this arm
+	// did not drive is a resolver whose behaviour nobody ran.
+	if driven == 0 || driven != picks {
+		t.Errorf("drove %d GO resolver(s) but the workflows pick GO from $c %d time(s): a resolver "+
+			"in a shape this arm cannot cut out is one it did not run", driven, picks)
+	}
+	if !t.Failed() {
+		proof.Logf(t, "PROOF all %d GO resolver(s) across the workflows, run under a PATH holding every "+
+			"name each one tries, pick %s -- the toolchain %s declares", driven, want, directive)
+	}
 }
 
 // TestEveryListOfGoToolchainNamesInTheTreePutsTheBareNameLast is the arm the
@@ -180,16 +305,49 @@ var treeListExempt = map[string]string{
 	"CHANGELOG.md":                             "sites and `tag-pipeline.yml` at two: resolve the first of `go`, `go126`,",
 }
 
-func TestEveryListOfGoToolchainNamesInTheTreePutsTheBareNameLast(t *testing.T) {
+// toolchainList is one list of Go toolchain names, where the tree holds it.
+type toolchainList struct {
+	rel   string
+	line  int
+	names []string
+}
+
+// listsOn reads one line for its lists of toolchain names. A run with no
+// numbered name in it is not one: "go go" in prose is not a list of toolchains.
+func listsOn(line string) [][]string {
+	var out [][]string
+	for _, run := range toolchainRun.FindAllString(line, -1) {
+		names := toolchainName.FindAllString(run, -1)
+		if firstNumbered(names) != "" {
+			out = append(out, names)
+		}
+	}
+	return out
+}
+
+// firstNumbered is the first name in a list that is not the bare one, or "".
+func firstNumbered(names []string) string {
+	for _, n := range names {
+		if n != "go" {
+			return n
+		}
+	}
+	return ""
+}
+
+// treeToolchainLists reads every tracked file for its lists, skipping exactly
+// what exempt names: a whole file where the text is empty, otherwise the lines
+// holding that text.
+func treeToolchainLists(t *testing.T, exempt map[string]string) (lists []toolchainList, files int) {
+	t.Helper()
 	root := filepath.Join("..", "..")
 	out, err := exec.Command("git", "-C", root, "ls-files").Output()
 	if err != nil {
 		t.Fatalf("git ls-files: %v", err)
 	}
-	lists, files := 0, 0
 	for _, rel := range strings.Fields(string(out)) {
-		exemptLine, exempt := treeListExempt[rel]
-		if exempt && exemptLine == "" {
+		exemptLine, isExempt := exempt[rel]
+		if isExempt && exemptLine == "" {
 			continue
 		}
 		raw, err := os.ReadFile(filepath.Join(root, rel))
@@ -198,29 +356,27 @@ func TestEveryListOfGoToolchainNamesInTheTreePutsTheBareNameLast(t *testing.T) {
 		}
 		files++
 		for n, line := range strings.Split(string(raw), "\n") {
-			if exempt && strings.Contains(line, exemptLine) {
+			if isExempt && strings.Contains(line, exemptLine) {
 				continue
 			}
-			for _, run := range toolchainRun.FindAllString(line, -1) {
-				names := toolchainName.FindAllString(run, -1)
-				numbered := 0
-				for _, nm := range names {
-					if nm != "go" {
-						numbered++
-					}
-				}
-				if numbered == 0 {
-					continue // "go go" in prose is not a list of toolchains
-				}
-				lists++
-				for j, nm := range names {
-					if nm == "go" && j != len(names)-1 {
-						t.Errorf("%s:%d lists Go toolchains as %v with the bare name at position %d of %d: "+
-							"wherever such a list is a resolver the first name on PATH wins, so a bare `go` "+
-							"ahead of the numbered ones shadows every newer toolchain the box carries",
-							rel, n+1, names, j+1, len(names))
-					}
-				}
+			for _, names := range listsOn(line) {
+				lists = append(lists, toolchainList{rel, n + 1, names})
+			}
+		}
+	}
+	return lists, files
+}
+
+func TestEveryListOfGoToolchainNamesInTheTreePutsTheBareNameLast(t *testing.T) {
+	found, files := treeToolchainLists(t, treeListExempt)
+	lists := len(found)
+	for _, l := range found {
+		for j, nm := range l.names {
+			if nm == "go" && j != len(l.names)-1 {
+				t.Errorf("%s:%d lists Go toolchains as %v with the bare name at position %d of %d: "+
+					"wherever such a list is a resolver the first name on PATH wins, so a bare `go` "+
+					"ahead of the numbered ones shadows every newer toolchain the box carries",
+					l.rel, l.line, l.names, j+1, len(l.names))
 			}
 		}
 	}
@@ -255,62 +411,193 @@ func TestEveryListOfGoToolchainNamesInTheTreePutsTheBareNameLast(t *testing.T) {
 // IT IS NOT A PIN. A bare `go` still wins when the jail has one -- the
 // operator's call, as ci.yml says -- and names for OTHER versions may follow in
 // any order; what is fixed is that the declared toolchain is tried first.
+//
+// AND IT READ ci.yml ALONE, WHICH WAS THE SAME NARROWING THE BARE-NAME ARM HAD
+// (rumor#155). On 2026-11-18 ci.yml's ten loops moved to go126 and nothing else
+// did: the two Go suites that enumerate the build, release-gate.py's docs-stale
+// arm, d4control.py, drive-gomod-accuracy.py and BOTH of tag-pipeline.yml's
+// resolvers -- the release build -- went on trying go127 first. On a box with
+// both, the tree was tested under one compiler and enumerated, gated and
+// released under another, and this arm was green, because a rule about every
+// resolver had been written against one file. rook listed five (rumor#155); the
+// release build was not among them and was found by counting every list in the
+// tree (coop r12/72), which is why the reading below names no file.
+//
+// SO IT HAS TWO HALVES NOW, AND THEY ARE THE TWO KEYS THE BARE-NAME RULE HAS.
+//
+//   - BY GRAMMAR, over every workflow: the shell loops that pick, read exactly
+//     as before, gofmt's resolver included.
+//   - BY NAME, over every tracked file: in ANY list of toolchain names, in any
+//     language, the first numbered name is the declared one. That is what reads
+//     a Go slice and a Python tuple, and it reads the failure messages and the
+//     help text beside them too, since each is a list of the same names: a
+//     message left naming go127 first fails here like the loop it describes.
+//
+// A PROBE AND A SET ARE HELD TO IT RATHER THAN EXEMPTED, for the reason the
+// bare-name arm gives: telling a list whose order decides something from one
+// whose order decides nothing is a judgement this arm would have to make, and
+// putting go126 first in a probe costs nothing.
+//
+// A LIST MUST SIT ON ONE LINE. The reading is by line, so a list wrapped across
+// two is read as two, and the tail of one -- `go125, go` -- leads with the
+// wrong name. That is refused rather than excused: a rule that forgave a list
+// holding one numbered name would forgive the resolver `go127 go` with it.
+//
+// WHAT THE NAME HALF DOES NOT PROVE. It reads the ORDER OF NAMES ON A LINE. It
+// does not know that a list is the one a loop iterates, so it would pass a
+// correct tuple beside code that ignores it; it does not pair a message with
+// its loop beyond the leader, which only the shell grammar's fourth arm does;
+// and it reads `go` names only, not gofmt's, which no file but ci.yml resolves.
+// What a workflow's loop actually PICKS is the behavioural arm above.
 func TestEveryResolverLeadsWithTheToolchainGoModDeclares(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("..", "..", "go.mod"))
-	if err != nil {
-		t.Fatalf("reading go.mod: %v", err)
-	}
-	m := regexp.MustCompile(`(?m)^go (\d+)\.(\d+)`).FindStringSubmatch(string(raw))
-	if m == nil {
-		t.Fatalf("go.mod states no `go <major>.<minor>` directive, so this arm has no rule to " +
-			"derive and cannot say which toolchain CI should lead with")
-	}
-	want := "go" + m[1] + m[2] // 1.26 -> go126, the package name the jail installs
+	directive, want := declaredToolchain(t)
 	numbered := regexp.MustCompile(`^go[0-9]+$|^gofmt[0-9]+$`)
 
-	lines := ciLines(t)
+	// BY GRAMMAR. Each recognised resolver is remembered by where it is, for the
+	// guard between the two halves below.
 	checked := 0
-	for i := 0; i+1 < len(lines); i++ {
-		loop := resolverLoop.FindStringSubmatch(lines[i])
-		if loop == nil {
-			continue
-		}
-		if resolverPick.FindStringSubmatch(lines[i+1]) == nil {
-			continue // the version probe again: it picks nothing
-		}
-		names := strings.Fields(loop[1])
-		// The gofmt resolvers carry gofmt126/gofmt127; the rule is the same one
-		// keyed to the same directive, so the expected leader is prefixed to match.
-		lead := want
-		if strings.HasPrefix(names[0], "gofmt") {
-			lead = "gofmt" + m[1] + m[2]
-		}
-		var first string
-		for _, n := range names {
-			if numbered.MatchString(n) {
-				first = n
-				break
+	shellSites := map[string][]string{}
+	for _, wf := range workflows(t) {
+		rel := ".forgejo/workflows/" + wf.name
+		for i := 0; i+1 < len(wf.lines); i++ {
+			loop := resolverLoop.FindStringSubmatch(wf.lines[i])
+			if loop == nil {
+				continue
 			}
-		}
-		if first == "" {
-			t.Errorf("ci.yml:%d resolves %v with no numbered name at all: the bare name is the "+
-				"jail's choice of version, so this loop cannot honour go.mod's directive", i+1, names)
-			continue
-		}
-		checked++
-		if first != lead {
-			t.Errorf("ci.yml:%d resolves %v, trying %q before %q. go.mod declares %s, so CI would "+
-				"compile with a toolchain the module never asked for -- which is exactly what ran "+
-				"for nineteen days with the bare-name arm green (coop main/1016)",
-				i+1, names, first, lead, m[0])
+			if resolverPick.FindStringSubmatch(wf.lines[i+1]) == nil {
+				continue // the version probe again: it picks nothing
+			}
+			names := strings.Fields(loop[1])
+			// The gofmt resolvers carry gofmt126/gofmt127; the rule is the same one
+			// keyed to the same directive, so the expected leader is prefixed to match.
+			lead := want
+			if strings.HasPrefix(names[0], "gofmt") {
+				lead = "gofmt" + strings.TrimPrefix(want, "go")
+			} else {
+				shellSites[rel+":"+strconv.Itoa(i+1)] = names
+			}
+			var first string
+			for _, n := range names {
+				if numbered.MatchString(n) {
+					first = n
+					break
+				}
+			}
+			if first == "" {
+				t.Errorf("%s:%d resolves %v with no numbered name at all: the bare name is the "+
+					"jail's choice of version, so this loop cannot honour go.mod's directive", wf.name, i+1, names)
+				continue
+			}
+			checked++
+			if first != lead {
+				t.Errorf("%s:%d resolves %v, trying %q before %q. go.mod declares %s, so this workflow "+
+					"would compile with a toolchain the module never asked for -- which is exactly what "+
+					"ran for nineteen days with the bare-name arm green (coop main/1016)",
+					wf.name, i+1, names, first, lead, directive)
+			}
 		}
 	}
 	if checked == 0 {
 		t.Fatal("no resolver with a numbered name was checked, so this arm proved nothing: " +
-			"either ci.yml's loops changed shape or the regexes no longer read them")
+			"either the workflows' loops changed shape or the regexes no longer read them")
 	}
-	proof.Logf(t, "PROOF go.mod declares %s and all %d resolver(s) in ci.yml lead with the "+
-		"matching numbered toolchain", m[0], checked)
+
+	// BY NAME.
+	found, files := treeToolchainLists(t, treeLeaderExempt)
+	seen := map[string]bool{}
+	holding := map[string]bool{}
+	for _, l := range found {
+		seen[l.rel+":"+strconv.Itoa(l.line)] = true
+		holding[l.rel] = true
+		if first := firstNumbered(l.names); first != want {
+			t.Errorf("%s:%d lists Go toolchains as %v, with %q the first numbered name. go.mod declares "+
+				"%s, so wherever this list is a resolver it tries a toolchain the module never asked "+
+				"for before the one it did, and wherever it is a message it tells the reader the wrong "+
+				"name to install -- %s leads, as in ci.yml. (If this is the TAIL of a list wrapped from "+
+				"the line above, keep the list on one line: this arm reads lines.)",
+				l.rel, l.line, l.names, first, directive, want)
+		}
+	}
+	if len(found) == 0 {
+		t.Fatalf("read %d file(s) and found no list of Go toolchain names at all: the name half's "+
+			"pattern has stopped matching the tree, and a pass here would be a pass on nothing", files)
+	}
+	// THE TWO HALVES CHECK EACH OTHER, AND THAT IS THE NAME HALF'S VACUITY GUARD.
+	// Every GO resolver the grammar recognised is a list of names on a line, so
+	// the name half must have read a list on that very line. Two patterns, one
+	// file: if the name pattern rots it stops seeing lines the grammar still
+	// does, and that is a failure here instead of a quiet pass on fewer lists.
+	for at, names := range shellSites {
+		if !seen[at] {
+			t.Errorf("%s is a resolver over %v by the shell grammar, and the name half read no list "+
+				"there: it is passing on lists it can no longer see", at, names)
+		}
+	}
+	if !t.Failed() {
+		proof.Logf(t, "PROOF go.mod declares %s; all %d shell resolver(s) across the workflows lead with "+
+			"the matching numbered toolchain, and so does every one of the %d list(s) of toolchain names "+
+			"in the %d tracked file(s) that hold one", directive, checked, len(found), len(holding))
+	}
+}
+
+// treeLeaderExempt is EXACTLY what the name half above does not read.
+//   - this file: it quotes the defective orders in prose, and its fixtures must.
+//   - CHANGELOG.md's one line: a RELEASED entry (0.1.79) quoting the stale
+//     message as it was printed. It is exempt by its exact text, so a new
+//     occurrence anywhere else in the changelog is still read.
+var treeLeaderExempt = map[string]string{
+	"tests/hygiene/toolchain_resolver_test.go": "",
+	"CHANGELOG.md": `not: nine GO messages went on saying "no go127, go126, go125 or go", and the`,
+}
+
+// TestTheLeaderRuleRefusesEachShapeTheDefectWasWrittenIn is the name half's
+// own test. The lines are the ones rumor#155 was, as they stood at v0.1.83 --
+// a Go slice, a Python tuple, a shell loop, a failure message, a help string --
+// beside each one as it stands now. A reader that cannot tell the first of each
+// pair from the second in every one of those syntaxes is not reading them, and
+// the arm above would be green over files it never understood.
+func TestTheLeaderRuleRefusesEachShapeTheDefectWasWrittenIn(t *testing.T) {
+	for _, c := range []struct {
+		shape, was, now string
+	}{
+		{"a Go slice",
+			`	for _, c := range []string{"go127", "go126", "go125", "go"} {`,
+			`	for _, c := range []string{"go126", "go127", "go125", "go"} {`},
+		{"a Python tuple",
+			`    for candidate in ("go127", "go126", "go125", "go"):`,
+			`    for candidate in ("go126", "go127", "go125", "go"):`},
+		{"a shell loop",
+			`          for c in go127 go126 go125 go; do`,
+			`          for c in go126 go127 go125 go; do`},
+		{"a failure message",
+			`	t.Fatal("no go127, go126, go125 or go on PATH: this gate cannot enumerate anything")`,
+			`	t.Fatal("no go126, go127, go125 or go on PATH: this gate cannot enumerate anything")`},
+		{"a help string",
+			`                    help="go binary (default: the first of go127, go126, go125, go on "`,
+			`                    help="go binary (default: the first of go126, go127, go125, go on "`},
+	} {
+		was, now := listsOn(c.was), listsOn(c.now)
+		if len(was) != 1 || len(now) != 1 {
+			t.Errorf("%s: read %d list(s) in the old line and %d in the new, want one in each: "+
+				"the pattern does not read this syntax", c.shape, len(was), len(now))
+			continue
+		}
+		if got := firstNumbered(was[0]); got != "go127" {
+			t.Errorf("%s: the line as it stood leads with %q by this reader, want go127: it would not "+
+				"have been refused", c.shape, got)
+		}
+		if got := firstNumbered(now[0]); got != "go126" {
+			t.Errorf("%s: the line as it stands leads with %q by this reader, want go126", c.shape, got)
+		}
+	}
+	// The tail of a wrapped list IS refused, which is why a list sits on one line.
+	if tail := listsOn(`# go125, go that exists -- the bare name LAST`); len(tail) != 1 || firstNumbered(tail[0]) != "go125" {
+		t.Errorf("the tail of a wrapped list read as %v, want one list led by go125", tail)
+	}
+	// And prose that merely repeats the bare name is not a list at all.
+	if prose := listsOn(`a bare go, go figure`); len(prose) != 0 {
+		t.Errorf("prose with no numbered name read as %v, want no list", prose)
+	}
 }
 
 // TestEveryResolvedToolchainIsAlsoTheBareNameInItsStep is the third arm, and it
@@ -413,67 +700,81 @@ func TestEveryResolvedToolchainIsAlsoTheBareNameInItsStep(t *testing.T) {
 // own names in the loop's own order, as "no A, B, C or D on PATH". The message is
 // derived from the line after the loop, never from a list in this file, so the
 // expectation cannot agree with itself (tests/hygiene's own rule).
+//
+// EVERY WORKFLOW, NOT ci.yml ALONE (rumor#155). tag-pipeline.yml's two
+// resolvers are written in the same grammar and print the same message, and a
+// change to their order is the next chance to leave one behind. The resolvers
+// in Go and Python have no such pairing: their messages are held to the LEADER
+// only, by the name half of the arm above, which says so.
 func TestEveryResolverFailureNamesItsOwnOrder(t *testing.T) {
 	failure := regexp.MustCompile(`test -n "\$(GO|FMT)" \|\| \{ echo "no (.+?) on PATH`)
 	anyFailure := regexp.MustCompile(`echo "no .+? on PATH`)
-	lines := ciLines(t)
 
-	sites, paired := 0, 0
-	for i := 0; i+1 < len(lines); i++ {
-		loop := resolverLoop.FindStringSubmatch(lines[i])
-		if loop == nil {
-			continue
-		}
-		pick := resolverPick.FindStringSubmatch(lines[i+1])
-		if pick == nil {
-			continue // the version probe: it prints nothing on failure
-		}
-		sites++
-		names := strings.Fields(loop[1])
+	total := 0
+	for _, wf := range workflows(t) {
+		lines := wf.lines
+		sites, paired := 0, 0
+		for i := 0; i+1 < len(lines); i++ {
+			loop := resolverLoop.FindStringSubmatch(lines[i])
+			if loop == nil {
+				continue
+			}
+			pick := resolverPick.FindStringSubmatch(lines[i+1])
+			if pick == nil {
+				continue // the version probe: it prints nothing on failure
+			}
+			sites++
+			names := strings.Fields(loop[1])
 
-		// The message sits after the loop's `done`; three lines is the shape
-		// every resolver in the file has, and a resolver whose message is
-		// further away is reported as unpaired rather than searched for.
-		var msg []string
-		at := 0
-		for j := i + 2; j < len(lines) && j <= i+3; j++ {
-			if m := failure.FindStringSubmatch(lines[j]); m != nil && m[1] == pick[1] {
-				msg, at = splitNames(m[2]), j+1
-				break
+			// The message sits after the loop's `done`; three lines is the shape
+			// every resolver in the workflows has, and a resolver whose message is
+			// further away is reported as unpaired rather than searched for.
+			var msg []string
+			at := 0
+			for j := i + 2; j < len(lines) && j <= i+3; j++ {
+				if m := failure.FindStringSubmatch(lines[j]); m != nil && m[1] == pick[1] {
+					msg, at = splitNames(m[2]), j+1
+					break
+				}
+			}
+			if msg == nil {
+				t.Errorf("%s:%d resolves %s as %v, and no `test -n \"$%s\" || { echo \"no ... on PATH` "+
+					"follows within two lines of its loop: a resolver that fails silently, or whose "+
+					"message this arm cannot find, is one whose message it cannot check",
+					wf.name, i+1, pick[1], names, pick[1])
+				continue
+			}
+			paired++
+			if strings.Join(msg, " ") != strings.Join(names, " ") {
+				t.Errorf("%s:%d's failure message names %v, but its loop at %s:%d tries %v: "+
+					"the message is read by whoever provisions a runner with no Go, to learn which "+
+					"name the workflow looks for FIRST, and this one tells them the wrong one",
+					wf.name, at, msg, wf.name, i+1, names)
 			}
 		}
-		if msg == nil {
-			t.Errorf("ci.yml:%d resolves %s as %v, and no `test -n \"$%s\" || { echo \"no ... on PATH` "+
-				"follows within two lines of its loop: a resolver that fails silently, or whose "+
-				"message this arm cannot find, is one whose message it cannot check",
-				i+1, pick[1], names, pick[1])
-			continue
-		}
-		paired++
-		if strings.Join(msg, " ") != strings.Join(names, " ") {
-			t.Errorf("ci.yml:%d's failure message names %v, but its loop at ci.yml:%d tries %v: "+
-				"the message is read by whoever provisions a runner with no Go, to learn which "+
-				"name CI looks for FIRST, and this one tells them the wrong one",
-				at, msg, i+1, names)
-		}
-	}
 
-	// THE VACUITY GUARD COUNTS BOTH SIDES OF THE PAIRING FROM THE FILE. Every
-	// resolver must have been paired, and every "no ... on PATH" message in the
-	// file must belong to a resolver: a message this arm never reached is one a
-	// future order change can leave behind again.
-	messages := 0
-	for _, l := range lines {
-		messages += len(anyFailure.FindAllString(l, -1))
+		// THE VACUITY GUARD COUNTS BOTH SIDES OF THE PAIRING FROM THE FILE. Every
+		// resolver must have been paired, and every "no ... on PATH" message in the
+		// file must belong to a resolver: a message this arm never reached is one a
+		// future order change can leave behind again. It is held PER FILE, so a
+		// workflow with no resolver must also print no such message.
+		messages := 0
+		for _, l := range lines {
+			messages += len(anyFailure.FindAllString(l, -1))
+		}
+		if paired != sites || messages != paired {
+			t.Errorf("%s: recognised %d resolver(s), paired %d with a failure message, and the file "+
+				"prints %d \"no ... on PATH\" message(s): all three must agree, or some message "+
+				"is one this arm cannot check", wf.name, sites, paired, messages)
+		}
+		total += paired
 	}
-	if sites == 0 || paired != sites || messages != paired {
-		t.Errorf("recognised %d resolver(s), paired %d with a failure message, and the file "+
-			"prints %d \"no ... on PATH\" message(s): all three must agree, or some message "+
-			"is one this arm cannot check", sites, paired, messages)
+	if total == 0 {
+		t.Fatal("no resolver was paired with a message in any workflow, so this arm proved nothing")
 	}
 	if !t.Failed() {
-		proof.Logf(t, "PROOF all %d resolver(s) in ci.yml print a failure message naming the "+
-			"loop's own names in the loop's own order", paired)
+		proof.Logf(t, "PROOF all %d resolver(s) across the workflows print a failure message naming the "+
+			"loop's own names in the loop's own order", total)
 	}
 }
 

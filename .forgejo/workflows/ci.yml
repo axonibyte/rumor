@@ -62,12 +62,13 @@
 # THE GO BINARY IS RESOLVED, NOT NAMED. rook's jail carries go1.25.14 and
 # go1.26.8 as `go125` and `go126` with NO bare `go` on PATH, which is the
 # FreeBSD ports convention; forge-01_jail's Go is not yet provisioned, so its
-# naming is unknown. Each step therefore resolves the first of go126, go127,
-# go125, go that exists -- the bare name LAST, because the first name found
-# wins (run 719) -- and FAILS NAMING ALL FOUR if none does. The resolver is
-# repeated per step rather than exported once, because carrying it between steps
-# would need $GITHUB_ENV, a runner feature nobody here has measured -- the same
-# reasoning that makes timeout-minutes the backstop rather than the guarantee.
+# naming is unknown. Each step therefore resolves the first of
+# go126, go127, go125, go that exists -- the bare name LAST, because the first
+# name found wins (run 719) -- and FAILS NAMING ALL FOUR if none does. The
+# resolver is repeated per step rather than exported once, because carrying it
+# between steps would need $GITHUB_ENV, a runner feature nobody here has
+# measured -- the same reasoning that makes timeout-minutes the backstop rather
+# than the guarantee.
 #
 # go126 LEADS THE NUMBERED NAMES SO CI COMPILES WITH THE GO go.mod DECLARES.
 # `go 1.26.0` is the directive, and for nineteen days this file resolved go127

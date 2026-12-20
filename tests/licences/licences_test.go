@@ -139,12 +139,12 @@ var dualApproved = map[string]string{
 
 func goBin(t *testing.T) string {
 	t.Helper()
-	for _, c := range []string{"go127", "go126", "go125", "go"} {
+	for _, c := range []string{"go126", "go127", "go125", "go"} {
 		if p, err := exec.LookPath(c); err == nil {
 			return p
 		}
 	}
-	t.Fatal("no go127, go126, go125 or go on PATH: this gate cannot enumerate anything, which is UNMEASURED and not a pass")
+	t.Fatal("no go126, go127, go125 or go on PATH: this gate cannot enumerate anything, which is UNMEASURED and not a pass")
 	return ""
 }
 

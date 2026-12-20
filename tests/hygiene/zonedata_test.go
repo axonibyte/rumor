@@ -107,12 +107,12 @@ func TestTheEngineCarriesAZoneDatabase(t *testing.T) {
 // the absence reported as UNMEASURED.
 func zoneGoBin(t *testing.T) string {
 	t.Helper()
-	for _, c := range []string{"go127", "go126", "go125", "go"} {
+	for _, c := range []string{"go126", "go127", "go125", "go"} {
 		if p, err := exec.LookPath(c); err == nil {
 			return p
 		}
 	}
-	t.Fatal("no go127, go126, go125 or go on PATH: this arm cannot enumerate a build, which is " +
+	t.Fatal("no go126, go127, go125 or go on PATH: this arm cannot enumerate a build, which is " +
 		"UNMEASURED and not a pass")
 	return ""
 }
