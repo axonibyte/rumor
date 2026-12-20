@@ -3,6 +3,31 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.4 — 2026-12-20
+
+**Every list of Go toolchains leads with the one go.mod declares, the release
+build included** -- rumor#155 (plumb; ruled by rook at coop main/1382, widened
+at r12/73; gate: quill's clear at coop rumor/2330 on 8ce8108).
+
+- **THE RESOLVERS.** Six sites looked for go127 before the go.mod-declared
+  go126 for twenty-six days after ci.yml was fixed on 11-18: the two Go test
+  resolvers (`tests/licences`, `tests/hygiene/zonedata`), three Python tools
+  (`tools/release-gate.py`, `tools/drive-gomod-accuracy.py`,
+  `tools/d4control.py`) and both resolvers in the release build itself
+  (`.forgejo/workflows/tag-pipeline.yml`). On a box carrying both toolchains
+  the tree was tested by go126 and enumerated, gated and released by go127.
+  Every list now reads go126, go127, go125, go, and each failure message
+  names its own order.
+- **THE ARM, two keys that check each other.** By grammar, every resolver
+  loop in every workflow under `.forgejo/workflows`; by name, every list of
+  toolchain names in every tracked file, in any language, whose first
+  numbered name must be go.mod's. A shell resolver the name half did not read
+  is itself a failure. A second arm reads every failure message for its
+  order; a third feeds the rule each shape the defect was written in. Seen
+  red first: 26 findings with the arms widened and no site touched; ten
+  mutants in a throwaway worktree, each caught by the arm named in the head's
+  commit message.
+
 ## 0.2.3 — 2026-12-19
 
 **A committed case can be `pending`: `rumor check` and `rumor explain` judge
