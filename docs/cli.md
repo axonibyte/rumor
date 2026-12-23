@@ -1710,8 +1710,11 @@ the first request that needs one and reads the address the system prints -- a
 nothing. It says `drive http: started <program> pid <pid> state <dir>` on
 stderr, and the system it started is killed BY PROCESS GROUP and its state
 directory removed when stdin closes or on SIGTERM or SIGINT; on Linux and
-FreeBSD a parent-death signal kills it too when the driver itself is killed,
-which leaves only the state directory behind.
+FreeBSD a parent-death signal kills it too when the driver itself is killed.
+THAT SIGNAL REACHES ONLY THE PROCESS THE DRIVER STARTED: a killed driver runs
+no teardown, so its state directory AND anything the system forked outlive it
+(measured with a toy that forks, tests/drive's lifecycle arm, which asserts the
+group on the two paths the driver handles and names this one as uncovered).
 
 **IT WAITS AS LONG AS THE TOY'S OWN ADAPTER:** 20s for a started system to
 print its address, and 60s for each answer -- `cmd/toy-adapter`'s figures, so a
