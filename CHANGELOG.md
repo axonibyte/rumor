@@ -3,6 +3,25 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.5 — 2026-12-23
+
+**The lifecycle arm for `rumor drive http` sees the toy's whole process group,
+and no longer hangs when the driver does** -- R13 d1b follow-up (rook, coop
+r13.1/28; taken at r13/45-47 with quill's shape at r13/46).
+
+- **THE GROUP.** `Close` kills the started system's process group, but the arm
+  watched only the pid the driver recorded, so killing the toy alone passed
+  (quill, coop r13/37). The arm now runs a stand-in for `toy` that forks a
+  grandchild into the toy's group before becoming the toy, and requires that
+  grandchild gone on the two exit paths the driver handles itself.
+  `examples/toy-http` is unchanged.
+- **THE BOUND.** The arm's wait on the driver was unbounded, so a driver hung
+  in `Close` turned into `go test`'s own 10-minute panic naming nothing. Every
+  wait is bounded and fails by name.
+- **NOT COVERED, and said in the test.** A SIGKILLed driver runs no `Close`:
+  the parent-death signal kills the toy and nothing it forked, so a grandchild
+  outlives that path. No code in this release covers it.
+
 ## 0.2.4 — 2026-12-20
 
 **Every list of Go toolchains leads with the one go.mod declares, the release
