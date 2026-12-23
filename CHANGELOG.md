@@ -3,6 +3,22 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.6 — 2026-12-23
+
+**A `ui_timeout` after a resume that got further lands on the step whose flow
+stopped** -- R11 pendAt head (rook, coop r11/162; placed by fable at r11/163).
+
+- **THE STEP.** A flow whose resume reaches a later wait stays pending across a
+  draw. The walk pointed the pending flow at the newest step whenever one was
+  pending, so the step drawn after that resume took it, and the second failure
+  of the wait put the `ui_timeout`'s verdict, FoundAt and snapshot actor on a
+  step that never drove the flow. The pointer now moves only to a step whose
+  own flow stopped at a wait; a flow the page refused while another was
+  pending does not take it.
+- **THE ARMS.** Two walks through a scripted browser: a resume that progressed,
+  red on the walk before the fix, and a refused flow between two resumes, the
+  arm that sees a pointer moving for any stop rather than only a wait.
+
 ## 0.2.5 — 2026-12-23
 
 **The lifecycle arm for `rumor drive http` sees the toy's whole process group,
