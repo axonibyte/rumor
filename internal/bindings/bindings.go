@@ -593,6 +593,12 @@ type Observation struct {
 	Source wire.Source
 	Of     string
 
+	// Query is the statement a `direct` observation asks of the project's own
+	// store, when the project declares one (R13 d2). nil means this
+	// observation is served by the adapter, which is every shipped project
+	// before this phase and stays supported.
+	Query *QuerySpec
+
 	// Component is the part of the system a `direct` observation reads. It is
 	// how a binding names a stateful component at all, which is what validate's
 	// rollback-coverage arm compares against `describe`'s components and
@@ -818,6 +824,22 @@ func Parse(doc map[string]any) Report {
 		// is read off the page by the browser. Read BEFORE Done, which refuses
 		// every key nothing read.
 		obs.HTTP = observationHTTP(o, obs.Args)
+		// R13 d2. READ FOR EVERY SOURCE AND REFUSED FOR THE WRONG ONES BELOW,
+		// rather than read only for `direct`: a `query` on an api observation
+		// is a mistake worth naming, and a decoder that never looks cannot
+		// name it. This is arm 19's lesson -- a refusal nothing performs is
+		// the defect this project repeats most.
+		obs.Query = observationQuery(o, obs.Args)
+		// AND A STATEMENT IS A `direct` OBSERVATION'S ALONE. An api or browser
+		// observation reads through a session or off a page; neither asks the
+		// project's store a question, and a project that declares one here has
+		// said something the engine would silently ignore. Refused by name, in
+		// the same place and for the same reason as the http rule below.
+		if obs.Query != nil && obs.Source != wire.SourceDirect {
+			o.Refuse("query", fmt.Sprintf(
+				"a statement is read from the project's own store, which is what `direct` means; %q observes through %s and asks the store nothing",
+				obs.Name, obs.Source))
+		}
 		if obs.HTTP != nil && obs.Source == wire.SourceBrowser {
 			o.Refuse("http", "a browser observation is read off the page by the browser, not over http; an api or a direct observation takes an http form")
 		}
