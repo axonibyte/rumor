@@ -296,3 +296,153 @@ func TestAQuietPageLeavesNothingWalkedPastAndNothingUnheard(t *testing.T) {
 		t.Fatalf("a quiet page recorded walked %v and unheard %v", rec.Walked, rec.Unheard)
 	}
 }
+
+// scriptedBrowser answers each successive Flow call from a script, repeating
+// its last answer once the script runs out. progressing() is the shape the
+// first arm below needs: the drive stops at position 1, the first resume at
+// position 2 (a later wait, which is progress and stays pending), and every
+// resume after that at position 2 again -- the same wait failed twice, the
+// ui_timeout. That is the only shape in which a step is drawn while a flow is
+// still pending, which is what pendAt has to survive.
+type scriptedBrowser struct {
+	*waitingBrowser
+	script []wire.FlowResponse
+}
+
+func (b *scriptedBrowser) Flow(_ context.Context, _, _, _ string, req wire.FlowRequest) (
+	wire.FlowResponse, string, error) {
+	b.flows++
+	r := b.script[len(b.script)-1]
+	if b.flows <= len(b.script) {
+		r = b.script[b.flows-1]
+	}
+	return r, "#b read absent", nil
+}
+
+func waitAt(n int) wire.FlowResponse { return wire.FlowResponse{Reached: n, Stopped: wire.StopWait} }
+
+// threeStepFlowWalk walks the fixture project with join_event as a
+// browser-context flow of a click and two waits, through a fresh scripted
+// browser per seed, and hands each finished record to keep, which says whether
+// it is the record the arm is about. It returns the first kept record.
+func threeStepFlowWalk(t *testing.T, script []wire.FlowResponse,
+	keep func(schedule.Record, *scriptedBrowser) bool) (schedule.Record, *scriptedBrowser, uint64) {
+	t.Helper()
+	ctx := context.Background()
+	sess, err := wire.Open(ctx, fakeSpawn(), 20*time.Second)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer func() { _ = sess.Close() }()
+	p := walkProject(t)
+	p.Actions[1].Context = "browser"
+	p.Actions[1].Flow = []bindings.Step{{Step: "click", Target: "join"},
+		{Step: "wait", Until: "a"}, {Step: "wait", Until: "b"}}
+	p.Roles = []bindings.Role{{Name: "member", Contexts: []string{"api", "browser"}}}
+	dir := t.TempDir()
+	for seed := uint64(1); seed <= 60; seed++ {
+		br := &scriptedBrowser{waitingBrowser: &waitingBrowser{}, script: script}
+		rec, werr := schedule.Walk(ctx, p, sess, schedule.Browser{Driver: br, SnapshotDir: dir}, seed, 12, 1)
+		if werr != nil {
+			t.Fatalf("seed %d: %v", seed, werr)
+		}
+		if keep(rec, br) {
+			return rec, br, seed
+		}
+	}
+	t.Fatal("no seed in 1..60 reached the path this arm is about, so it never reached the code it tests")
+	return schedule.Record{}, nil, 0
+}
+
+// assertTheTimeoutIsOnTheStoppedStep holds a ui_timeout record to the stopped
+// step: the finding at its N, the verdict on it and on no other step, the
+// resume's reached position on it and on no other step, and exactly one page
+// asked of the browser, named for its actor.
+func assertTheTimeoutIsOnTheStoppedStep(t *testing.T, rec schedule.Record, br *scriptedBrowser,
+	seed uint64, stopped schedule.Step) {
+	t.Helper()
+	if rec.FoundAt != stopped.N {
+		t.Fatalf("seed %d: the ui_timeout is at step %d; the flow stopped at step %d, and step %d "+
+			"was only drawn while it was pending", seed, rec.FoundAt, stopped.N, rec.FoundAt)
+	}
+	for _, st := range rec.Steps {
+		has := len(st.Verdicts) > 0 && st.Verdicts[len(st.Verdicts)-1] == rec.Finding.Says()
+		if st.N == stopped.N {
+			if !has {
+				t.Fatalf("seed %d: the step whose flow stopped (%d) does not carry the ui_timeout verdict: %v",
+					seed, st.N, st.Verdicts)
+			}
+			if st.FlowReached != 2 {
+				t.Fatalf("seed %d: the stopped step reads reached %d, want 2, the wait that failed twice",
+					seed, st.FlowReached)
+			}
+			continue
+		}
+		if has || st.Snapshot != "" || st.FlowReached == 2 {
+			t.Fatalf("seed %d: step %d, drawn while the flow was pending, carries the resume's record "+
+				"(verdict %v, snapshot %q, reached %d)", seed, st.N, has, st.Snapshot, st.FlowReached)
+		}
+	}
+	want := fmt.Sprintf("%d-%d-%s", seed, stopped.N, stopped.Actor)
+	if len(br.snaps) != 1 || br.snaps[0] != want {
+		t.Fatalf("seed %d: the browser was asked for %v, want exactly [%s]: the page of the actor whose flow stopped",
+			seed, br.snaps, want)
+	}
+}
+
+func drewAfter(rec schedule.Record, n int) bool {
+	for _, st := range rec.Steps {
+		if st.N > n {
+			return true
+		}
+	}
+	return false
+}
+
+// A UI TIMEOUT AFTER A RESUME THAT GOT FURTHER LANDS ON THE STEP WHOSE FLOW
+// STOPPED, not on the step drawn while it was pending (fable, coop r11/163;
+// the finding at r11/162). pendAt's own doc says it is "where in rec.Steps
+// the stopped step sits"; the walk set it to the NEWEST step whenever a flow
+// was still pending, so after a resume that reached a later wait the next
+// draw took pendAt, and the second failure put the verdict, FoundAt and the
+// snapshot's actor on a step that never drove the flow.
+//
+// The PRECONDITION is asserted first: exactly three flows (the drive, the
+// resume that progressed, the resume that failed the same wait), exactly one
+// step that began a flow, and a step drawn after it -- without that draw the
+// newest step IS the stopped step and the arm would pass on the defect.
+func TestAUITimeoutAfterAResumeThatProgressedLandsOnTheStepWhoseFlowStopped(t *testing.T) {
+	rec, br, seed := threeStepFlowWalk(t, []wire.FlowResponse{waitAt(1), waitAt(2), waitAt(2)},
+		func(rec schedule.Record, br *scriptedBrowser) bool {
+			fs := flowSteps(rec)
+			return rec.Finding != nil && rec.Finding.Value == engine.FindingUITimedOut &&
+				br.flows == 3 && len(fs) == 1 && drewAfter(rec, fs[0].N)
+		})
+	assertTheTimeoutIsOnTheStoppedStep(t, rec, br, seed, flowSteps(rec)[0])
+}
+
+// AND A FLOW THE PAGE REFUSED WHILE ANOTHER WAS PENDING DOES NOT TAKE pendAt:
+// the qualifier in "a step whose own flow stopped AT A WAIT". A refused flow
+// (StopStep) is a refusal, not a retry, and leaves the pending flow alone, so
+// the step that drove it is not the stopped step. With the qualifier dropped
+// -- pendAt moving for ANY stop -- the previous arm stays green, because its
+// browser only ever answers a wait; this one drives a second flow that the
+// page declines between the two resumes.
+//
+// THE PRECONDITION: four flows (the drive, the resume that progressed, a second
+// drive the page refused, the resume that failed the same wait) and exactly two
+// steps that began a flow, the second refused. "Refused" is read from the
+// step's Refused reason and NOT from its FlowStopped: the defect this arm is
+// about is a resume writing over the wrong step's record, FlowStopped
+// included, so a precondition on FlowStopped turned the defect into "no seed
+// reached the path" rather than a failure naming the step.
+func TestAFlowRefusedWhileAnotherIsPendingDoesNotTakeTheTimeout(t *testing.T) {
+	rec, br, seed := threeStepFlowWalk(t, []wire.FlowResponse{
+		waitAt(1), waitAt(2), {Reached: 0, Stopped: wire.StopStep}, waitAt(2)},
+		func(rec schedule.Record, br *scriptedBrowser) bool {
+			fs := flowSteps(rec)
+			return rec.Finding != nil && rec.Finding.Value == engine.FindingUITimedOut &&
+				br.flows == 4 && len(fs) == 2 && fs[1].Refused != ""
+		})
+	assertTheTimeoutIsOnTheStoppedStep(t, rec, br, seed, flowSteps(rec)[0])
+}

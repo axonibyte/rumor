@@ -1344,7 +1344,16 @@ func Walk(ctx context.Context, p Project, sess *wire.Session, br Browser,
 			rec.Unheard = append(rec.Unheard, u)
 		}
 		rec.Steps = append(rec.Steps, step)
-		if pend.waiting() {
+		// pendAt MOVES ONLY TO A STEP WHOSE OWN FLOW STOPPED AT A WAIT, which is
+		// what its doc above says it is. It moved whenever a flow was pending,
+		// and a flow stays pending across a draw when its resume reaches a
+		// LATER wait (resumeFlow's progress branch) -- so the step drawn after
+		// that resume took pendAt, and the next failure put the ui_timeout's
+		// verdict, FoundAt and snapshot actor on a step that never drove the
+		// flow (rook, coop r11/162; placed by fable at r11/163). A step that
+		// stops its own flow writes FlowStopped in `perform`; a resume writes it
+		// on rec.Steps[pendAt], never on the step being drawn.
+		if wire.Stop(step.FlowStopped) == wire.StopWait {
 			pendAt = len(rec.Steps) - 1
 		}
 

@@ -2258,6 +2258,18 @@ actor "". A real driver refuses that, which would have turned the finding into
 a failed walk. The actor now comes from the step the flow was pending at.
 What stays unproven is a real browser's page at a real `ui_timeout`.
 
+**"THE STEP THE FLOW WAS PENDING AT" IS THE STEP WHOSE FLOW STOPPED, NOT THE
+NEWEST.** A resume that reaches a LATER wait keeps the flow pending across a
+draw, and the walk moved its pointer to the newest step whenever a flow was
+pending, so the step drawn after that resume took it: the second failure then
+put the `ui_timeout`'s verdict, FoundAt and snapshot actor on a step that never
+drove the flow (rook, coop r11/162; placed at r11/163). The pointer now moves
+only to a step whose OWN flow stopped at a wait. A flow the page refuses
+(`stopped: step`) while another is pending does not take it either: a refusal
+is not a retry and leaves the pending flow alone. Both are held by walks in
+`tests/wire/uitimeout_snapshot_test.go`, and the first was red on the walk
+before the fix.
+
 **THE SHRINK REPLAYS THROUGH THE BROWSER, AND STOPS AT A COUNT** (issue 124's
 deliverable 4, fable's ruling at coop r9/204). The shrinker replayed through
 the adapter even under `--browser-check`, a remainder its own comment named.
