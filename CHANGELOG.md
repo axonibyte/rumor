@@ -3,6 +3,28 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.8 — 2026-12-24
+
+**An equality oracle in `tests/run` says WHAT moved** -- the reproduction arm
+compared two captured stdouts and could not name a difference it found (quill,
+coop rumor/2367; fable's call at rumor/2368).
+
+- **WHAT IT SAID BEFORE.** On failure the arm printed the exit code and stderr:
+  neither stdout, no lengths, no offset. Every red read "exited %d (want 3) or
+  changed stdout", so no verbosity flag, filter or re-run could recover more --
+  rook hit it twice on sll-driver-01 and diagnosed it only because a different
+  message happened to survive.
+- **WHAT IT SAYS NOW.** Both lengths, the first differing BYTE, and a window of
+  each side around it. Bytes and not runes: the subject is an exact-equality
+  comparison of captured output, so the unit named is the unit the oracle reads.
+  The one message also covered two conditions and could not say which had
+  fired; the exit code and the stdout are separate now.
+- **WHAT HOLDS IT.** Its own arms, which the old sentence would have failed:
+  every row requires the offset and both lengths, a separate arm drives the
+  EQUAL case so a report claiming a difference unconditionally cannot pass for a
+  diagnosis, and a third keeps the window inside the string at either edge.
+  Test-only; no shipped behavior changes.
+
 ## 0.2.7 — 2026-12-24
 
 **A pending flow with no stopped step stops the walk by name instead of
