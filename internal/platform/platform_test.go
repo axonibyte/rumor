@@ -1021,3 +1021,38 @@ func TestShrinkCandidatesDefaultsAndRefusesUnderOne(t *testing.T) {
 		}
 	}
 }
+
+// [store] (R13 d2): ABSENT IS NIL, DECLARED IS READ, AND A SECRET IN THE FILE
+// IS REFUSED. The presence row is the accepted table, so a parser that refused
+// every [store] could not pass the refusal rows by being strict.
+func TestTheStoreTableNamesAVariableAndNeverTheDSN(t *testing.T) {
+	if p := Parse(wellFormed()); !p.OK() || p.Platform.Store != nil {
+		t.Fatalf("no [store]: OK=%v Store=%v, want accepted and nil", p.OK(), p.Platform.Store)
+	}
+	doc := wellFormed()
+	doc["store"] = map[string]any{"driver": "postgres", "dsn_env": "RUMOR_STORE_DSN"}
+	rep := Parse(doc)
+	if !rep.OK() || rep.Platform.Store == nil ||
+		*rep.Platform.Store != (Store{Driver: "postgres", DSNEnv: "RUMOR_STORE_DSN"}) {
+		t.Fatalf("a well-formed [store] read %+v (refusals %v)", rep.Platform.Store, rep.Refusals)
+	}
+	for _, c := range []struct {
+		name  string
+		store map[string]any
+		path  string
+		says  string
+	}{
+		{"an unknown driver", map[string]any{"driver": "mysql", "dsn_env": "X"}, "store.driver", "not a store this build reads"},
+		{"a DSN where its variable's name belongs",
+			map[string]any{"driver": "postgres", "dsn_env": "postgres://u:pw@h:5432/db"}, "store.dsn_env", "not the DSN itself"},
+		{"no driver", map[string]any{"dsn_env": "X"}, "store.driver", "missing"},
+		{"no dsn_env", map[string]any{"driver": "sqlite"}, "store.dsn_env", "missing"},
+	} {
+		doc := wellFormed()
+		doc["store"] = c.store
+		rep := Parse(doc)
+		if rep.OK() || !names(rep.Refusals, c.path, c.says) {
+			t.Fatalf("%s: OK=%v refusals %v, want %s refused saying %q", c.name, rep.OK(), rep.Refusals, c.path, c.says)
+		}
+	}
+}

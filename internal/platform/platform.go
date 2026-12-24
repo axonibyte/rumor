@@ -22,6 +22,7 @@ package platform
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -44,7 +45,26 @@ type Platform struct {
 	Profiles   map[string]Profile
 	Rollback   []Rollback
 	Thresholds map[string]any
+	// Store is the project's own store, which a `direct` observation with a
+	// declared `[observation.query]` reads (R13 d2). nil when undeclared:
+	// every such observation is then the adapter's, as before.
+	Store *Store
 }
+
+// Store names the project's store: which driver, and the VARIABLE that holds
+// its DSN. THE DSN ITSELF IS NEVER HERE, for [adapter].env's reason -- a
+// platform's secrets stay out of this file -- and so d2's credential arm has a
+// tree to assert about: a name in the file, the secret in the environment.
+type Store struct {
+	Driver string
+	DSNEnv string
+}
+
+// StoreDrivers is the closed set [store].driver may name. It is duplicated in
+// internal/store, which carries the drivers, deliberately: this package must
+// not import database drivers to parse a file, and a test holds the two lists
+// to each other.
+var StoreDrivers = []string{"sqlite", "postgres"}
 
 // Adapter is the argv the engine spawns, and the two optional parts of that
 // spawn. Env holds variable NAMES passed through, so a platform's secrets stay
@@ -507,6 +527,23 @@ func Parse(doc map[string]any) Report {
 			}
 		}
 		a.Done()
+	}
+
+	if st, ok := r.Table("store", false); ok {
+		p.Store = &Store{Driver: st.Str("driver", true), DSNEnv: st.Str("dsn_env", true)}
+		if p.Store.Driver != "" && !slices.Contains(StoreDrivers, p.Store.Driver) {
+			st.Refuse("driver", fmt.Sprintf("%q is not a store this build reads; it reads %s",
+				p.Store.Driver, strings.Join(StoreDrivers, " and ")))
+		}
+		// A DSN WRITTEN IN PLACE OF ITS VARIABLE'S NAME IS REFUSED, which is
+		// the half a name-only field cannot see by itself: "postgres://u:pw@h"
+		// is a valid string and would sit in the tree as the secret the field
+		// exists to keep out of it.
+		if strings.Contains(p.Store.DSNEnv, "://") || strings.ContainsAny(p.Store.DSNEnv, "@=/ ") {
+			st.Refuse("dsn_env", "names the VARIABLE holding the DSN, not the DSN itself: a "+
+				"connection string here would put the store's secret in the tree")
+		}
+		st.Done()
 	}
 
 	for _, m := range r.Tables("venire") {

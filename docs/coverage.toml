@@ -563,6 +563,15 @@ path = "internal/platform/*.go"
 docs = ["docs/contract.md"]
 
 [[entry]]
+# R13 d2's DRIVER: the engine's own read of a project's store, for a `direct`
+# observation that declares `[observation.query]`. Mapped to contract.md
+# because `[store]` is that document's platform.toml row and the three answers
+# and two refusals are the reading a statute receives; no cli.md entry, since
+# it has no verb of its own and `run` opens it.
+path = "internal/store/*.go"
+docs = ["docs/contract.md"]
+
+[[entry]]
 # The agreement oracle: it reads docs/contract.md's field tables and package
 # wire's schema and requires one answer. contract.md because that is the
 # document it holds the code to, and the testing methodology because what it
