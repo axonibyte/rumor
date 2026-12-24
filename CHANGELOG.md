@@ -3,6 +3,20 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.7 — 2026-12-24
+
+**A pending flow with no stopped step stops the walk by name instead of
+panicking** -- the follow-up to 0.2.6 (quill, coop rumor/2354).
+
+- **THE GUARD.** Since 0.2.6 the resume is guarded by "a flow is pending" and
+  the pointer to the stopped step by "this step's own flow stopped at a wait".
+  They agree, because one site makes a flow pending and records its stop
+  together; if they ever disagreed the walk indexed a step that does not exist.
+  It now stops with an error naming both.
+- **WHAT HOLDS IT.** No walk reaches the disagreement, so a unit cell hands the
+  guard the disagreeing state and requires both predicates named; the call site
+  is held by structure, which the code says rather than implies.
+
 ## 0.2.6 — 2026-12-23
 
 **A `ui_timeout` after a resume that got further lands on the step whose flow
