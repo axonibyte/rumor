@@ -25,6 +25,7 @@ import (
 	"forge.axonibyte.com/axonibyte/rumor/internal/schedule"
 	"forge.axonibyte.com/axonibyte/rumor/internal/shrink"
 	"forge.axonibyte.com/axonibyte/rumor/internal/stage"
+	"forge.axonibyte.com/axonibyte/rumor/internal/store"
 	"forge.axonibyte.com/axonibyte/rumor/internal/wire"
 
 	// THE ONE SHIPPED ROLLBACK PROVIDER, imported for its registration.
@@ -428,6 +429,28 @@ func runProject(dir string, seed uint64, haveSeed bool, steps int, profile strin
 		if g.full {
 			browser.Recorder, browser.Transcript = g.stamps, g.transcript
 		}
+	}
+
+	// THE STORE IS OPENED ONCE, BEFORE ANY STAGE (R13 d2), so a store that
+	// cannot be reached is a could-not-run before the first step rather than a
+	// fault at the first direct read. The DSN comes from the VARIABLE
+	// [store].dsn_env names and never from the tree; neither the DSN nor the
+	// variable's value is printed, because an error is what reaches a
+	// transcript.
+	if st := prep.Platform.Store; st != nil {
+		dsn := os.Getenv(st.DSNEnv)
+		if dsn == "" {
+			_, _ = fmt.Fprintf(stderr, "run: could not run: platform.toml's [store] names %s for "+
+				"its DSN, and %s is unset or empty\n", st.DSNEnv, st.DSNEnv)
+			return 2
+		}
+		opened, serr := store.Open(ctx, st.Driver, dsn)
+		if serr != nil {
+			_, _ = fmt.Fprintf(stderr, "run: could not run: %v\n", serr)
+			return 2
+		}
+		defer func() { _ = opened.Close() }()
+		browser.Store = opened
 	}
 
 	runners := map[string]func() int{

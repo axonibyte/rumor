@@ -1049,6 +1049,7 @@ func Walk(ctx context.Context, p Project, sess *wire.Session, br Browser,
 	// Nothing in between gets to substitute a host: there is no parameter here
 	// to put one in.
 	sessions.UseBrowser(br.Driver, sess.Described().Base)
+	sessions.store = br.Store
 	if j, ok := br.Recorder.(Judger); ok {
 		sessions.judger = j
 	}
@@ -2086,6 +2087,27 @@ func observeOne(ctx context.Context, statute string, sess *wire.Session, session
 		// and a count that skipped it would report fewer readings than the walk
 		// took.
 		sessions.noteBrowserRead()
+	} else if decl.Source == wire.SourceDirect && decl.Query != nil {
+		// THE ENGINE READS THE STORE ITSELF for a direct observation that
+		// declares its statement (R13 d2), and never asks the adapter: the
+		// wire carries the observation's name and nothing else, so an adapter
+		// cannot tell this project from one without a query table.
+		//
+		// A DECLARED STATEMENT WITH NO STORE IS REFUSED, not passed to the
+		// adapter: the adapter would be asked a name the project told the
+		// engine to answer itself, and a reading from the wrong oracle would
+		// pass for the right one.
+		if sessions.store == nil {
+			return engine.Finding{}, nil, false, fmt.Errorf("observing %s (direct) %s: it declares "+
+				"[observation.query] and platform.toml declares no [store], so there is no store "+
+				"to read it from", decl.Name, when)
+		}
+		v, miss, serr := sessions.store.Read(ctx, decl.Name, *decl.Query, args)
+		if serr != nil {
+			return engine.Finding{}, nil, false, fmt.Errorf("observing %s (direct, the store) %s: %w",
+				decl.Name, when, serr)
+		}
+		observed, unservable = v, miss
 	} else {
 		resp, err := sess.Observe(wire.ObserveRequest{
 			Query: decl.Name, Source: decl.Source, Token: token, Args: args,

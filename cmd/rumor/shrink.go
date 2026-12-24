@@ -251,7 +251,7 @@ func shrinkFound(ctx context.Context, dir string, prep platform.Report, p schedu
 			// remainder this comment used to name (124 d4): the zero Browser
 			// replays through the adapter, as every run without one always
 			// has. No snapshots: a candidate is not a finding a reader keeps.
-			f, ran, open, rerr := schedule.Replay(c, proj, s, schedule.Browser{Driver: br.Driver},
+			f, ran, open, rerr := schedule.Replay(c, proj, s, schedule.Browser{Driver: br.Driver, Store: br.Store},
 				seed, 1, steps, without)
 			if rerr != nil {
 				return shrink.Candidate{Steps: ran, PendingOpen: open}, rerr
@@ -340,7 +340,7 @@ func diagnoseShrunk(ctx context.Context, dir string, p schedule.Project, probes 
 				attach()
 				defer detach()
 				r, rerr := schedule.ReplayRecord(c, proj, s, schedule.Browser{Driver: br.Driver,
-					Recorder: stamper, Transcript: tr}, seed, 1, res.Reduction.Steps, res.Kinds.Removed)
+					Recorder: stamper, Transcript: tr, Store: br.Store}, seed, 1, res.Reduction.Steps, res.Kinds.Removed)
 				final = r
 				if rerr != nil || r.Finding == nil {
 					return shrink.Candidate{Steps: r.Steps, PendingOpen: r.PendingOpen}, rerr

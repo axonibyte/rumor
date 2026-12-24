@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 
+	"forge.axonibyte.com/axonibyte/rumor/internal/bindings"
 	"forge.axonibyte.com/axonibyte/rumor/internal/wire"
 )
 
@@ -48,6 +49,10 @@ type Sessions struct {
 
 	sess *wire.Session
 	held map[sessionKey]string
+
+	// store is the walk's read of the project's store, nil when none is
+	// declared (Browser.Store).
+	store StoreReader
 
 	// browser is the live browser a browser-context flow is driven through,
 	// and base is the system's address that a `navigate` step resolves against.
@@ -366,6 +371,28 @@ type Browser struct {
 	// session (wire.Session.Transcribe), or nil; the walk stamps it with the
 	// step and actor before each step acts, which the session cannot know.
 	Transcript *wire.Transcript
+
+	// Store is the project's own store, opened by the caller from
+	// platform.toml's [store] (R13 d2), or nil. A `direct` observation that
+	// declares `[observation.query]` is read from it by the ENGINE instead of
+	// asked of the adapter, so the wire does not move.
+	//
+	// IT RIDES HERE AND NOT ON Project, for the reason the browser does: a
+	// live connection is not read from a project's documents. And here rather
+	// than as a new Walk parameter because this struct is already the walk's
+	// LIVE ATTACHMENTS and not only the browser's -- Transcript is the
+	// adapter session's, not the browser's. The name is narrower than the
+	// struct; that is a rename worth doing once, not a reason for a second
+	// struct.
+	Store StoreReader
+}
+
+// StoreReader is the walk's read of a project's store: one statement, its
+// bound arguments, and the reading -- value, or missing when no row answered.
+// It is an interface so this package carries no database driver
+// (internal/store implements it).
+type StoreReader interface {
+	Read(ctx context.Context, name string, q bindings.QuerySpec, args map[string]any) (value any, missing bool, err error)
 }
 
 // Stamper is the half of a browser.Recorder the walk uses.
