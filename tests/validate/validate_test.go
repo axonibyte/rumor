@@ -448,6 +448,92 @@ func TestArm22SkipsRatherThanPassesWithTheStageOff(t *testing.T) {
 	}
 }
 
+// R13 d2, ARM 1 END TO END: a malformed `[[observation.query]]` reaches
+// `rumor validate` as a refusal that names the fault, and not as a pass.
+//
+// WHY THIS IS NOT A FIXTURE UNDER fixtures/. That directory's convention is
+// one directory per NUMBERED arm (`<arm>-<slug>`), asserted by
+// TestTheFixturesAreAllPresent and counted by wantFixtures. A malformed query
+// is not a numbered arm: the parser refuses it, and validate carries the
+// parser's refusals through as the `bindings-refused` vacuity
+// (internal/validate/validate.go, "THE PARSER'S REFUSALS ARE THE PROJECT'S").
+// Adding a numbered arm for it would claim a check the engine does not perform
+// and would move a count the room gates on, so this drives the real path
+// instead -- the twin-copy idiom of TestArm22SkipsRatherThanPassesWithTheStageOff.
+//
+// WHAT IT BUYS OVER internal/bindings' OWN TABLE: that table proves Parse
+// refuses. This proves the refusal SURVIVES THE JOURNEY to the command a
+// writer actually runs, with its wording intact. The two are not the same
+// claim, and this project has shipped a refusal that nothing performed before.
+func TestAMalformedDirectQueryReachesValidateWithItsReasonIntact(t *testing.T) {
+	twin := filepath.Join("..", "..", "examples", "twin")
+
+	// THE CONTROL FIRST: the untouched twin passes. Without it, a refusal
+	// below could be anything about the copy rather than about the query.
+	if rep := validate.Run(twin); !rep.OK() {
+		t.Fatalf("the untouched twin does not pass, so nothing below is attributable: %v %v",
+			rep.Refusals, rep.CouldNotRun)
+	}
+
+	for _, tc := range []struct {
+		name, query, want string
+	}{
+		{
+			"a placeholder inside a string literal",
+			"[observation.query]\nsql = \"select count(*) from docs where id = '{doc}'\"\nreturns = \"number\"\n",
+			"stands alone and is BOUND",
+		},
+		{
+			"a placeholder the observation does not supply",
+			"[observation.query]\nsql = \"select count(*) from docs where id = {nope}\"\nreturns = \"number\"\n",
+			"does not supply",
+		},
+		{
+			"an answer whose kind is not declared",
+			"[observation.query]\nsql = \"select count(*) from docs\"\n",
+			"sniffed rather than declared",
+		},
+	} {
+		dir := filepath.Join(t.TempDir(), "twin")
+		if out, err := exec.Command("cp", "-r", twin, dir).CombinedOutput(); err != nil {
+			t.Fatalf("%s: copying the twin: %v %s", tc.name, err, out)
+		}
+		path := filepath.Join(dir, "bindings.toml")
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		// The twin's one direct observation, which this appends a query to.
+		// Asserted rather than assumed: if the twin stops declaring it, this
+		// test must fail loudly rather than quietly test an empty edit.
+		const marker = "component = \"doc_store\"\n"
+		if !strings.Contains(string(raw), marker) {
+			t.Fatalf("%s: %s no longer declares %q, so this test edits nothing",
+				tc.name, path, strings.TrimSpace(marker))
+		}
+		edited := strings.Replace(string(raw), marker,
+			marker+"args = [\"doc\"]\n"+tc.query, 1)
+		if err := os.WriteFile(path, []byte(edited), 0o644); err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+
+		rep := validate.Run(dir)
+		if rep.OK() {
+			t.Errorf("%s: validate PASSED a project whose query cannot be honoured", tc.name)
+			continue
+		}
+		var all []string
+		for _, r := range rep.Refusals {
+			all = append(all, r.Detail)
+		}
+		joined := strings.Join(all, " | ")
+		if !strings.Contains(joined, tc.want) {
+			t.Errorf("%s: the refusal does not say %q, so a writer is told it is wrong "+
+				"without being told why: %s", tc.name, tc.want, joined)
+		}
+	}
+}
+
 // TestEveryFixtureTripsExactlyItsOwnArm is fable's invariant over the eighteen
 // (coop breakout-r4/6): a fixture tripping two arms shows neither.
 func TestEveryFixtureTripsExactlyItsOwnArm(t *testing.T) {
