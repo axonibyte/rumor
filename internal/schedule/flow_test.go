@@ -136,3 +136,34 @@ func TestTheUITimeoutFindingNamesWhatAReaderNeeds(t *testing.T) {
 		t.Errorf("the reason carries a formatting fault: %q", f.Overlay.Reason)
 	}
 }
+
+// A PENDING FLOW WITH NO STOPPED STEP IS A SENTENCE, NOT A PANIC (quill, coop
+// rumor/2354). resumeTarget is the only path from "a flow is pending" to the
+// record a resume updates, and the state it refuses cannot be produced by a
+// walk -- see its doc -- so this cell hands it the disagreeing state directly:
+// no step recorded (-1), and an index past the record. Both must refuse naming
+// both predicates. The PRESENCE PARTNER is the in-range index, which must come
+// back unchanged, so a function that refuses everything cannot pass.
+func TestAPendingFlowWithNoStoppedStepIsRefusedByName(t *testing.T) {
+	for _, c := range []struct {
+		name          string
+		pendAt, steps int
+	}{
+		{"no step recorded stopping it", -1, 3},
+		{"an index past the record", 3, 3},
+	} {
+		_, err := resumeTarget(c.pendAt, c.steps)
+		if err == nil {
+			t.Fatalf("%s: resumeTarget(%d, %d) returned no error, so the walk would index rec.Steps[%d]",
+				c.name, c.pendAt, c.steps, c.pendAt)
+		}
+		for _, want := range []string{"a flow is pending", "own flow stopped at a wait"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Fatalf("%s: the error %q does not name the predicate %q", c.name, err, want)
+			}
+		}
+	}
+	if at, err := resumeTarget(2, 3); err != nil || at != 2 {
+		t.Fatalf("resumeTarget(2, 3) = %d, %v: an in-range stopped step must come back unchanged", at, err)
+	}
+}

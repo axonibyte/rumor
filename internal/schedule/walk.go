@@ -1132,6 +1132,11 @@ func Walk(ctx context.Context, p Project, sess *wire.Session, br Browser,
 		// `quiesce_timeout` do, and `stopsTheWalk` carries the word so no path
 		// walks past it.
 		if pend.waiting() {
+			at, terr := resumeTarget(pendAt, len(rec.Steps))
+			if terr != nil {
+				return rec, fmt.Errorf("schedule: step %d: %w", n, terr)
+			}
+			pendAt = at
 			found, timedOut, rerr := resumeFlow(ctx, sess, sessions, l, &pend, &rec.Steps[pendAt])
 			if rerr != nil {
 				return rec, fmt.Errorf("schedule: step %d: %w", n, rerr)
@@ -2773,6 +2778,30 @@ func resumeFlow(ctx context.Context, sess *wire.Session, sessions *Sessions,
 		return engine.Finding{}, false, nil
 	}
 	return engine.Finding{}, false, appendClaim(l, a, done, step)
+}
+
+// resumeTarget is the step a pending flow's resume updates, or an error that
+// names why there is none. The read that calls it is guarded by "a flow is
+// pending" and the write that sets pendAt by "this step's own flow stopped at a
+// wait"; before R11's pendAt head those were one predicate, and now they are two
+// that must agree (quill, coop rumor/2354). They agree because the one site that
+// makes a flow pending -- perform's StopWait branch -- also records the stop on
+// the step it drives. If they ever disagree, the walk had panicked on
+// rec.Steps[-1]; it now stops with a sentence that names both predicates.
+//
+// NO WALK REACHES THE ERROR, and that is the claim, not a gap in the arms: the
+// disagreement needs a pending flow that no step recorded stopping, which
+// perform cannot produce. So the sentence is held by a unit cell that hands this
+// function the disagreeing state, and the call site is held by structure -- the
+// resume block indexes through what this returns.
+func resumeTarget(pendAt, steps int) (int, error) {
+	if pendAt < 0 || pendAt >= steps {
+		return 0, fmt.Errorf("a flow is pending but no recorded step stopped it "+
+			"(pendAt %d of %d step(s)): the walk's two predicates disagree -- "+
+			"\"a flow is pending\" (the resume's guard) and "+
+			"\"this step's own flow stopped at a wait\" (what sets pendAt)", pendAt, steps)
+	}
+	return pendAt, nil
 }
 
 // pendingFlow is a browser-context flow that stopped short and is waiting to be

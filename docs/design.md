@@ -2268,7 +2268,12 @@ only to a step whose OWN flow stopped at a wait. A flow the page refuses
 (`stopped: step`) while another is pending does not take it either: a refusal
 is not a retry and leaves the pending flow alone. Both are held by walks in
 `tests/wire/uitimeout_snapshot_test.go`, and the first was red on the walk
-before the fix.
+before the fix. The resume's guard ("a flow is pending") and the pointer's
+("this step's own flow stopped at a wait") are two predicates that agree
+because one site makes a flow pending and records its stop together; if they
+ever disagree the walk stops with a sentence naming both rather than indexing
+a step that does not exist (quill, coop rumor/2354). No walk reaches that, so a
+unit cell holds the sentence.
 
 **THE SHRINK REPLAYS THROUGH THE BROWSER, AND STOPS AT A COUNT** (issue 124's
 deliverable 4, fable's ruling at coop r9/204). The shrinker replayed through
