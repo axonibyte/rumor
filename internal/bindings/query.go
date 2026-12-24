@@ -77,16 +77,22 @@ func observationQuery(o *decl.Reader, args []string) *QuerySpec {
 	if !ok {
 		return nil
 	}
+	// READ AS OPTIONAL AND REFUSED BELOW, deliberately. `Str(name, true)`
+	// refuses a missing key with "missing key" and returns ""; my own checks
+	// then refused the SAME fault a second time, so one mistake produced two
+	// refusals and sent a reader looking for a second problem. Reading these
+	// optional makes each fault refuse exactly once, with the sentence that
+	// says why.
 	q := QuerySpec{
-		SQL:     t.Str("sql", true),
-		Returns: t.Str("returns", true),
+		SQL:     t.Str("sql", false),
+		Returns: t.Str("returns", false),
 	}
 
 	// REFUSE AN EMPTY STATEMENT BY NAME rather than let it reach the driver as
 	// a query that reads nothing and answers absence -- one sentinel, two
 	// meanings, which this project has paid for before.
 	if strings.TrimSpace(q.SQL) == "" {
-		t.Refuse("sql", "a query declares the statement it asks; an empty one would read as an answer of absence")
+		t.Refuse("sql", "a query declares the statement it asks; a missing or empty one would read as an answer of absence")
 	}
 
 	switch q.Returns {

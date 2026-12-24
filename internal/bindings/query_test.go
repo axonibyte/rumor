@@ -36,13 +36,13 @@ func TestWhatCannotBeReadAsADirectQueryIsRefused(t *testing.T) {
 		name, path, want string
 		mutate           func(map[string]any)
 	}{
-		{"no statement", "observation[0].query.sql", "missing key", func(doc map[string]any) {
+		{"no statement", "observation[0].query.sql", "a query declares the statement it asks", func(doc map[string]any) {
 			direct(doc, map[string]any{"returns": "number"})
 		}},
 		{"an empty statement", "observation[0].query.sql", "would read as an answer of absence", func(doc map[string]any) {
 			direct(doc, map[string]any{"sql": "   ", "returns": "number"})
 		}},
-		{"no declared meaning", "observation[0].query.returns", "missing key", func(doc map[string]any) {
+		{"no declared meaning", "observation[0].query.returns", "declares what its answer MEANS", func(doc map[string]any) {
 			direct(doc, map[string]any{"sql": "SELECT 1"})
 		}},
 		{"a third kind of answer", "observation[0].query.returns", "reads number and text", func(doc map[string]any) {
