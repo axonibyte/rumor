@@ -35,8 +35,15 @@ func TestAShrunkDiagnosisChecksItsOwnReproduction(t *testing.T) {
 	}
 	out := t.TempDir()
 	shrunk, errb, code := run(t, append(args, "--diagnose", out)...)
-	if code != 3 || shrunk != plain {
-		t.Fatalf("the shrunk diagnosis exited %d (want 3) or changed stdout\nstderr:\n%s", code, errb)
+	if code != 3 {
+		t.Fatalf("the shrunk diagnosis exited %d, want 3\nstderr:\n%s", code, errb)
+	}
+	// SAID SEPARATELY, and the difference NAMED: the one message for both
+	// conditions could not say which had happened, and "or changed stdout"
+	// named no offset, no length and neither string (quill, coop rumor/2367).
+	if shrunk != plain {
+		t.Fatalf("the shrunk diagnosis changed stdout: %s\nstderr:\n%s",
+			diffReport("plain", "shrunk", plain, shrunk), errb)
 	}
 	if strings.Contains(errb, "the reproduction check did not run") {
 		t.Fatalf("the check did not run:\n%s", errb)
