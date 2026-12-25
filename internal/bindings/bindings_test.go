@@ -1046,6 +1046,72 @@ func TestWhatAnActionContendsOnIsCarried(t *testing.T) {
 	}
 }
 
+// HOW MANY FAN-OUTS AN ABSENCE RESTS ON IS THE PROJECT's TO DECLARE (#146).
+// `contended.fan_outs` is optional and reads 1 when absent, so every project
+// written before it contends exactly as it did; a count below one is refused
+// at the key's own path, as is a count that is not an integer, because "contend
+// it 2.5 times" is a mistake in the file and rounding would carry it into the
+// run. The stage's own test says what the count buys; this one says only that
+// the declaration survives the parse and that nonsense does not.
+func TestTheFanOutCountIsDeclaredAndReadsOneWhenAbsent(t *testing.T) {
+	doc := wellFormed()
+	acts := doc["action"].([]any)
+	acts[0].(map[string]any)["contended"] = map[string]any{
+		"limit": "create_event.capacity", "held": "store_event_count", "fan_outs": int64(5),
+	}
+	rep := Parse(doc)
+	if !rep.OK() {
+		t.Fatalf("a declared fan-out count is refused: %v", rep.Refusals)
+	}
+	if got := rep.Bindings.Actions[0].Contended.FanOuts; got != 5 {
+		t.Errorf("fan_outs = 5 parsed to %d", got)
+	}
+
+	doc = wellFormed()
+	acts = doc["action"].([]any)
+	acts[0].(map[string]any)["contended"] = map[string]any{
+		"limit": "create_event.capacity", "held": "store_event_count",
+	}
+	rep = Parse(doc)
+	if !rep.OK() {
+		t.Fatalf("a contention without a count is refused: %v", rep.Refusals)
+	}
+	if got := rep.Bindings.Actions[0].Contended.FanOuts; got != 1 {
+		t.Errorf("an absent fan_outs reads %d, want 1: a project written before the key must "+
+			"contend exactly as it did", got)
+	}
+
+	for _, c := range []struct {
+		name string
+		v    any
+	}{
+		{"zero", int64(0)},
+		{"negative", int64(-3)},
+		{"a float", 2.5},
+		{"a string", "5"},
+	} {
+		doc := wellFormed()
+		acts := doc["action"].([]any)
+		acts[0].(map[string]any)["contended"] = map[string]any{
+			"limit": "create_event.capacity", "held": "store_event_count", "fan_outs": c.v,
+		}
+		rep := Parse(doc)
+		if rep.OK() {
+			t.Errorf("%s: fan_outs = %v parsed, so the stage would be told to contend %v times", c.name, c.v, c.v)
+			continue
+		}
+		var named bool
+		for _, ref := range rep.Refusals {
+			if strings.Contains(ref.Error(), "contended.fan_outs") {
+				named = true
+			}
+		}
+		if !named {
+			t.Errorf("%s: the refusal does not name contended.fan_outs: %v", c.name, rep.Refusals)
+		}
+	}
+}
+
 // HALF A SUBJECT IS REFUSED AT THE KEY's OWN PATH. An action saying it contends
 // without saying where its limit is read has declared something a stage cannot
 // judge: an overfill is a comparison against a limit, and a limit it cannot

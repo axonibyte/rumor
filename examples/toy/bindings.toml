@@ -120,7 +120,13 @@ response = { status = 200 }
 # `held` IS THE DECLARED QUERY for what the system holds: the `direct`
 # observation whose own comment says an oracle reading the same field could not
 # disagree with it.
-contended = { limit = "create_event.capacity", held = "store_event_count" }
+# AND HOW MANY FAN-OUTS AN ABSENCE RESTS ON (#146): the capacity race is
+# INTERMITTENT -- 25ms between the check and the insert -- and one fan-out can
+# miss it (CI 878/890 did, with the two requests overlapping by 28.8ms). Five
+# fresh worlds before "no overfill" is the count this toy declares; the stage
+# stops at the first finding, so a run that finds the race on its first fan-out
+# costs nothing more than before.
+contended = { limit = "create_event.capacity", held = "store_event_count", fan_outs = 5 }
 
   # THE HANDLE KIND, never a run's handle: the walk picks WHICH event this
   # actor knows of, and `event` is created by create_event above.

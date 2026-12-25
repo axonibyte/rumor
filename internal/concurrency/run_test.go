@@ -269,3 +269,98 @@ func TestAnAbsenceCarriesTheNumberOfFanOutsItRestsOn(t *testing.T) {
 	}
 	proof.Logf(t, "PROOF one answerable: %q", strings.TrimSpace(v.Render()))
 }
+
+// AN ANSWERABLE WORLD WITH NO FINDING IS CONTENDED AGAIN, UP TO THE DECLARED
+// COUNT (#146). The red that filed the issue was not a missed overlap: the
+// fan-out overlapped by 28.8ms and the toy's 25ms check-then-act did not fire
+// that once, which is what an intermittent race IS. One fan-out cannot be asked
+// to find such a race every run, and the stage's own text says the number of
+// fan-outs an absence needs is not derivable from the declarations -- so the
+// project declares it. The fake here is a contender whose race fires only on
+// its k-th overlapping pair: with fan_outs = 1 the stage reports an absence off
+// one fan-out; with fan_outs >= k it finds the overfill and stops there; a
+// vacuous world is never repeated, because a precondition that barred the
+// fan-out once bars it again. The mutant that ignores the count -- the loop
+// running every world exactly once -- is the first cell's `want 3 tries` read
+// as 1.
+func TestAnAbsenceIsContendedAgainUpToTheDeclaredCount(t *testing.T) {
+	clean := Try{Overlapped: true, Contention: Contention{Action: "join_event", Limit: 1,
+		Before: 0, Accepted: 1, Observed: 1, Width: 2}}
+	found := Try{Overlapped: true, Contention: Contention{Action: "join_event", Limit: 1,
+		Before: 0, Accepted: 2, Observed: 2, Width: 2}}
+	vacuous := Try{Overlapped: true, Contention: Contention{Action: "join_event", Limit: 1,
+		Before: 0, Accepted: 0, Observed: 0, Width: 2}}
+	if found.Contention.Finding() == "" || clean.Contention.Finding() != "" || vacuous.Contention.Vacuous() == "" {
+		t.Fatal("the three cells do not read as a finding, an absence and a vacuity, so this arm proves nothing")
+	}
+	// racesOn is a system whose race fires on its k-th overlapping pair in a
+	// given world and on no earlier one.
+	racesOn := func(k int) func(choice) (Try, error) {
+		n := 0
+		return func(choice) (Try, error) {
+			n++
+			if n == k {
+				return found, nil
+			}
+			return clean, nil
+		}
+	}
+	world := choice{"join_event": {"visible_to": "all"}}
+	for _, c := range []struct {
+		name    string
+		fanOuts int
+		k       int
+		tries   int
+		finding bool
+	}{
+		{"one fan-out misses a race that fires third", 1, 3, 1, false},
+		{"three fan-outs reach it and stop there", 3, 3, 3, true},
+		{"five fan-outs stop at the third, the finding ends the sweep", 5, 3, 3, true},
+		{"a race that never fires is contended the declared number of times", 4, 99, 4, false},
+	} {
+		tries, err := contendTries([]choice{world}, c.fanOuts, racesOn(c.k))
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		v := Verdict{Subject: "join_event", Tries: tries}
+		if len(tries) != c.tries {
+			t.Errorf("%s: %d tries, want %d", c.name, len(tries), c.tries)
+		}
+		if (v.Finding() != "") != c.finding {
+			t.Errorf("%s: finding %q, want a finding: %v", c.name, v.Finding(), c.finding)
+		}
+		if !c.finding && v.Answerable() != c.tries {
+			t.Errorf("%s: the absence rests on %d answerable fan-out(s), want %d on its line", c.name, v.Answerable(), c.tries)
+		}
+	}
+	// A VACUOUS WORLD IS NOT REPEATED: the count buys more looks at a race, not
+	// more looks at a precondition that bars the fan-out.
+	calls := 0
+	tries, err := contendTries([]choice{world, world}, 5, func(choice) (Try, error) {
+		calls++
+		return vacuous, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 2 || len(tries) != 2 {
+		t.Errorf("two vacuous worlds under fan_outs = 5 were contended %d time(s), want 2: once each", calls)
+	}
+	// AND THE SWEEP STILL MOVES ON FROM A CLEAN WORLD TO THE NEXT after the count is
+	// spent, so a declared second world is reached.
+	seen := 0
+	tries, err = contendTries([]choice{world, {"join_event": {"visible_to": "members"}}}, 2,
+		func(c choice) (Try, error) {
+			if c["join_event"]["visible_to"] == "members" {
+				seen++
+			}
+			return clean, nil
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if seen != 2 || len(tries) != 4 {
+		t.Errorf("the second world was contended %d time(s) in %d tries, want 2 in 4", seen, len(tries))
+	}
+	proof.Logf(t, "PROOF fan_outs=1 misses a third-pair race; fan_outs=3 finds it; vacuous worlds are not repeated")
+}

@@ -530,6 +530,19 @@ type Contended struct {
 	// it is the right oracle -- "computed from the attendee list ... an oracle
 	// that read the same field could not disagree with it".
 	Held string
+	// FanOuts is how many fresh worlds the stage contends before it reports
+	// "no overfill" on an answerable one (#146): `fan_outs`, an integer of at
+	// least 1, read as 1 when absent so a project written before the key
+	// contends exactly as it did.
+	//
+	// DECLARED BECAUSE THE STAGE CANNOT DERIVE IT. An intermittent race misses
+	// its own window sometimes -- the toy's 25ms check-then-act did on CI with
+	// the two requests overlapping by 28.8ms -- and how often is a fact about
+	// the system, which the project knows and nothing else in the file
+	// carries. A finding still ends the sweep at once, and a vacuous world is
+	// never repeated: the count buys more looks at a race, not more looks at a
+	// precondition that bars the fan-out.
+	FanOuts int
 }
 
 type Step struct {
@@ -749,8 +762,27 @@ func Parse(doc map[string]any) Report {
 		// own path, which is where an author looks.
 		if t, ok := a.Table("contended", false); ok {
 			action.Contended = Contended{
-				Limit: t.Str("limit", true),
-				Held:  t.Str("held", true),
+				Limit:   t.Str("limit", true),
+				Held:    t.Str("held", true),
+				FanOuts: 1,
+			}
+			// `fan_outs` IS OPTIONAL AND READS 1 WHEN ABSENT (#146). Int
+			// refuses a non-integer at the key's own path; a count below one
+			// is refused here for the same reason a float is: "contend it
+			// zero times" is a mistake in the file, and carrying it into the
+			// run would make the stage report an absence it never sampled.
+			if t.Has("fan_outs") {
+				before := len(t.Refusals())
+				n := t.Int("fan_outs", false)
+				switch {
+				case len(t.Refusals()) > before:
+					// Int refused the shape at the key's own path; one refusal
+					// per mistake, so nothing is added here
+				case n < 1:
+					t.Refuse("fan_outs", fmt.Sprintf("%d: the number of fan-outs an absence rests on must be at least 1", n))
+				default:
+					action.Contended.FanOuts = n
+				}
 			}
 			t.Done()
 		}

@@ -288,7 +288,7 @@ func contend(b bindings.Bindings, sub Subject, host *wire.Session,
 			"room before the sweep released anything", sub.Action.Name)
 	}
 
-	for _, c := range sweep(chain.Once, sub, w.limit) {
+	tries, terr := contendTries(sweep(chain.Once, sub, w.limit), sub.FanOuts, func(c choice) (Try, error) {
 		// THE WORLD IS BUILT FRESH FOR EVERY TRY, which is what makes the
 		// sweep sound rather than a retry: each try creates its own subject to
 		// contend, so a vacuous one leaves nothing behind for the next -- the
@@ -302,43 +302,25 @@ func contend(b bindings.Bindings, sub Subject, host *wire.Session,
 		full := w.Trace(chain, c, hostActor)
 		t, fanned, refused, rerr := w.run(full[len(boot):])
 		if rerr != nil {
-			return v, rerr
+			return t, rerr
 		}
 		if refused != "" {
-			return v, fmt.Errorf("building the world for %s: %s", sub.Action.Name, refused)
+			return t, fmt.Errorf("building the world for %s: %s", sub.Action.Name, refused)
 		}
 		if !fanned {
-			return v, fmt.Errorf("the trace built for %s holds no fan-out step, so this try "+
+			return t, fmt.Errorf("the trace built for %s holds no fan-out step, so this try "+
 				"contended nothing", sub.Action.Name)
 		}
 		t.Choices = c.render()
 		t.Steps = full
-		v.Tries = append(v.Tries, t)
-		// A FINDING STOPS THE SWEEP AND AN ABSENCE DOES NOT, which is rook's
-		// finding at coop r8/74 taken, and it is the asymmetry between the two
-		// claims rather than a preference.
-		//
-		// A FOUND OVERFILL NEEDS ONE WITNESS: the system held more than its own
-		// limit allows, once, and no further sampling makes that less true.
-		//
-		// AN ABSENCE NEEDS AS MANY AS THERE ARE. "No overfill" was reported off
-		// ONE answerable fan-out, and rook drove what that costs: with the
-		// toy's re-check restored four times in five -- an INTERMITTENT race --
-		// the stage answered `no overfill: join_event held its own limit under
-		// 2 overlapping request(s)`, rc 0, with try 3 overlapping by 28.8ms so
-		// togetherness held. A race that missed its window read exactly like a
-		// system that has none. The k-of-n gate does not help: it guards the
-		// SHRINK of a race already found, not the finding of one.
-		//
-		// SO EVERY DECLARED WORLD IS CONTENDED WHEN NOTHING IS FOUND, and the
-		// count of answerable fan-outs is carried into the verdict's line. What
-		// this does NOT do is choose a number: how many fan-outs an absence
-		// needs is not derivable from anything a project declares, so the stage
-		// samples what the declarations give it and SAYS how many that was. One
-		// is still one, and the line says so instead of implying a verdict.
-		if t.Contention.Finding() != "" {
-			return v, nil
-		}
+		return t, nil
+	})
+	v.Tries = tries
+	if terr != nil {
+		return v, terr
+	}
+	if v.Finding() != "" {
+		return v, nil
 	}
 
 	// AN ANSWERABLE TRY MEANS THE SWEEP RAN OUT OF WORLDS WITH NO OVERFILL,
@@ -387,6 +369,53 @@ func (c choice) render() []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// contendTries runs the sweep: every declared world in order, each contended
+// by `try` on a fresh world, and the tries in the order they ran.
+//
+// A FINDING STOPS THE SWEEP AND AN ABSENCE DOES NOT, which is rook's finding
+// at coop r8/74 taken, and it is the asymmetry between the two claims rather
+// than a preference. A FOUND OVERFILL NEEDS ONE WITNESS: the system held more
+// than its own limit allows, once, and no further sampling makes that less
+// true. AN ABSENCE NEEDS AS MANY AS THERE ARE: "no overfill" was once reported
+// off ONE answerable fan-out, and rook drove what that costs -- with the toy's
+// re-check restored four times in five, an INTERMITTENT race, the stage
+// answered `no overfill` at rc 0 with try 3 overlapping by 28.8ms, so
+// togetherness held and the race simply missed its window. A race that missed
+// its window read exactly like a system that has none.
+//
+// SO AN ANSWERABLE WORLD WITH NO FINDING IS CONTENDED AGAIN, FRESH, UP TO THE
+// COUNT THE PROJECT DECLARES (#146, `contended.fan_outs`; 1 when none is
+// declared, which is what every project did before the key). The count is the
+// project's because the stage cannot derive it: how often a race misses its
+// own window is a fact about the system. The verdict's line carries how many
+// fan-outs the absence rested on, so `in 1` and `in 5` read as the different
+// claims they are. A VACUOUS WORLD IS NOT REPEATED: a precondition that barred
+// the fan-out once bars it again, and the count buys looks at a race, not at a
+// precondition. An error from `try` stops everything and travels with the
+// tries so far, as before.
+func contendTries(worlds []choice, fanOuts int, try func(choice) (Try, error)) ([]Try, error) {
+	if fanOuts < 1 {
+		fanOuts = 1
+	}
+	var tries []Try
+	for _, c := range worlds {
+		for n := 0; n < fanOuts; n++ {
+			t, err := try(c)
+			if err != nil {
+				return tries, err
+			}
+			tries = append(tries, t)
+			if t.Contention.Finding() != "" {
+				return tries, nil
+			}
+			if t.Contention.Vacuous() != "" {
+				break
+			}
+		}
+	}
+	return tries, nil
 }
 
 // sweep is the worlds the stage will try, in order: the first declared value of

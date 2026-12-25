@@ -2606,9 +2606,21 @@ NOT do is choose a number: how many fan-outs an absence needs is not derivable
 from anything a project declares, and inventing one would be a constant nobody
 measured. The stage samples what the declarations give it and SAYS how many that
 was — `no overfill in 1 answerable fan-out(s)` is a weaker sentence than `in 4`,
-and a reader can now tell them apart. Separating "this system has no race" from
-"its race did not fire this time" needs more than the declarations carry, and
-that remains open.
+and a reader can now tell them apart.
+
+**AND THE NUMBER IS THE PROJECT's TO DECLARE** (#146). Separating "this system
+has no race" from "its race did not fire this time" needs more than the
+declarations carried, so the declaration grew: `contended.fan_outs` is how many
+fresh worlds the stage contends before it reports an absence on an answerable
+one, read as 1 when absent. A finding still ends the sweep at once, and a vacuous
+world is never repeated, because the count buys more looks at a race and not
+more looks at a precondition that bars the fan-out. The arm that filed the
+issue was asking one fan-out to find an intermittent race every run -- CI 878
+and 890 overlapped by 28.8ms and the toy's 25ms window did not fire that once --
+and the stage had read that right. A barrier in the toy was not taken: it would
+be a test hook standing in for the production path, which cmd/toy refuses by
+its own standing decision, and the count is a fact about the system the project
+knows and the stage cannot derive. examples/toy declares 5.
 
 **WHAT WAS ALREADY TAKEN IS READ BACK, NOT ASSUMED.** The stage builds each
 try's world itself, so it could have passed zero; instead it reads the held

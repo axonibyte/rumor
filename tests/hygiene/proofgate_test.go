@@ -212,7 +212,11 @@ func TestEveryProofLineGoesThroughTheHelper(t *testing.T) {
 	// 255 -> 256 is rumor#155's behavioural arm (toolchain_resolver_test.go):
 	// one PROOF line saying how many workflow resolvers it RAN under a PATH
 	// holding every name they try, and that each picked the declared one.
-	const sitesInTrackedTests = 256
+	// 256 -> 257 is rumor#146's stage arm (internal/concurrency/run_test.go,
+	// TestAnAbsenceIsContendedAgainUpToTheDeclaredCount): one PROOF line
+	// saying a declared fan-out count of one misses a third-pair race, three
+	// find it, and vacuous worlds are not repeated.
+	const sitesInTrackedTests = 257
 	if sites != sitesInTrackedTests {
 		t.Errorf("%d call(s) of the helper in tracked test files, want %d: if that is "+
 			"deliberate, move the literal with it; if not, PROOF lines have been lost",

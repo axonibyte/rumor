@@ -17,6 +17,10 @@ type Subject struct {
 	LimitArg    string
 	// Held is the declared query that reads what the system holds.
 	Held string
+	// FanOuts is how many fresh worlds an answerable absence is contended
+	// over before it is reported (#146): `contended.fan_outs`, 1 when the
+	// project declared none.
+	FanOuts int
 }
 
 // Subjects is every action a project declares as contended, in a fixed order,
@@ -55,7 +59,13 @@ func Subjects(b bindings.Bindings) ([]Subject, error) {
 				"that set it, and `rumor validate` refuses this before a run",
 				a.Name, a.Contended.Limit)
 		}
-		out = append(out, Subject{Action: a, LimitAction: action, LimitArg: arg, Held: a.Contended.Held})
+		fanOuts := a.Contended.FanOuts
+		if fanOuts < 1 {
+			// the parser reads an absent key as 1 and refuses less; a Subject
+			// built by hand in a test may leave it zero, which means once
+			fanOuts = 1
+		}
+		out = append(out, Subject{Action: a, LimitAction: action, LimitArg: arg, Held: a.Contended.Held, FanOuts: fanOuts})
 	}
 	if len(out) == 0 {
 		return nil, fmt.Errorf("no action declares `contended`, so this stage has nothing to " +
