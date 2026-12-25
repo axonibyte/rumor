@@ -723,7 +723,11 @@ words, then retry that candidate once on a freshly restored world and record
 the retry whichever way it goes. A second stall stops the shrink as `COULD NOT
 RUN`, its own verdict. The fault is recognised by an error type that says it
 is the runner's (`RunnerFault`), never by matching the driver's sentence, and a
-flow that spent its own budget is not one. The retry is not counted against
+flow that spent its own budget is not one. The same test widened it once (coop
+rumor/2440): a session teardown the driver answers with a 5xx is the runner's
+too, because nothing the candidate or the product did caused it, while a 5xx
+on any other command stays unclaimed, since a page's script error can surface
+the same way. The retry is not counted against
 `shrink_candidates`, because a count that load could spend would stop one seed
 at different places on different boxes.
 

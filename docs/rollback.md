@@ -120,8 +120,8 @@ once, so there a replay and a candidate are one count; the concurrency stage's
 no budget.
 
 **THE ONE EXCEPTION IS A RETRY THE RUNNER FORCED** (issue 188). A browser
-driver call that runs out of its own request bound is the runner's fault, not
-a probe's answer. The shrinker names it, then replays that probe once more.
+driver call that runs out of its own request bound, or a session teardown the
+driver answers with a 5xx, is the runner's fault, not a probe's answer. The shrinker names it, then replays that probe once more.
 The retry restores and verifies first, like every replay, because the stalled
 attempt may have left the world part-changed. It does not pass through the
 budget's door: a stall follows the box's load, and a budget that load could

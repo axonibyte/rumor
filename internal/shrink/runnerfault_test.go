@@ -60,7 +60,7 @@ func TestARunnerFaultIsNamedThenRetriedOnceAndTheRetryIsRecorded(t *testing.T) {
 	if want := "shrink: runner fault on the 12-step candidate: POST /session/x/element ran out of THE DRIVER'S OWN REQUEST BOUND"; !strings.HasPrefix(res.Faults[0], want) {
 		t.Errorf("first fault line %q, want it to begin %q", res.Faults[0], want)
 	}
-	if want := "shrink: retried the 12-step candidate after a driver-bound fault -- the retry completed"; res.Faults[1] != want {
+	if want := "shrink: retried the 12-step candidate after a runner fault -- the retry completed"; res.Faults[1] != want {
 		t.Errorf("second fault line %q, want %q", res.Faults[1], want)
 	}
 	// THE VERDICT IS RIGHT: the retry let the shrink finish its reduction.
@@ -99,7 +99,7 @@ func TestARunnerFaultThatRecursOnItsRetryIsCouldNotRun(t *testing.T) {
 	if want := "shrink: COULD NOT RUN -- runner fault on the 12-step candidate: POST /session/x/element"; !strings.Contains(out, want) {
 		t.Errorf("render lacks %q:\n%s", want, out)
 	}
-	if !strings.Contains(out, "-- the retry stalled too") {
+	if !strings.Contains(out, "-- the retry faulted too") {
 		t.Errorf("render does not record the failed retry:\n%s", out)
 	}
 	if strings.Contains(out, "NOT REDUCED") || strings.Contains(out, "shrink: REDUCED") {

@@ -294,10 +294,10 @@ func Once(ctx context.Context, pr rollback.Provider, cp rollback.Checkpoint,
 			}
 			cand, err = replay(context.WithValue(ctx, retryKey{}, true))
 			if again, stalled := faultWords(err); stalled {
-				log.add(fmt.Sprintf("shrink: retried %s after a driver-bound fault -- the retry stalled too", name))
+				log.add(fmt.Sprintf("shrink: retried %s after a runner fault -- the retry faulted too", name))
 				return Verdict{}, &RunnerStop{Candidate: name, Words: again}
 			}
-			log.add(fmt.Sprintf("shrink: retried %s after a driver-bound fault -- the retry completed", name))
+			log.add(fmt.Sprintf("shrink: retried %s after a runner fault -- the retry completed", name))
 		}
 		if err != nil {
 			return Verdict{}, fmt.Errorf("shrink: replaying the failure on the clean world: %w", err)

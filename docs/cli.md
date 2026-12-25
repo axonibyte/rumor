@@ -862,21 +862,25 @@ its count takes.
 **A driver that stalls is the runner's fault, and the shrink names it**
 (issue 188). A browser driver call that runs out of its own request bound
 (30s) while the flow's budget still has time is not a verdict on the
-candidate. The shrink prints that first, in the driver's own words, then
+candidate. Nor is a session teardown (`DELETE /session/{id}`) the driver
+answers with a 5xx, such as "cannot kill Chrome" when the shrink resets
+sessions before a candidate. A 5xx on any other command, or a 4xx on
+teardown, is not claimed: those can be the page's doing, or a session already
+gone. The shrink prints that first, in the driver's own words, then
 replays the same candidate once more on a freshly restored world, and records
 how that went. A shrink that leaned on a retry therefore says so beside its
 report:
 
 ```
 shrink: runner fault on the 12-step candidate: POST /session/{id}/element ran out of THE DRIVER'S OWN REQUEST BOUND of 30s ...
-shrink: retried the 12-step candidate after a driver-bound fault -- the retry completed
+shrink: retried the 12-step candidate after a runner fault -- the retry completed
 ```
 
-If the retry stalls too, the shrink stops. Its verdict is `COULD NOT RUN`,
+If the retry faults too, the shrink stops. Its verdict is `COULD NOT RUN`,
 never `NOT REDUCED`, because the candidate was never judged:
 
 ```
-shrink: retried the 12-step candidate after a driver-bound fault -- the retry stalled too
+shrink: retried the 12-step candidate after a runner fault -- the retry faulted too
 shrink: COULD NOT RUN -- runner fault on the 12-step candidate: POST /session/{id}/element ran out of ...
 ```
 

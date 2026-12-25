@@ -746,6 +746,27 @@ func (e *StatusError) Error() string {
 	return fmt.Sprintf("%s %s answered %s: %s", e.Method, e.Path, e.Status, e.Body)
 }
 
+// RunnerFault reports a SESSION TEARDOWN the driver answered with a 5xx: the
+// runner's fault and not the candidate's, by the same test as the driver's own
+// bound -- nothing the candidate or the product did (rumor#188's widening,
+// fable at coop rumor/2440). The full suite caught one: "DELETE /session/<id>
+// answered 500 ... cannot kill Chrome" while a shrink reset sessions before a
+// candidate, and the shrink aborted.
+//
+// NARROW ON PURPOSE. A 5xx on any other command can be the page's doing (a
+// script error surfaces as "unknown error" too), and a 4xx on teardown means
+// the session was already gone, so neither is claimed here. Only
+// DELETE /session/<id> itself, not a sub-path such as /window, at 500 or above.
+func (e *StatusError) RunnerFault() bool {
+	return e.Method == http.MethodDelete && isSessionPath(e.Path) && e.Code >= 500
+}
+
+// isSessionPath is /session/<id> with nothing after the id.
+func isSessionPath(p string) bool {
+	id, ok := strings.CutPrefix(p, "/session/")
+	return ok && id != "" && !strings.Contains(id, "/")
+}
+
 func (d *Driver) call(ctx context.Context, method, path string, body any, out any) error {
 	var rdr *bytes.Reader
 	if body != nil {
