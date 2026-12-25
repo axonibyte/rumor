@@ -147,8 +147,8 @@ func TestEveryHeardRowIsHeardThroughARealBrowser(t *testing.T) {
 
 			if code != 3 {
 				t.Fatalf("exit %d, want 3: a `witness=%s` row's finding is a page_fault, and "+
-					"docs/cli.md's row for 3 covers a finding that did not stop the walk\n"+
-					"stdout:\n%s\nstderr:\n%s", code, platform.WitnessHeard, out, errb)
+					"docs/cli.md's row for 3 covers a finding that did not stop the walk%s\n"+
+					"stdout:\n%s\nstderr:\n%s", code, platform.WitnessHeard, diagnosis(out+"\n"+errb), out, errb)
 			}
 
 			found := theHeardLine.FindAllStringSubmatch(out, -1)

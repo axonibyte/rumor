@@ -46,7 +46,7 @@ func snapRunIn(t *testing.T, project, seed string, extra ...string) (string, str
 	out, errb, code := run(t, snapArgs(project, seed, extra...)...)
 	pair.Require(t, out, errb)
 	if code != 3 {
-		t.Fatalf("seed %s: exit %d, want 3 (the toy's bug)\nstdout:\n%s\nstderr:\n%s", seed, code, out, errb)
+		t.Fatalf("seed %s: exit %d, want 3 (the toy's bug)%s\nstdout:\n%s\nstderr:\n%s", seed, code, diagnosis(out+"\n"+errb), out, errb)
 	}
 	return out, errb
 }

@@ -52,7 +52,7 @@ func TestObservationsAreReadFromThePageWhenThereIsABrowser(t *testing.T) {
 		"--profile", profile, "--seed", seed, "--steps", steps, "--browser-check")
 	pair.Require(t, withFlag, errb)
 	if code != 0 {
-		t.Fatalf("with a browser: exit %d\nstdout:\n%s\nstderr:\n%s", code, withFlag, errb)
+		t.Fatalf("with a browser: exit %d%s\nstdout:\n%s\nstderr:\n%s", code, diagnosis(withFlag+"\n"+errb), withFlag, errb)
 	}
 	taken, read := observationCounts(t, withFlag)
 	if taken < 1 {
@@ -70,7 +70,7 @@ func TestObservationsAreReadFromThePageWhenThereIsABrowser(t *testing.T) {
 	plain, perrb, pcode := run(t, "run", "../../examples/toy",
 		"--profile", profile, "--seed", seed, "--steps", steps)
 	if pcode != 0 {
-		t.Fatalf("without a browser: exit %d\nstdout:\n%s\nstderr:\n%s", pcode, plain, perrb)
+		t.Fatalf("without a browser: exit %d%s\nstdout:\n%s\nstderr:\n%s", pcode, diagnosis(plain+"\n"+perrb), plain, perrb)
 	}
 	plainTaken, plainRead := observationCounts(t, plain)
 	if plainRead != 0 {
@@ -110,8 +110,8 @@ func TestADirectObservationIsNeverReadThroughTheBrowser(t *testing.T) {
 	// runs that happened; 1 and 2 are a refusal and a could-not-run, and
 	// neither would have an observation line to read.
 	if code != 0 && code != 3 {
-		t.Fatalf("exit %d, want 0 (clean) or 3 (a bug found)\nstdout:\n%s\nstderr:\n%s",
-			code, out, errb)
+		t.Fatalf("exit %d, want 0 (clean) or 3 (a bug found)%s\nstdout:\n%s\nstderr:\n%s",
+			code, diagnosis(out+"\n"+errb), out, errb)
 	}
 	taken, read := observationCounts(t, out)
 	if taken < 1 {

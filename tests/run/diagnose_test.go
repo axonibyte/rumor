@@ -37,13 +37,13 @@ func TestADiagnosisIsWrittenFromTheWalkAndChangesNothingItDoes(t *testing.T) {
 	plain, plainErr, plainCode := run(t, args...)
 	pair.Require(t, plain, plainErr)
 	if plainCode != 3 {
-		t.Fatalf("the plain run exited %d; this arm needs seed 7's planted finding (exit 3)\n%s\n%s", plainCode, plain, plainErr)
+		t.Fatalf("the plain run exited %d; this arm needs seed 7's planted finding (exit 3)%s\n%s\n%s", plainCode, diagnosis(plain+"\n"+plainErr), plain, plainErr)
 	}
 
 	out := t.TempDir()
 	diagnosed, diagErr, code := run(t, append(args, "--diagnose", out, "--diagnose-full")...)
 	if code != 3 {
-		t.Fatalf("the diagnosed run exited %d, the plain one 3\nstderr:\n%s", code, diagErr)
+		t.Fatalf("the diagnosed run exited %d, the plain one 3%s\nstderr:\n%s", code, diagnosis(diagnosed+"\n"+diagErr), diagErr)
 	}
 	// ORACLE 1, first, so a perturbed walk presents as one and not as a page
 	// that reads oddly.
@@ -128,16 +128,16 @@ func TestAShrunkDiagnosisIsOfTheShrinksFinalReplay(t *testing.T) {
 	plain, plainErr, plainCode := run(t, args...)
 	pair.Require(t, plain, plainErr)
 	if plainCode != 3 || !strings.Contains(plain, "NOT REDUCED -- 12 step(s)") {
-		t.Fatalf("this arm needs seed 7's finding with an unreduced 12-step shrink; got exit %d\n%s", plainCode, plain)
+		t.Fatalf("this arm needs seed 7's finding with an unreduced 12-step shrink; got exit %d%s\n%s", plainCode, diagnosis(plain+"\n"+plainErr), plain)
 	}
 	full := t.TempDir()
-	if _, errb, code := run(t, append(args, "--diagnose", full, "--diagnose-full")...); code != 3 {
-		t.Fatalf("the full diagnosis exited %d\n%s", code, errb)
+	if fullOut, errb, code := run(t, append(args, "--diagnose", full, "--diagnose-full")...); code != 3 {
+		t.Fatalf("the full diagnosis exited %d%s\n%s", code, diagnosis(fullOut+"\n"+errb), errb)
 	}
 	out := t.TempDir()
 	shrunk, errb, code := run(t, append(args, "--diagnose", out, "--diagnose-format", "pdf")...)
 	if code != 3 {
-		t.Fatalf("the shrunk diagnosis exited %d\n%s", code, errb)
+		t.Fatalf("the shrunk diagnosis exited %d%s\n%s", code, diagnosis(shrunk+"\n"+errb), errb)
 	}
 	if shrunk != plain {
 		t.Fatalf("stdout differs with a shrunk --diagnose: the report's replay leaked into the stream\n--- plain\n%s\n--- shrunk\n%s", plain, shrunk)
@@ -210,7 +210,7 @@ func TestAShrinkStoppedShortWritesNoShrunkReport(t *testing.T) {
 	// sibling, harness-01 3 of 3). Refused by name, never silently passed.
 	pair.Require(t, stdout, errb)
 	if code != 3 {
-		t.Fatalf("exit %d, want the finding's 3\n%s", code, errb)
+		t.Fatalf("exit %d, want the finding's 3%s\n%s", code, diagnosis(stdout+"\n"+errb), errb)
 	}
 	if _, err := os.Stat(filepath.Join(out, "report.html")); err == nil {
 		t.Errorf("a report was written for a shrink that reached no verified final trace")
@@ -225,14 +225,14 @@ func TestAShrinkStoppedShortWritesNoShrunkReport(t *testing.T) {
 // exits 0, the diagnosed one 2, saying why and pointing at --diagnose-full.
 func TestADiagnosisOfACleanWalkIsNotWrittenAndNeverExitsZero(t *testing.T) {
 	const toy = "../../examples/toy"
-	_, _, plainCode := run(t, "run", toy, "--profile", "clicking", "--seed", "7", "--steps", "1")
+	plainOut, plainErr, plainCode := run(t, "run", toy, "--profile", "clicking", "--seed", "7", "--steps", "1")
 	if plainCode != 0 {
-		t.Fatalf("one step of seed 7 exited %d; this arm needs a clean walk", plainCode)
+		t.Fatalf("one step of seed 7 exited %d; this arm needs a clean walk%s", plainCode, diagnosis(plainOut+"\n"+plainErr))
 	}
 	out := t.TempDir()
-	_, errb, code := run(t, "run", toy, "--profile", "clicking", "--seed", "7", "--steps", "1", "--diagnose", out)
+	runOut, errb, code := run(t, "run", toy, "--profile", "clicking", "--seed", "7", "--steps", "1", "--diagnose", out)
 	if code != 2 {
-		t.Errorf("exit %d, want 2: a report asked for and not written never exits 0", code)
+		t.Errorf("exit %d, want 2: a report asked for and not written never exits 0%s", code, diagnosis(runOut+"\n"+errb))
 	}
 	if !strings.Contains(errb, "the walk found nothing, so there is no shrunk run to report") {
 		t.Errorf("stderr does not say why:\n%s", errb)

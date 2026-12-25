@@ -36,7 +36,7 @@ func TestAShrunkDiagnosisChecksItsOwnReproduction(t *testing.T) {
 	out := t.TempDir()
 	shrunk, errb, code := run(t, append(args, "--diagnose", out)...)
 	if code != 3 {
-		t.Fatalf("the shrunk diagnosis exited %d, want 3\nstderr:\n%s", code, errb)
+		t.Fatalf("the shrunk diagnosis exited %d, want 3%s\nstderr:\n%s", code, diagnosis(shrunk+"\n"+errb), errb)
 	}
 	// SAID SEPARATELY, and the difference NAMED: the one message for both
 	// conditions could not say which had happened, and "or changed stdout"

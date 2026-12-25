@@ -82,12 +82,12 @@ func TestTheReportAloneNamesTheRenderedDefect(t *testing.T) {
 	} {
 		if code != 3 || !strings.Contains(stdout, premise) {
 			t.Fatalf("this arm needs seed 38's capacity finding on viewer_1's event page with a budget-stopped "+
-				"shrink; exit %d, and stdout lacks %q\n%s", code, premise, stdout)
+				"shrink; exit %d, and stdout lacks %q%s\n%s", code, premise, diagnosis(stdout+"\n"+stderr), stdout)
 		}
 	}
 	raw, err := os.ReadFile(filepath.Join(out, "report.html"))
 	if err != nil {
-		t.Fatalf("no report (exit %d): %v\n%s", code, err, stderr)
+		t.Fatalf("no report (exit %d): %v%s\n%s", code, err, diagnosis(stdout+"\n"+stderr), stderr)
 	}
 	page := string(raw)
 	// THE FIGURES ARE THIS TRACE'S (quill, coop r12/143): the defect is the
@@ -140,18 +140,18 @@ func TestARunWhosePagesAgreeWritesNoWitness(t *testing.T) {
 	// later toy plant could start firing on it. If one does, this fails on the
 	// premise -- choose another seed -- rather than reading a wrong zero.
 	if code != 0 {
-		t.Fatalf("this arm needs a seed that finds nothing: clicking seed 1 exited %d\n%s", code, stderr)
+		t.Fatalf("this arm needs a seed that finds nothing: clicking seed 1 exited %d%s\n%s", code, diagnosis(stdout+"\n"+stderr), stderr)
 	}
 	raw, err := os.ReadFile(filepath.Join(out, "report.html"))
 	if err != nil {
-		t.Fatalf("no report (exit %d): %v\n%s", code, err, stderr)
+		t.Fatalf("no report (exit %d): %v%s\n%s", code, err, diagnosis(stdout+"\n"+stderr), stderr)
 	}
 	afters, err := filepath.Glob(filepath.Join(out, "frames", "*-after.html"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(afters) == 0 {
-		t.Fatalf("the run wrote no after frame, so a zero below would be a scan of nothing (exit %d)\n%s", code, stderr)
+		t.Fatalf("the run wrote no after frame, so a zero below would be a scan of nothing (exit %d)%s\n%s", code, diagnosis(stdout+"\n"+stderr), stderr)
 	}
 	page := string(raw)
 	if n := strings.Count(page, "after, rendered: the page draws its DOM</div>"); n != len(afters) {

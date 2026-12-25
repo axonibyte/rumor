@@ -109,7 +109,7 @@ func TestAPlantedSecretReachesNoReportArtifactItCanBeKeptFrom(t *testing.T) {
 	stdout, stderr, code := run(t, args...)
 	pair.Require(t, stdout, stderr)
 	if code != 3 || !strings.Contains(stderr, "run: diagnosis written to "+filepath.Join(out, "report.html")) {
-		t.Fatalf("the diagnosed run exited %d and did not say it wrote the report:\n%s", code, stderr)
+		t.Fatalf("the diagnosed run exited %d and did not say it wrote the report:%s\n%s", code, diagnosis(stdout+"\n"+stderr), stderr)
 	}
 	raw, err := os.ReadFile(filepath.Join(out, "report.html"))
 	if err != nil {

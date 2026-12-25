@@ -62,7 +62,7 @@ func TestAShrinkUnderTheBrowserReplaysThroughIt(t *testing.T) {
 	plain, errb, code := run(t, "run", "../../examples/toy", "--profile", snapProfile,
 		"--seed", "40", "--steps", snapSteps)
 	if code != 3 {
-		t.Fatalf("without a browser: exit %d\n%s\n%s", code, plain, errb)
+		t.Fatalf("without a browser: exit %d%s\n%s\n%s", code, diagnosis(plain+"\n"+errb), plain, errb)
 	}
 	if strings.Contains(plain, "replayed through the browser") {
 		t.Fatalf("a shrink with no browser says it replayed through one:\n%s", plain)
@@ -94,7 +94,7 @@ func TestADeclaredShrinkBudgetStopsTheShrinkWhereItGot(t *testing.T) {
 	stanza := func() string {
 		out, errb, code := run(t, "run", dir, "--profile", "walking", "--seed", "2")
 		if code != 3 {
-			t.Fatalf("exit %d, want the walking bug\n%s\n%s", code, out, errb)
+			t.Fatalf("exit %d, want the walking bug%s\n%s\n%s", code, diagnosis(out+"\n"+errb), out, errb)
 		}
 		var lines []string
 		for _, l := range strings.Split(out, "\n") {
@@ -143,10 +143,10 @@ func TestTheBrowserStagesShrinkBudgetIsTheOneUnderABrowser(t *testing.T) {
 	withBrowser, errb, code := run(t, append(args, "--browser-check")...)
 	pair.Require(t, withBrowser, errb)
 	if code != 3 || !strings.Contains(withBrowser, "shrink: STOPPED AT ITS BUDGET -- 2 of 2 candidate(s) tried") {
-		t.Fatalf("under a browser the shrink did not take the browser stage's 2 (exit %d):\n%s", code, withBrowser)
+		t.Fatalf("under a browser the shrink did not take the browser stage's 2 (exit %d):%s\n%s", code, diagnosis(withBrowser+"\n"+errb), withBrowser)
 	}
 	plain, perrb, pcode := run(t, args...)
 	if pcode != 3 || !strings.Contains(plain, "shrink: REDUCED 16 step(s) to 9") {
-		t.Fatalf("without a browser the shrink did not take the api stage's default (exit %d):\n%s\n%s", pcode, plain, perrb)
+		t.Fatalf("without a browser the shrink did not take the api stage's default (exit %d):%s\n%s\n%s", pcode, diagnosis(plain+"\n"+perrb), plain, perrb)
 	}
 }

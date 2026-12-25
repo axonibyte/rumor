@@ -60,8 +60,8 @@ func TestAWalkDrivesADeclaredFlowThroughARealBrowser(t *testing.T) {
 	// plant and not an artifact of reading the page. 1 and 2 are a refusal and a
 	// could-not-run, and neither would carry the counts this arm reads.
 	if code != 0 && code != 3 {
-		t.Fatalf("exit %d, want 0 (clean) or 3 (a bug found)\nstdout:\n%s\nstderr:\n%s",
-			code, out, errb)
+		t.Fatalf("exit %d, want 0 (clean) or 3 (a bug found)%s\nstdout:\n%s\nstderr:\n%s",
+			code, diagnosis(out+"\n"+errb), out, errb)
 	}
 
 	m := theFlowCounts.FindStringSubmatch(out)
@@ -116,8 +116,8 @@ func TestWithoutTheFlagTheWalkDrivesTheAdapter(t *testing.T) {
 	out, errb, code := run(t, "run", "../../examples/toy",
 		"--profile", "clicking", "--seed", "7", "--steps", "20")
 	if code != 0 && code != 3 {
-		t.Fatalf("exit %d, want 0 (clean) or 3 (a bug found)\nstdout:\n%s\nstderr:\n%s",
-			code, out, errb)
+		t.Fatalf("exit %d, want 0 (clean) or 3 (a bug found)%s\nstdout:\n%s\nstderr:\n%s",
+			code, diagnosis(out+"\n"+errb), out, errb)
 	}
 	m := theFlowCounts.FindStringSubmatch(out)
 	if m == nil {

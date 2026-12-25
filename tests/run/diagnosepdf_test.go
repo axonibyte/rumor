@@ -32,13 +32,13 @@ func TestTheDiagnosisPrintsToABookmarkedPDF(t *testing.T) {
 	plain, plainErr, plainCode := run(t, args...)
 	pair.Require(t, plain, plainErr)
 	if plainCode != 3 {
-		t.Fatalf("the plain run exited %d; this arm needs seed 7's planted finding (exit 3)\n%s\n%s", plainCode, plain, plainErr)
+		t.Fatalf("the plain run exited %d; this arm needs seed 7's planted finding (exit 3)%s\n%s\n%s", plainCode, diagnosis(plain+"\n"+plainErr), plain, plainErr)
 	}
 
 	out := t.TempDir()
 	printed, errOut, code := run(t, append(args, "--diagnose", out, "--diagnose-full", "--diagnose-format", "pdf")...)
 	if code != 3 {
-		t.Fatalf("the run with --diagnose-format pdf exited %d, the plain one 3\nstderr:\n%s", code, errOut)
+		t.Fatalf("the run with --diagnose-format pdf exited %d, the plain one 3%s\nstderr:\n%s", code, diagnosis(printed+"\n"+errOut), errOut)
 	}
 	if printed != plain {
 		t.Fatalf("stdout differs with --diagnose-format pdf\n--- plain\n%s\n--- printed\n%s", plain, printed)
