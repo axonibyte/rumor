@@ -3,6 +3,27 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.13 — 2026-12-25
+
+**Every browser arm's exit-code failure says why, and a guard keeps it so** --
+rumor#141, with the done-when fable ruled at coop rumor/2400.
+
+- **WHAT WENT WRONG.** A browser arm that went red on a driver bound read as a
+  bare "exit 2": only the shrink arm had been given the bound-and-cause
+  diagnosis. #141 counted 10 such sites in five files; on this tree there were
+  28 in ten, because six browser arms had landed since and 11 sites say
+  "exited %d".
+- **WHAT EACH SAYS NOW.** All 28 put the diagnosis at the end of the message's
+  first line, ahead of any dumped output; arms that discarded stdout bind it now,
+  so the diagnosis reads both streams. No bound and no verdict moved.
+- **A GUARD, NOT A LIST.** tests/run/diagnoselead_test.go parses every
+  browser-driving test file and refuses, by file:line, any "exit %d" or
+  "exited %d" message without a diagnosis. Reverting any one of the 28 sites
+  turns it red at that line, and a new browser arm written without the diagnosis
+  is refused the same way. The diagnosis itself stays tested against the
+  recorded failures in shrinkdiag_test.go. Test-only; no shipped behavior
+  changes.
+
 ## 0.2.12 — 2026-12-25
 
 **A driver that stalls is the runner's fault, and a shrink names it, retries
