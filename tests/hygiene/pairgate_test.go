@@ -100,7 +100,11 @@ func TestNoArmSkipsForAMissingPairOnItsOwn(t *testing.T) {
 	// (+2), +4 on main's 50.
 	// 56 on the re-read's phase defect branch, on v0.1.86: cmd/toy/phase_test.go's
 	// live arm guards both halves of the pair, +2 on main's 54.
-	const want = 56
+	// 57 on rook/188-shrink-determinism, on v0.2.9: tests/run/diagnose_test.go's
+	// budget-stop arm (TestAShrinkStoppedShortWritesNoShrunkReport) guards the
+	// pair once, because its premise is a browser walk and harness-01 has no
+	// pair, +1 on main's 56.
+	const want = 57
 	if sites != want {
 		t.Fatalf("%d browser arm(s) call internal/pair, want %d: an arm was added or removed "+
 			"without this figure, or lost its guard", sites, want)

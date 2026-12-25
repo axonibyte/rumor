@@ -201,8 +201,14 @@ func TestAShrunkDiagnosisIsOfTheShrinksFinalReplay(t *testing.T) {
 // name. The finding's exit stands.
 func TestAShrinkStoppedShortWritesNoShrunkReport(t *testing.T) {
 	out := t.TempDir()
-	_, errb, code := run(t, "run", toyWithAGateOnlyBrowserShrink(t), "--profile", "clicking", "--seed", "7",
+	stdout, errb, code := run(t, "run", toyWithAGateOnlyBrowserShrink(t), "--profile", "clicking", "--seed", "7",
 		"--steps", "20", "--diagnose", out)
+	// THE PREMISE IS A BROWSER WALK: the budget of one is the BROWSER stage's,
+	// read only when the walk drove a browser. With no pair the shrink reads the
+	// API stage's larger budget, reaches a verified trace and writes a report --
+	// both rows below red for a reason that is not this arm's (rumor#188's
+	// sibling, harness-01 3 of 3). Refused by name, never silently passed.
+	pair.Require(t, stdout, errb)
 	if code != 3 {
 		t.Fatalf("exit %d, want the finding's 3\n%s", code, errb)
 	}
