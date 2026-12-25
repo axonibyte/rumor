@@ -3,6 +3,33 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.10 — 2026-12-25
+
+**How many fan-outs an absence rests on is the project's to declare** --
+`contended.fan_outs` (#146; fable's ruling at coop rumor/2388).
+
+- **WHAT WAS WRONG.** The concurrency arm asked ONE fan-out to find the toy's
+  capacity race every run. CI 878 and 890 overlapped by 28.8ms and the toy's
+  25ms check-then-act did not fire that once, which is what an intermittent race
+  is; the stage read it right ("no overfill in 1 answerable fan-out") and the
+  arm went red on the runner's luck.
+- **WHAT HOLDS NOW.** `[[action]].contended` gains `fan_outs`, an integer of at
+  least 1 read as 1 when absent, so every project written before it contends
+  exactly as it did. An answerable world with no finding is contended again on a
+  fresh world up to that many times; a finding still ends the sweep at once and
+  a vacuous world is never repeated. The verdict's line already carried the
+  count. examples/toy declares 5. Not taken: a barrier in the toy, which would
+  be a test hook standing in for the production path (cmd/toy's own standing
+  decision), and a count the stage invents, which its text says it cannot derive.
+- **WHAT HOLDS IT.** A parse arm (carried, 1 when absent, 0, negatives, a float
+  and a string refused at `contended.fan_outs`) and a stage arm with a fake
+  whose race fires only on its third overlapping pair: one fan-out misses it,
+  three find it and stop, five stop at the third, a race that never fires is
+  contended the declared number of times, vacuous worlds are not repeated, a
+  declared second world is still reached. The dispatch arm driven twenty times
+  here reads one verdict. Contract (decl only, no bump) and design text move
+  with it.
+
 ## 0.2.9 — 2026-12-25
 
 **The redaction scan's fixture images are pinned bytes, not the encoder's**
