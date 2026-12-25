@@ -3,6 +3,23 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.9 — 2026-12-25
+
+**The redaction scan's fixture images are pinned bytes, not the encoder's**
+(#182; fable, coop rumor/2379's nitro window).
+
+- **WHAT BROKE.** `tests/run`'s scan test needs two PNGs whose base64 carries a
+  "+", so the template's `&#43;` escaping is exercised. They were drawn with
+  `image/png` at test time; under Go 1.27.x the encoder's bytes differ, the
+  black image's base64 has no "+", and the arm refuses by name. Every Go bump
+  was a coin flip on this arm.
+- **WHAT HOLDS NOW.** The two images are committed under
+  `tests/run/fixtures/redaction` and read by the test, which requires each to
+  decode as a 16x16 PNG; the "+" precondition stays and is the fixtures'
+  property, checked every run. Red under go1.27.4 before, green under 1.26.10
+  and 1.27.4 after; a flat fixture and a missing fixture each refuse by name.
+  Test-only; no shipped behavior changes.
+
 ## 0.2.8 — 2026-12-24
 
 **An equality oracle in `tests/run` says WHAT moved** -- the reproduction arm
