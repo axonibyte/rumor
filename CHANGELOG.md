@@ -3,6 +3,24 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.14 — 2026-12-25
+
+**A session teardown the driver answers with a 5xx is the runner's fault too**
+-- rumor#188 widened, as fable ruled at coop rumor/2440.
+
+- **WHAT WENT WRONG.** 0.2.12 named and retried a shrink candidate whose driver
+  call ran out of its own request bound. A full suite then lost a shrink to a
+  different runner fault: resetting sessions before a candidate, the driver
+  answered `DELETE /session/<id>` with "500 ... cannot kill Chrome", and the
+  shrink aborted to stderr as it did before 0.2.12.
+- **WHAT COUNTS NOW.** A session teardown answered at 500 or above is a runner
+  fault, named first and retried once like the bound. Nothing else is claimed:
+  a 5xx on another command can be the page's doing, and a 4xx on teardown means
+  the session was already gone.
+- **THE RETRY LINES ARE NEUTRAL.** They read "after a runner fault -- the retry
+  completed" and "-- the retry faulted too", since "driver-bound" and "stalled"
+  were false for a 5xx.
+
 ## 0.2.13 — 2026-12-25
 
 **Every browser arm's exit-code failure says why, and a guard keeps it so** --
