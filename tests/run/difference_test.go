@@ -117,14 +117,104 @@ func TestTheDifferenceReportSaysIdenticalWhenNothingMoved(t *testing.T) {
 	}
 }
 
-// THE WINDOW STAYS INSIDE THE STRING, at either edge, because a diagnosis that
-// panics while explaining a failure replaces the finding with its own.
-func TestTheWindowClampsToTheString(t *testing.T) {
-	s := "0123456789"
-	for _, c := range []struct{ at, radius int }{{0, 40}, {9, 40}, {5, 0}, {10, 3}} {
+// THE WINDOW IS BOUNDED AND CENTRED ON THE DIFFERENCE, not merely a slice.
+//
+// WHAT THIS REPLACES AND WHY (rook, coop rumor/2372). The arm here asked only
+// that the result be A SUBSTRING of its input, and rook's mutants showed what
+// that permits: a window returning the WHOLE string survived, and so did one
+// returning ONLY WHAT FOLLOWS the difference. Both read as a diagnosis and
+// neither is one -- the first quotes an entire stdout into a test log and makes
+// the reader hunt for the byte, the second hides the text BEFORE the difference,
+// which is the half saying what the two sides had in common. A substring test
+// cannot tell either from a centred window. Measured again here before the fix:
+// both still passed the old arm on matrix (quill, coop rumor/2382).
+//
+// THE ALPHABET IS THE INSTRUMENT: every byte of s is distinct, so a position is
+// asserted by CONTENT rather than by recomputing the bounds the function itself
+// computes. An arm that restates the implementation agrees with a wrong one.
+func TestTheWindowIsBoundedAndCentredOnTheDifference(t *testing.T) {
+	const s = "abcdefghijklmnopqrstuvwxyz"
+	for _, c := range []struct {
+		name   string
+		at     int
+		radius int
+	}{
+		{"mid-string, both edges inside", 13, 5},
+		{"at the front, the low edge clamps", 0, 5},
+		{"at the back, the high edge clamps", 25, 5},
+		{"a radius wider than the string", 13, 40},
+		{"one byte of context", 13, 1},
+	} {
+		got := window(s, c.at, c.radius)
+		if !strings.Contains(s, got) {
+			t.Errorf("%s: window = %q, not a slice of the string", c.name, got)
+			continue
+		}
+		// BOUNDED: a window is a window. The whole-string survivor dies here
+		// whenever the string is longer than the radius allows.
+		if len(got) > 2*c.radius {
+			t.Errorf("%s: window is %d byte(s) for radius %d, so it is not bounded by its radius: %q",
+				c.name, len(got), c.radius, got)
+		}
+		if c.radius == 0 {
+			continue
+		}
+		// CONTAINS THE DIFFERING BYTE: a window that does not show the byte it
+		// was asked about explains nothing.
+		if !strings.ContainsRune(got, rune(s[c.at])) {
+			t.Errorf("%s: window %q does not contain s[%d] = %q, the byte it exists to show",
+				c.name, got, c.at, string(s[c.at]))
+		}
+		// REACHES BACK: when the string holds radius bytes before `at`, the
+		// window STARTS at that byte. This is the property the only-what-follows
+		// survivor fails, and it is why this is "centred" and not "near".
+		if lo := c.at - c.radius; lo >= 0 {
+			if want := s[lo]; got[0] != want {
+				t.Errorf("%s: window starts at %q, want %q: it does not reach back the full radius, so the text BEFORE the difference is missing",
+					c.name, string(got[0]), string(want))
+			}
+		}
+		// REACHES FORWARD, the same property on the other side, so a window
+		// trimmed to its left half cannot pass either.
+		if hi := c.at + c.radius; hi <= len(s) {
+			if want := s[hi-1]; got[len(got)-1] != want {
+				t.Errorf("%s: window ends at %q, want %q: it does not reach forward the full radius",
+					c.name, string(got[len(got)-1]), string(want))
+			}
+		}
+	}
+}
+
+// A ZERO RADIUS SHOWS NOTHING AND MUST NOT PANIC, its own arm because every
+// property above is conditional on radius > 0, and a conditional arm that never
+// runs its condition is the vacuity this file already paid for once.
+func TestTheWindowSurvivesAZeroRadiusAndTheStringsEdges(t *testing.T) {
+	const s = "0123456789"
+	for _, c := range []struct{ at, radius int }{{0, 0}, {5, 0}, {10, 3}, {0, 40}, {9, 40}} {
 		got := window(s, c.at, c.radius)
 		if !strings.Contains(s, got) {
 			t.Errorf("window(%q, %d, %d) = %q, which is not a slice of the string", s, c.at, c.radius, got)
+		}
+		if c.radius == 0 && got != "" {
+			t.Errorf("window(%q, %d, 0) = %q, want empty: a zero radius shows no context", s, c.at, got)
+		}
+	}
+}
+
+// AND THE REPORT ITSELF SHOWS THE BYTE, the property a reader actually depends
+// on: the windows above are useful only if diffReport puts them where the
+// difference is. Asserted on the report's TEXT, so a correct helper wired up
+// wrongly still fails.
+func TestTheReportsWindowsShowTheDifferingByte(t *testing.T) {
+	a := strings.Repeat("x", 200) + "LEFT" + strings.Repeat("y", 200)
+	b := strings.Repeat("x", 200) + "RIGHT" + strings.Repeat("y", 200)
+	rep := diffReport("plain", "shrunk", a, b)
+	if !strings.Contains(rep, "first differ at byte 200") {
+		t.Fatalf("the report does not name byte 200:\n%s", rep)
+	}
+	for _, want := range []string{"LEFT", "RIGHT"} {
+		if !strings.Contains(rep, want) {
+			t.Errorf("the report omits %q, so its window does not reach the difference it named:\n%s", want, rep)
 		}
 	}
 }
