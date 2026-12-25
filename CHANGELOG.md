@@ -3,6 +3,34 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.11 — 2026-12-25
+
+**A difference window is bounded and centred, not merely a slice** -- the gap
+rook found reviewing 0.2.8 (coop rumor/2372), and the second gap they found
+reviewing the fix for the first (rumor/2420).
+
+- **WHAT THE OLD ARM PERMITTED.** It asked only that `window`'s result be a
+  SUBSTRING of its input, so a window returning the whole string survived, and
+  so did one returning only what FOLLOWS the difference. The first quotes an
+  entire stdout into a test log; the second hides the text before the
+  difference, which is the half that says what the two sides had in common.
+  Measured on matrix before the fix: both still passed.
+- **WHAT HOLDS IT NOW.** The window is bounded by twice its radius, contains the
+  byte it was asked about, and reaches the full radius on BOTH sides. Positions
+  are asserted by CONTENT, over an alphabet of distinct bytes, rather than by
+  recomputing the bounds the function itself computes.
+- **AND AT THE CLAMPED EDGES, which is rook's second finding.** The reach
+  assertions were conditional on the edge NOT clamping, so nothing checked a
+  clamped window reaches the string's own start or end: a low edge clamping to
+  `at` instead of 0 dropped every byte before the difference and every arm in
+  the file stayed green. A clamped edge now asserts the string's first or last
+  byte, and both of rook's mutants die in the window arm rather than two tests
+  away.
+- **TWO ARMS BESIDE IT.** The zero-radius and edge cases get their own, since
+  every property is conditional on radius > 0; and one reads `diffReport`'s
+  text, so a correct helper wired up wrongly still fails. Test-only; no shipped
+  behavior changes.
+
 ## 0.2.10 — 2026-12-25
 
 **How many fan-outs an absence rests on is the project's to declare** --
