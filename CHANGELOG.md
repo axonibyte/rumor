@@ -3,6 +3,32 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.12 — 2026-12-25
+
+**A driver that stalls is the runner's fault, and a shrink names it, retries
+once and says so** -- rumor#188, as fable ruled at coop rumor/2391.
+
+- **WHAT WENT WRONG.** One browser driver call that ran out of its own request
+  bound, in one shrink candidate's replay, aborted the whole shrink. The run kept
+  exit 3, printed no shrink stanza, and left the cause on stderr, so two runs of
+  one seed disagreed on stdout depending on the box's load.
+- **WHAT A SHRINK DOES NOW.** The stall is named first on stdout, in the
+  driver's own words ("shrink: runner fault on <candidate>: ..."). The candidate
+  is then replayed once on a freshly restored world, and the retry is recorded
+  whichever way it goes. A second stall stops the shrink as `shrink: COULD NOT
+  RUN -- ...`, its own verdict, never `NOT REDUCED`. Exit stays 3 while the
+  finding stands, and `--diagnose` says the shrink could not run.
+- **THE RETRY IS NOT COUNTED** against `shrink_candidates`, because a stall
+  follows the box's load and a counted one would stop one seed at different
+  places on different boxes.
+- **AND ONE LAYER UP.** The full suite caught the same stall in the session
+  reset before a candidate: `Driver.Reset` and `Close` had joined each failure
+  as text, hiding the fault. They now keep every failure in the error chain,
+  with the same sentence.
+- **TWO TEST FIXES BESIDE IT.** A shrunk-diagnosis failure now names which side
+  lost its shrink and prints both stderrs, and the budget-stop arm requires the
+  browser pair its premise needs.
+
 ## 0.2.11 — 2026-12-25
 
 **A difference window is bounded and centred, not merely a slice** -- the gap
