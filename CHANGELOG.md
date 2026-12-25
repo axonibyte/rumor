@@ -3,6 +3,18 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.15 — 2026-12-25
+
+**A session the driver answers with no id is refused, and a test now says so**
+-- quill's note on 0.2.14 (coop rumor/2456).
+
+- 0.2.14's teardown check refuses a malformed `DELETE /session/` because
+  `SessionFor` never records a session the driver answers with no id. That
+  refusal had no test, so deleting it would have let a real teardown fault go
+  unclaimed. An arm now checks both that the refusal names the missing id and
+  that the actor is never recorded, and the teardown table gains the empty-id
+  row. Test-only; no shipped behavior changes.
+
 ## 0.2.14 — 2026-12-25
 
 **A session teardown the driver answers with a 5xx is the runner's fault too**
