@@ -3,6 +3,28 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.9 — 2026-12-25
+
+**A difference window is bounded and centred, not merely a slice** -- the gap
+rook found reviewing 0.2.8 (coop rumor/2372, assigned at rumor/2379).
+
+- **WHAT THE OLD ARM PERMITTED.** It asked only that `window`'s result be a
+  SUBSTRING of its input, so a window returning the whole string survived, and
+  so did one returning only what FOLLOWS the difference. The first quotes an
+  entire stdout into a test log; the second hides the text before the
+  difference, which is the half that says what the two sides had in common.
+  Measured again on matrix before the fix: both still passed.
+- **WHAT HOLDS IT NOW.** Three properties, each a survivor's cause of death: the
+  window is bounded by twice its radius, it contains the byte it was asked
+  about, and it reaches back the full radius -- with the same assertion
+  forward, so a window trimmed to one half fails too. Positions are asserted by
+  CONTENT, over an alphabet of distinct bytes, rather than by recomputing the
+  bounds the function itself computes.
+- **AND TWO ARMS BESIDE IT.** The zero-radius and edge cases get their own,
+  since every new property is conditional on radius > 0; and one reads
+  `diffReport`'s text, so a correct helper wired up wrongly still fails.
+  Test-only; no shipped behavior changes.
+
 ## 0.2.8 — 2026-12-24
 
 **An equality oracle in `tests/run` says WHAT moved** -- the reproduction arm
