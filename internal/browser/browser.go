@@ -231,9 +231,7 @@ func (d *Driver) whyCallEnded(ctx context.Context, method, path string, err erro
 		return fmt.Errorf("%s %s stopped because THIS RUN WAS CANCELLED, which is no budget "+
 			"expiring and names no fault in the driver: %w", method, path, err)
 	case bound:
-		return fmt.Errorf("%s %s ran out of THE DRIVER'S OWN REQUEST BOUND of %s while the flow's "+
-			"budget still had time: the driver stopped answering one call, which is this "+
-			"package's fault to report and not the step's: %w", method, path, RequestBound, err)
+		return &DriverBoundError{Method: method, Path: path, Bound: RequestBound, Err: err}
 	default:
 		// A FAILURE NO BOUND EXPLAINS, AND BOTH FACTS ARE NAMED WHEN BOTH ARE
 		// TRUE. A transport failure alongside a context that is already done is
@@ -577,17 +575,17 @@ func (d *Driver) Actors() []string {
 // would not close, which is a fact about the browser and not a reason to keep
 // it alive.
 func (d *Driver) Close(ctx context.Context) error {
-	var failed []string
+	var failed closeFailures
 	for _, actor := range d.Actors() {
 		id := d.sessions[actor]
 		if err := d.call(ctx, http.MethodDelete, "/session/"+id, nil, nil); err != nil {
-			failed = append(failed, fmt.Sprintf("%s (%s): %v", actor, id, err))
+			failed = append(failed, sessionFailure{actor: actor, id: id, err: err})
 		}
 		delete(d.sessions, actor)
 	}
 	d.stopProcess()
 	if len(failed) > 0 {
-		return fmt.Errorf("%d session(s) would not close: %s", len(failed), strings.Join(failed, "; "))
+		return closeFailures(failed)
 	}
 	return nil
 }
@@ -607,16 +605,16 @@ func (d *Driver) Opened() int { return d.opened }
 // driver would do it as well and cost a process per candidate; this costs a
 // session per actor, which is the measured price (1.1-1.4s each quiet).
 func (d *Driver) Reset(ctx context.Context) error {
-	var failed []string
+	var failed closeFailures
 	for _, actor := range d.Actors() {
 		id := d.sessions[actor]
 		if err := d.call(ctx, http.MethodDelete, "/session/"+id, nil, nil); err != nil {
-			failed = append(failed, fmt.Sprintf("%s (%s): %v", actor, id, err))
+			failed = append(failed, sessionFailure{actor: actor, id: id, err: err})
 		}
 	}
 	d.sessions, d.bidi, d.worlds = map[string]string{}, map[string]string{}, map[string]error{}
 	if len(failed) > 0 {
-		return fmt.Errorf("%d session(s) would not close: %s", len(failed), strings.Join(failed, "; "))
+		return closeFailures(failed)
 	}
 	return nil
 }
@@ -793,4 +791,62 @@ func (d *Driver) call(ctx context.Context, method, path string, body any, out an
 		return nil
 	}
 	return json.NewDecoder(resp.Body).Decode(out)
+}
+
+// DriverBoundError is a driver call that ran out of THE DRIVER'S OWN REQUEST
+// BOUND while the flow's budget still had time: the driver stopped answering
+// one call. Its text is the sentence this package always gave it.
+//
+// IT IS A TYPE, NOT ONLY A SENTENCE (rumor#188, fable's ruling at coop
+// rumor/2391), because a shrink has to tell a RUNNER fault -- a chromedriver
+// that stalled under load -- from a candidate's own verdict. One such stall in
+// one candidate's replay aborted a whole shrink and left only stderr to say
+// so. RunnerFault is the method internal/shrink asks for through errors.As, so
+// that package names no browser type and a matcher on this wording is never
+// needed.
+type DriverBoundError struct {
+	Method, Path string
+	Bound        time.Duration
+	Err          error
+}
+
+func (e *DriverBoundError) Error() string {
+	return fmt.Sprintf("%s %s ran out of THE DRIVER'S OWN REQUEST BOUND of %s while the flow's "+
+		"budget still had time: the driver stopped answering one call, which is this "+
+		"package's fault to report and not the step's: %v", e.Method, e.Path, e.Bound, e.Err)
+}
+
+func (e *DriverBoundError) Unwrap() error { return e.Err }
+
+// RunnerFault reports that this error is the runner's, not the subject's.
+func (e *DriverBoundError) RunnerFault() bool { return true }
+
+// sessionFailure is one session a Close or Reset could not delete.
+type sessionFailure struct {
+	actor, id string
+	err       error
+}
+
+// closeFailures is every session a Close or Reset could not delete, as ONE
+// error that reads as the sentence it always did and keeps each failure in the
+// chain (rumor#188's sibling). Joined as text, a driver that stalled on one
+// DELETE became a string, so a shrink resetting sessions before a candidate
+// could neither name it as a runner fault nor retry it: the full suite caught
+// exactly that on 2026-12-25. errors.Is and errors.As now reach every one.
+type closeFailures []sessionFailure
+
+func (f closeFailures) Error() string {
+	parts := make([]string, len(f))
+	for i, x := range f {
+		parts[i] = fmt.Sprintf("%s (%s): %v", x.actor, x.id, x.err)
+	}
+	return fmt.Sprintf("%d session(s) would not close: %s", len(f), strings.Join(parts, "; "))
+}
+
+func (f closeFailures) Unwrap() []error {
+	out := make([]error, len(f))
+	for i, x := range f {
+		out[i] = x.err
+	}
+	return out
 }

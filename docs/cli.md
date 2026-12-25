@@ -859,6 +859,32 @@ the failure. It never reads as "not reproducible". `rumor run` has no wall
 clock to end a shrink sooner (R15 owns budgets), so a shrink runs as long as
 its count takes.
 
+**A driver that stalls is the runner's fault, and the shrink names it**
+(issue 188). A browser driver call that runs out of its own request bound
+(30s) while the flow's budget still has time is not a verdict on the
+candidate. The shrink prints that first, in the driver's own words, then
+replays the same candidate once more on a freshly restored world, and records
+how that went. A shrink that leaned on a retry therefore says so beside its
+report:
+
+```
+shrink: runner fault on the 12-step candidate: POST /session/{id}/element ran out of THE DRIVER'S OWN REQUEST BOUND of 30s ...
+shrink: retried the 12-step candidate after a driver-bound fault -- the retry completed
+```
+
+If the retry stalls too, the shrink stops. Its verdict is `COULD NOT RUN`,
+never `NOT REDUCED`, because the candidate was never judged:
+
+```
+shrink: retried the 12-step candidate after a driver-bound fault -- the retry stalled too
+shrink: COULD NOT RUN -- runner fault on the 12-step candidate: POST /session/{id}/element ran out of ...
+```
+
+The exit code stays 3 while the finding stands. `--diagnose` then writes no
+shrunk report, and says the shrink could not run. The retry does not spend
+`shrink_candidates`: a stall depends on the box's load, and the count must
+stop one seed at the same place on any box.
+
 **Under `--browser-check` the shrink replays through the browser**, with fresh
 sessions for every candidate, so a failure the walk found through a page is
 narrowed through a page. The budget it takes is the `browser` stage's. A

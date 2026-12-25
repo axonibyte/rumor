@@ -241,6 +241,23 @@ func TestEachBOUNDxERRORCellIsDiagnosedApart(t *testing.T) {
 					t.Errorf("says %q, which is a reading this cell rules out: %s", never, got)
 				}
 			}
+			// A RUNNER FAULT EXACTLY WHEN THE DRIVER'S BOUND IS NAMED, seen
+			// through the wrapping the walk adds (rumor#188): internal/shrink
+			// retries on this and names it, so a flow's budget or a cancelled
+			// run marked as one would be retried as the runner's fault, and a
+			// driver stall left unmarked would abort the shrink again.
+			wrapped := fmt.Errorf("schedule: step 9: observing page_count (browser): %w",
+				d.whyCallEnded(cell.ctx(), "POST", "/session/x/element", cell.err))
+			var rf interface{ RunnerFault() bool }
+			isFault := errors.As(wrapped, &rf) && rf.RunnerFault()
+			namesDriver := false
+			for _, says := range cell.wants {
+				namesDriver = namesDriver || says == driver
+			}
+			if isFault != namesDriver {
+				t.Errorf("runner fault %v, but names the driver's own bound %v: %s", isFault, namesDriver, got)
+			}
+
 			// THE UNDERLYING FAILURE SURVIVES EVERY CELL, so no diagnosis is
 			// bought by discarding what the transport said.
 			if !errors.Is(d.whyCallEnded(cell.ctx(), "POST", "/p", cell.err), cell.err) {
@@ -296,3 +313,18 @@ type timeoutErr struct{}
 
 func (*timeoutErr) Error() string { return "i/o timeout" }
 func (*timeoutErr) Timeout() bool { return true }
+
+// THE DRIVER-BOUND SENTENCE IS UNCHANGED BY ITS BECOMING A TYPE (rumor#188).
+// tests/run's recorded corpus and its boundSite parser read this wording, and
+// internal/pair matches the probe's copy of it, so the type must render the
+// same bytes the fmt.Errorf did. The literal is duplicated here deliberately:
+// it is the check, not a re-export.
+func TestTheDriverBoundErrorReadsAsItAlwaysDid(t *testing.T) {
+	got := (&Driver{}).whyCallEnded(context.Background(), "POST", "/session", context.DeadlineExceeded)
+	const want = "POST /session ran out of THE DRIVER'S OWN REQUEST BOUND of 30s while the flow's " +
+		"budget still had time: the driver stopped answering one call, which is this " +
+		"package's fault to report and not the step's: context deadline exceeded"
+	if got.Error() != want {
+		t.Errorf("the sentence moved:\n got %s\nwant %s", got.Error(), want)
+	}
+}

@@ -273,6 +273,32 @@ func Once(ctx context.Context, pr rollback.Provider, cp rollback.Checkpoint,
 		}
 
 		cand, err := replay(ctx)
+		// A RUNNER FAULT IS NAMED FIRST, THEN RETRIED ONCE ON A FRESHLY
+		// RESTORED WORLD, AND THE RETRY IS RECORDED EITHER WAY (rumor#188;
+		// runnerfault.go has the ruling). The naming is not conditional on the
+		// retry failing: a reader of a green shrink must still learn the driver
+		// stalled.
+		if words, ok := faultWords(err); ok {
+			name, log := namedCandidate(ctx), faultLogFrom(ctx)
+			log.add(fmt.Sprintf("shrink: runner fault on %s: %s", name, words))
+			if rerr := pr.Restore(ctx, cp); rerr != nil {
+				return Verdict{}, fmt.Errorf("shrink: restoring the world to checkpoint %s for the retry: %w", cp.ID, rerr)
+			}
+			switch verr := pr.Verify(ctx, cp); {
+			case verr == nil:
+			case errors.Is(verr, rollback.ErrDirty):
+				return Verdict{}, ErrDirty
+			default:
+				return Verdict{}, fmt.Errorf("shrink: the provider could not tell whether the world is "+
+					"checkpoint %s before the retry: %w", cp.ID, verr)
+			}
+			cand, err = replay(context.WithValue(ctx, retryKey{}, true))
+			if again, stalled := faultWords(err); stalled {
+				log.add(fmt.Sprintf("shrink: retried %s after a driver-bound fault -- the retry stalled too", name))
+				return Verdict{}, &RunnerStop{Candidate: name, Words: again}
+			}
+			log.add(fmt.Sprintf("shrink: retried %s after a driver-bound fault -- the retry completed", name))
+		}
 		if err != nil {
 			return Verdict{}, fmt.Errorf("shrink: replaying the failure on the clean world: %w", err)
 		}

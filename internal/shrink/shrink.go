@@ -102,6 +102,16 @@ type Result struct {
 	Stopped bool
 	// Budget is the candidate count it stopped at.
 	Budget int
+
+	// Faults are the lines a runner fault owed stdout, in order: the fault
+	// named, then the one retry and how it went (rumor#188). Empty when the
+	// runner never stalled.
+	Faults []string
+
+	// RunnerStop is set when a runner fault recurred on its one retry: the
+	// shrink COULD NOT RUN that candidate, so it reports neither a reduction
+	// nor its absence (rumor#188; fable, coop rumor/2391).
+	RunnerStop *RunnerStop
 }
 
 // ErrBudget is what a candidate past the budget answers in place of running.
@@ -125,6 +135,13 @@ var ErrBudget = errors.New("shrink: the candidate budget is spent")
 // r5/203). The line reports what was compared, and the operator decides.
 func (r Result) Render() string {
 	var b strings.Builder
+	for _, f := range r.Faults {
+		b.WriteString(f + "\n")
+	}
+	if r.RunnerStop != nil {
+		b.WriteString(r.RunnerStop.Error() + "\n")
+		return b.String()
+	}
 	if r.Stopped {
 		// HOW FAR IT GOT, AND NEVER "NOT REPRODUCIBLE": the gate reproduced
 		// the failure, so a shrink that ran out of candidates has a smaller
@@ -231,12 +248,40 @@ func Shrink(ctx context.Context, req Request) (Result, error) {
 
 	var probes int
 
+	// THE RUNNER'S FAULTS ARE RECORDED AND EACH CANDIDATE IS NAMED for them
+	// (rumor#188): Once names a fault and retries, reaching the log and the
+	// name through ctx because it is also called from Bisect and RemoveKinds.
+	ctx, flog := withFaultLog(ctx)
+	name := new(string)
+	ctx = context.WithValue(ctx, candidateKey{}, name)
+	{
+		inner := req.Replay
+		req.Replay = func(c context.Context, steps int, without []string) (Candidate, error) {
+			*name = candidateName(steps, without)
+			return inner(c, steps, without)
+		}
+	}
+	// stoppedByRunner turns a RunnerStop from any stage into the shrink's own
+	// verdict: a Result and NO error, so the run prints it on stdout.
+	stoppedByRunner := func(err error) (Result, bool) {
+		var rs *RunnerStop
+		if !errors.As(err, &rs) {
+			return Result{}, false
+		}
+		return Result{From: len(req.Steps), Probes: probes, Faults: flog.all(), RunnerStop: rs}, true
+	}
+
 	// THE COUNT IS KEPT AT THE ONE DOOR EVERY CANDIDATE PASSES THROUGH, so no
 	// phase can spend past it and no phase needs to know it exists: a
 	// candidate past the count answers ErrBudget instead of running.
 	if req.MaxCandidates > 0 {
 		inner, ran := req.Replay, 0
 		req.Replay = func(c context.Context, steps int, without []string) (Candidate, error) {
+			// A RETRY THE RUNNER FORCED IS NOT A CANDIDATE: counting it would
+			// let a stall turn into a budget stop (rumor#188).
+			if isRetry(c) {
+				return inner(c, steps, without)
+			}
 			if ran >= req.MaxCandidates {
 				return Candidate{}, ErrBudget
 			}
@@ -249,7 +294,7 @@ func Shrink(ctx context.Context, req Request) (Result, error) {
 			red.Steps = len(req.Steps) // the gate reproduced at full length and no shorter was run
 		}
 		return Result{Stable: true, Stopped: true, Budget: req.MaxCandidates, Reduction: red, Kinds: kr,
-			From: len(req.Steps), Probes: req.MaxCandidates}, nil
+			From: len(req.Steps), Probes: req.MaxCandidates, Faults: flog.all()}, nil
 	}
 
 	// 1. THE GATE.
@@ -258,12 +303,15 @@ func Shrink(ctx context.Context, req Request) (Result, error) {
 			return req.Replay(c, len(req.Steps), nil)
 		})
 	probes++
+	if rs, ok := stoppedByRunner(err); ok {
+		return rs, nil
+	}
 	if err != nil {
 		return Result{From: len(req.Steps), Probes: probes}, err
 	}
 	if !v.Reproduced {
 		return Result{Stable: false, Why: v.Why, From: len(req.Steps), Probes: probes,
-			AttributionCompared: v.AttributionCompared}, nil
+			AttributionCompared: v.AttributionCompared, Faults: flog.all()}, nil
 	}
 
 	// 2. LENGTH BISECTION.
@@ -274,6 +322,9 @@ func Shrink(ctx context.Context, req Request) (Result, error) {
 	probes += red.Probes
 	if errors.Is(err, ErrBudget) {
 		return stopped(red, KindReduction{})
+	}
+	if rs, ok := stoppedByRunner(err); ok {
+		return rs, nil
 	}
 	if err != nil {
 		return Result{Stable: true, Reduction: red, From: len(req.Steps), Probes: probes,
@@ -289,6 +340,9 @@ func Shrink(ctx context.Context, req Request) (Result, error) {
 	probes += kr.Probes
 	if errors.Is(err, ErrBudget) {
 		return stopped(red, kr)
+	}
+	if rs, ok := stoppedByRunner(err); ok {
+		return rs, nil
 	}
 	if err != nil {
 		return Result{Stable: true, Reduction: red, Kinds: kr, From: len(req.Steps), Probes: probes,
@@ -325,6 +379,9 @@ func Shrink(ctx context.Context, req Request) (Result, error) {
 			return cand, rerr
 		})
 	probes++
+	if rs, ok := stoppedByRunner(err); ok {
+		return rs, nil
+	}
 	if errors.Is(err, ErrBudget) {
 		return stopped(red, kr)
 	}
@@ -355,6 +412,9 @@ func Shrink(ctx context.Context, req Request) (Result, error) {
 		// THE GATE'S, carried so Render can say whether "the same finding"
 		// was established on four parts or three.
 		AttributionCompared: v.AttributionCompared,
+		// AND THE RUNNER'S FAULTS, so a shrink that leaned on a retry says so
+		// beside its reduction (rumor#188).
+		Faults: flog.all(),
 	}
 
 	// 5. PROMOTION, last, because a seed is worth promoting only once the

@@ -301,6 +301,13 @@ func diagnoseShrunk(ctx context.Context, dir string, p schedule.Project, probes 
 	res shrink.Result, sessionNow func() (*wire.Session, error), reset func(context.Context) error,
 	diag *diagnosis, stderr io.Writer) {
 	switch {
+	// A RUNNER STOP COMES FIRST, because it leaves Stable false too and "the
+	// gate did not reproduce" would then be a claim about a candidate nobody
+	// judged (rumor#188).
+	case res.RunnerStop != nil:
+		diag.notWritten = "the shrink COULD NOT RUN " + res.RunnerStop.Candidate +
+			": the driver stalled on it and on its one retry, so there is no shrunk run"
+		return
 	case !res.Stable:
 		diag.notWritten = "the shrink's gate did not reproduce the finding (" + res.Why + "), so there is no shrunk run"
 		return

@@ -119,6 +119,16 @@ once, so there a replay and a candidate are one count; the concurrency stage's
 2-of-3 verdict belongs to the contention shrink `rumor run` makes, which takes
 no budget.
 
+**THE ONE EXCEPTION IS A RETRY THE RUNNER FORCED** (issue 188). A browser
+driver call that runs out of its own request bound is the runner's fault, not
+a probe's answer. The shrinker names it, then replays that probe once more.
+The retry restores and verifies first, like every replay, because the stalled
+attempt may have left the world part-changed. It does not pass through the
+budget's door: a stall follows the box's load, and a budget that load could
+spend would stop one seed at different places on different boxes. A second
+stall stops the shrink as `COULD NOT RUN`. Either way a retried probe costs
+two restores, not one.
+
 **A verify that checks one thing can pass over a corpse.** The shipped provider
 asks two questions: the state file is byte-for-byte the checkpoint, *and* the
 server answers. The first alone is satisfied most perfectly when nothing is

@@ -714,6 +714,19 @@ failure is unstable. R14 separates the two by name, and R15's toy bug (an action
 unreachable because its precondition is never true) is what consumes the
 distinction.
 
+**Nor is a candidate the runner could not run.** A browser driver call that
+runs out of its own request bound is the runner's fault, not the candidate's.
+Measured 2026-12-25: under load, one such stall in one candidate's replay
+aborted a whole shrink, so two runs of one seed disagreed on stdout (issue 188).
+The ruling (coop rumor/2391) is to name the fault first, in the driver's own
+words, then retry that candidate once on a freshly restored world and record
+the retry whichever way it goes. A second stall stops the shrink as `COULD NOT
+RUN`, its own verdict. The fault is recognised by an error type that says it
+is the runner's (`RunnerFault`), never by matching the driver's sentence, and a
+flow that spent its own budget is not one. The retry is not counted against
+`shrink_candidates`, because a count that load could spend would stop one seed
+at different places on different boxes.
+
 **An unstable seed is not promoted.** In R5 a failure that does not reproduce
 on the first clean replay is marked unstable, is not shrunk, and is not promoted
 into `seeds.lock`; R14 turns the single replay into a repeated check and keeps
