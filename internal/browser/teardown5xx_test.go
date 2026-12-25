@@ -37,6 +37,9 @@ func TestOnlyATeardownThatAnswers5xxIsARunnerFault(t *testing.T) {
 		// anything but DELETE is not a teardown. Without this row the method
 		// check had no cell and a mutant dropping it survived.
 		{"the session path asked for with GET, not a teardown", http.MethodGet, "/session/s1", 500, false},
+		// AN EMPTY ID IS NOT A SESSION. SessionFor refuses one (the arm below),
+		// and this row pins the guard's own behavior beside it.
+		{"DELETE /session/ with no id answered 500", http.MethodDelete, "/session/", 500, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -126,3 +129,31 @@ func (cleanWorld) Checkpoint(context.Context) (rollback.Checkpoint, error) {
 func (cleanWorld) Restore(context.Context, rollback.Checkpoint) error { return nil }
 func (cleanWorld) Verify(context.Context, rollback.Checkpoint) error  { return nil }
 func (cleanWorld) Discard(context.Context, rollback.Checkpoint) error { return nil }
+
+// A SESSION ANSWERED WITH NO ID IS REFUSED AND NEVER RECORDED (quill, coop
+// rumor/2456). isSessionPath's `id != ""` is safe only because SessionFor
+// refuses an empty sessionId, and that refusal had no arm: delete it and an
+// actor keyed to "" reaches Reset, whose DELETE /session/ is then a teardown
+// RunnerFault cannot see. TWO ORACLES, because either alone passes a broken
+// refusal: the error must name the missing id, AND the actor must not be in
+// the session map that Reset and Close walk.
+func TestASessionAnsweredWithNoIDIsRefusedAndNeverRecorded(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprint(w, `{"value":{"capabilities":{}}}`)
+	}))
+	defer srv.Close()
+	d := &Driver{base: srv.URL, http: &http.Client{Timeout: 5 * time.Second},
+		sessions: map[string]string{}, worlds: map[string]error{}, bidi: map[string]string{}}
+
+	id, err := d.SessionFor(context.Background(), "guest_1")
+	if err == nil || !strings.Contains(err.Error(), "with no sessionId") {
+		t.Errorf("a session answered with no id came back as %q, %v; want a refusal naming the missing sessionId", id, err)
+	}
+	if got, ok := d.sessions["guest_1"]; ok {
+		t.Errorf("the actor was recorded with session %q, so Reset would send DELETE /session/%s", got, got)
+	}
+	if actors := d.Actors(); len(actors) != 0 {
+		t.Errorf("Actors() = %v after a refused session, want none: Reset and Close walk this list", actors)
+	}
+}
