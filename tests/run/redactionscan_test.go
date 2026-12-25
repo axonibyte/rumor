@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"html"
 	"image"
-	"image/color"
 	"image/png"
 	"io/fs"
 	"os"
@@ -104,33 +103,29 @@ func scanReport(t *testing.T, dir string, secrets []string) (leaks []string, fil
 	return leaks, files, images
 }
 
-// pngOf is a 16x16 grey gradient -- grey is never greenish -- with a 4x4
-// block of c in its corner, so a sentinel c is exactly 16 greenish pixels.
-// THE GRADIENT IS THERE FOR ITS BYTES: a flat image encodes to base64 with no
-// "+", which leaves the template's "&#43;" escaping unexercised (measured: both
-// escaping mutants survived a flat-image self-test).
-func pngOf(t *testing.T, c color.Color) []byte {
+// fixturePNG reads one of the two pinned 16x16 images under
+// fixtures/redaction: a grey gradient with a 4x4 block of the named colour in
+// its corner, so a sentinel is exactly 16 greenish pixels. THE BYTES ARE
+// COMMITTED, NOT GENERATED (#182): the first cut encoded them with image/png
+// at test time, and the premise below -- that each image's base64 carries a
+// "+", so the template's "&#43;" escaping is exercised -- held under Go 1.26.x
+// and failed under 1.27.x, whose encoder emits different bytes for the black
+// image. A fixture's bytes do not move with the toolchain; the premise is the
+// fixture's and is still checked by name.
+func fixturePNG(t *testing.T, name string) []byte {
 	t.Helper()
-	img := image.NewRGBA(image.Rect(0, 0, 16, 16))
-	for y := 0; y < 16; y++ {
-		for x := 0; x < 16; x++ {
-			// x + 5y is the first pattern found whose base64 carries a "+" for
-			// both images (searched, not reasoned); the precondition below
-			// fails by name if a Go encoder change ever takes it away.
-			v := uint8(x + 5*y)
-			img.Set(x, y, color.RGBA{v, v, v, 255})
-		}
+	b, err := os.ReadFile(filepath.Join("fixtures", "redaction", name+".png"))
+	if err != nil {
+		t.Fatalf("reading the pinned %s fixture: %v", name, err)
 	}
-	for y := 0; y < 4; y++ {
-		for x := 0; x < 4; x++ {
-			img.Set(x, y, c)
-		}
+	img, err := png.Decode(bytes.NewReader(b))
+	if err != nil {
+		t.Fatalf("the pinned %s fixture does not decode as PNG: %v", name, err)
 	}
-	var b bytes.Buffer
-	if err := png.Encode(&b, img); err != nil {
-		t.Fatal(err)
+	if img.Bounds() != image.Rect(0, 0, 16, 16) {
+		t.Fatalf("the pinned %s fixture is %v, want 16x16", name, img.Bounds())
 	}
-	return b.Bytes()
+	return b
 }
 
 // THE SCAN FINDS EACH KIND OF LEAK, AND NAMES ITS FILE -- the oracle tested on
@@ -140,9 +135,10 @@ func pngOf(t *testing.T, c color.Color) []byte {
 // file, and the sentinel colour in a PNG inlined into the page -- is found and
 // named. A PNG that will not decode is a leak too, never a skip.
 func TestTheRedactionScanFindsEachLeak(t *testing.T) {
-	black, green := pngOf(t, color.RGBA{0, 0, 0, 255}), pngOf(t, color.RGBA{0x11, 0xc9, 0x53, 255})
+	black, green := fixturePNG(t, "black"), fixturePNG(t, "green")
 	// THE PRECONDITION OF THE INLINED CASES: both images' base64 carries a
-	// "+", so the escaping the report's template applies is in play.
+	// "+", so the escaping the report's template applies is in play. It is
+	// the fixtures' property now, not the encoder's (#182).
 	for name, img := range map[string][]byte{"black": black, "green": green} {
 		if !strings.Contains(base64.StdEncoding.EncodeToString(img), "+") {
 			t.Fatalf("the %s image's base64 has no \"+\", so the &#43; escaping is not exercised", name)
