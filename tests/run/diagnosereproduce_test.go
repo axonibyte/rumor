@@ -41,9 +41,13 @@ func TestAShrunkDiagnosisChecksItsOwnReproduction(t *testing.T) {
 	// SAID SEPARATELY, and the difference NAMED: the one message for both
 	// conditions could not say which had happened, and "or changed stdout"
 	// named no offset, no length and neither string (quill, coop rumor/2367).
+	// AND WHICH SIDE LOST ITS SHRINK, with BOTH stderrs (rumor#188): the one
+	// decoded red was the PLAIN run printing no shrink stanza, and this message
+	// used to print only the shrunk run's stderr -- the stream without the
+	// reason.
 	if shrunk != plain {
-		t.Fatalf("the shrunk diagnosis changed stdout: %s\nstderr:\n%s",
-			diffReport("plain", "shrunk", plain, shrunk), errb)
+		t.Fatalf("the shrunk diagnosis changed stdout: %s\n%s\nPLAIN stderr:\n%s\nSHRUNK stderr:\n%s",
+			diffReport("plain", "shrunk", plain, shrunk), shrinkSide(plain, shrunk), plainErr, errb)
 	}
 	if strings.Contains(errb, "the reproduction check did not run") {
 		t.Fatalf("the check did not run:\n%s", errb)
