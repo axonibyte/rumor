@@ -1534,3 +1534,90 @@ func TestFleetingTKeepsBothMarginsOrRefuses(t *testing.T) {
 		}
 	}
 }
+
+// THE INSTRUMENT'S OWN NUMBERS ARE ASSERTED, because nothing else asserts them
+// (quill's finding; fable's ruling, coop rumor/2552).
+//
+// WHAT WAS WRONG WITH SHIPPING IT WITHOUT THIS. why193 prints only on a
+// failure, so on a green bar it never runs; and when it does run, no arm reads
+// what it printed. A REVERSED SUBTRACTION -- geomAt.Sub(closeAt) for
+// closeAt.Sub(geomAt) -- therefore survives the whole suite, and #193's plan
+// rests on those numbers being right: the barrier's bound is to be sized from
+// them. An instrument nothing checks is a claim, and this project does not
+// ship claims as checks.
+//
+// WHY THE CEILING IS LOOSE AND SAID SO. On an idle box the window measured
+// 113-156 ms (n=4, coop rumor/2544). Asserting that band would make this cell
+// flakier than the arm it guards: the same window measured 2.765 s on a box
+// that was running other work. So the assertion is on the PROPERTIES a sign
+// error destroys -- positive, ordered, and bounded by something no healthy
+// capture approaches -- and the measured band is recorded here rather than
+// enforced.
+func TestTheWindowInstrumentReportsItsOwnNumbersTruthfully(t *testing.T) {
+	ctx, d, base := capSession(t)
+	w, err := d.WatchFor(ctx, "alice", capTok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = w.Close(context.Background()) }()
+	r := &Recorder{Dir: t.TempDir(), Sensitive: []string{"#ssn"}, Screenshots: true}
+	d.Record(r)
+	defer d.Record(nil)
+	if _, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("look", nav("/noisy"))); err != nil {
+		t.Fatal(err)
+	}
+	sinceAt := time.Now()
+	if _, err := w.Since(ctx); err != nil {
+		t.Fatal(err)
+	}
+	f := r.Steps[0].After
+
+	// THE PREMISE, so this cell cannot pass on a capture that never happened:
+	// without both instants the helper says so and asserts nothing.
+	if f.geomAt.IsZero() || f.closeAt.IsZero() {
+		t.Fatalf("the capture recorded no instants, so this cell proves nothing about the instrument")
+	}
+
+	// 1. THE WINDOW IS POSITIVE AND ORDERED. This is the assertion a reversed
+	// subtraction dies on, and it is the whole reason this cell exists.
+	window := f.closeAt.Sub(f.geomAt)
+	if window <= 0 {
+		t.Errorf("the window is %s: the bracket cannot close before the geometry read that provoked it "+
+			"-- a reversed subtraction in the instrument reads exactly like this", window)
+	}
+	if window > 30*time.Second {
+		t.Errorf("the window is %s, past any bound a healthy capture approaches: the instrument is "+
+			"measuring something other than one capture", window)
+	}
+
+	// 2. THE LINE SAYS WHAT IT MEASURED. A number with no name is unreadable in
+	// a CI log by someone who did not write it.
+	got := why193(f, w, sinceAt)
+	for _, want := range []string{
+		"#193 WINDOW: geometry read -> console bracket closed",
+		"bracket close -> the arm's Since",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the instrument's line does not carry %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "-"+window.String()) {
+		t.Errorf("the instrument printed a negated window:\n%s", got)
+	}
+
+	// 3. NEVER-HEARD IS DISTINGUISHED FROM HEARD, which is the discrimination
+	// #193 needs most: "never emitted" and "arrived late" are different causes
+	// and a reader of one CI failure must be able to tell them apart.
+	if !strings.Contains(got, "page-own") {
+		t.Errorf("the instrument does not report the page's own fault at all:\n%s", got)
+	}
+	if strings.Contains(got, `"page-own" was NEVER heard`) {
+		t.Errorf("the instrument calls page-own never-heard on a run where the arm hears it:\n%s", got)
+	}
+	absent := why193(f, &Watch{}, sinceAt)
+	if !strings.Contains(absent, "was NEVER heard by the watch") {
+		t.Errorf("against a watch that heard nothing the instrument does not say so:\n%s", absent)
+	}
+	proof.Logf(t, "PROOF the instrument reports a positive ordered window (%s), names both spans, and "+
+		"distinguishes a fault it heard from one it never did", window)
+}

@@ -223,7 +223,12 @@ func TestEveryProofLineGoesThroughTheHelper(t *testing.T) {
 	// 258 -> 260: the declared-skip mechanism (fable, coop rumor/2520): notrungate_test.go's
 	// count of proof.NotRun sites and declared_test.go's --declared cell each log their own
 	// PROOF line.
-	const sitesInTrackedTests = 260
+	// 260 -> 261 is rumor#193's instrument self-check
+	// (internal/browser/capture_test.go,
+	// TestTheWindowInstrumentReportsItsOwnNumbersTruthfully): one PROOF line
+	// saying the window instrument reports a positive ordered window, names
+	// both spans, and tells a fault it heard from one it never did.
+	const sitesInTrackedTests = 261
 	if sites != sitesInTrackedTests {
 		t.Errorf("%d call(s) of the helper in tracked test files, want %d: if that is "+
 			"deliberate, move the literal with it; if not, PROOF lines have been lost",
