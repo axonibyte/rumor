@@ -3,6 +3,35 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.16 — 2026-12-26
+
+**A walk that stops at a wait resumes the step that stopped it, and one arm
+says so by name** -- rumor#191, the residue of R11 follow-on head 1's cold
+read (coop rumor/2405, amended at /2482 and /2483).
+
+- The resume rests on two predicates over two different values: "a flow is
+  pending" guards the read, and "this step's own flow stopped at a wait" is
+  what sets `pendAt`. They agree only because both live inside
+  `case wire.StopWait:`, one statement apart. 0.2.7 made the disagreement a
+  sentence rather than a panic; what was missing is an arm that names the
+  pairing when it breaks. Dropping the `FlowStopped` write left
+  `internal/schedule` and `tests/schedule` green and failed three `tests/wire`
+  arms incidentally, telling a reader nothing about which invariant went.
+- `TestTheWalkResumesTheStepWhoseOwnFlowStoppedAtAWait` pins it: the stopped
+  step by the predicate that SETS `pendAt`, asserted to be exactly one; the
+  resumed step by its EFFECT (`FoundAt` and the resume's verdict) rather than
+  by reading `pendAt` back; and a presence partner so it cannot pass on a walk
+  that never waited. It reuses `waitingWalk`, adding no second harness.
+- The arm sits in `tests/wire` and not beside the code, which the issue first
+  asked for: a walk needs a session, five packages stand one up and
+  `internal/schedule` is not among them, so the check there would cost a
+  second walk harness. The done-when was amended to match.
+- `proofgate`'s declared count moves 257 -> 258 with the new PROOF line, as
+  that arm's own message asks of a deliberate addition.
+
+No engine behaviour changes and no wire message changes; this tag is one test
+arm and one count.
+
 ## 0.2.15 — 2026-12-25
 
 **A session the driver answers with no id is refused, and a test now says so**
