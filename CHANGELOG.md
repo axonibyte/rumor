@@ -3,6 +3,36 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.17 — 2026-12-26
+
+**A runner fault makes a diagnosis comparison NOT COMPARABLE, on the driver's
+own count, and a declared skip is listed on every green run** -- the flake
+0.2.12's #188 made in two `tests/run` arms (coop rumor/2514; fable's rulings at
+/2516, /2520, /2529 and /2532).
+
+- Two arms compare the stdout of two runs of seed 7 byte for byte. When a
+  chromedriver stall lands in one run only, #188 names it and retries, and the
+  runs legitimately differ. Measured in both: `diagnose_test.go` here,
+  `diagnosereproduce_test.go` on clean 0.2.16 (2482 bytes against 2927).
+- The browser driver now counts the runner faults it returns, where the error
+  is made, and the shrink's sessions line prints that count beside the session
+  count. Whether a fault landed is the driver's word alone: a printed fault
+  line beside a zero is refused, a non-zero count with no line is refused, and
+  two fault-free runs still compare byte for byte. The session count could not
+  stand in: a fault that stops a shrink opens fewer sessions, not more.
+- `proof.NotRun(t, reason)` skips under the head `NOT RUN: `.
+  `tools/test-timeline.py --declared` lists each such skip with its reason, or
+  `none`, and CI prints that list on every green run. `tests/hygiene` pins the
+  call sites at 2, each named, and refuses a skip that carries the head
+  without the helper. Each site has its own wrong-firing cell.
+- A NOT COMPARABLE arm still runs every other assertion, so the narrowing
+  covers only the comparison the fault invalidated. `proofgate` moves
+  258 -> 260 for the two new cells' PROOF lines.
+
+Uncovered, and said so: the shrink's print of the count in
+`cmd/rumor/shrink.go` is reached only by the live browser arms. No wire
+message changes; the shrink's sessions line gains one figure.
+
 ## 0.2.16 — 2026-12-26
 
 **A walk that stops at a wait resumes the step that stopped it, and one arm
