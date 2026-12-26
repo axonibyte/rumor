@@ -894,12 +894,19 @@ sessions for every candidate, so a failure the walk found through a page is
 narrowed through a page. The budget it takes is the `browser` stage's. A
 candidate then costs a walk plus a session per actor, about 1-2.5s each, so a
 shrink that takes seconds through the adapter takes minutes through a browser.
-The report gains a line whose figure is the driver's own count, since the
+The report gains a line whose figures are the driver's own counts, since the
 reduction reads the same either way (`viewing` seed 40, 13 candidates):
 
 ```
-shrink: replayed through the browser, 27 session(s) opened, fresh for every candidate
+shrink: replayed through the browser, 27 session(s) opened, fresh for every candidate, and 0 runner fault(s) returned by the driver
 ```
+
+The second figure counts the runner faults the driver returned -- a call that
+ran out of the driver's own request bound, or a session teardown it answered
+with a 5xx -- taken where the error is made, not from what was printed. The
+shrink also names each fault on its own line and retries the candidate once;
+the count is what lets a reader, or a test, tell a real stall from a printed
+claim of one.
 
 **Nothing is promoted by a run.** A shrink here is for a report; writing a seed
 into the project's `seeds.lock` is a decision for whoever is adding to the

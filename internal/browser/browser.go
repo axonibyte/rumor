@@ -33,6 +33,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -129,6 +130,16 @@ type Driver struct {
 	// is what lets a caller SHOW that work went through the browser: a shrink
 	// that replayed through the adapter instead opens none (124 d4).
 	opened int
+
+	// runnerFaults counts the errors call() returned that are the RUNNER'S --
+	// a DriverBoundError, or a StatusError on session teardown -- taken where
+	// they are made and upstream of every formatter (rumor#188's witness;
+	// fable's ruling at coop rumor/2529). A shrink names each runner fault on
+	// stdout, and that line was the only record a fault had happened: a test
+	// comparing two runs could not tell a real stall from a printed claim of
+	// one. This count is the claim's independent witness. ATOMIC because
+	// nothing proves call() is never reached from two goroutines at once.
+	runnerFaults atomic.Int64
 
 	// bidi is each actor's WebDriver BiDi URL, which its session answered with
 	// because capabilities() asks for one. Empty for a driver that offers none,
@@ -593,6 +604,17 @@ func (d *Driver) Close(ctx context.Context) error {
 // Opened is how many sessions this driver has opened since it started.
 func (d *Driver) Opened() int { return d.opened }
 
+// RunnerFaults is how many runner faults this driver has returned over its
+// life: the driver's own count, not a count of anything printed.
+func (d *Driver) RunnerFaults() int { return int(d.runnerFaults.Load()) }
+
+// isRunnerFault reports whether err, or anything it wraps, says it is the
+// runner's fault -- the same test internal/shrink applies to name one.
+func isRunnerFault(err error) bool {
+	var rf interface{ RunnerFault() bool }
+	return errors.As(err, &rf) && rf.RunnerFault()
+}
+
 // Reset deletes every session and forgets what this driver knew about the world,
 // keeping the driver process running: the next SessionFor opens a fresh
 // session with an empty cookie jar.
@@ -767,7 +789,15 @@ func isSessionPath(p string) bool {
 	return ok && id != "" && !strings.Contains(id, "/")
 }
 
-func (d *Driver) call(ctx context.Context, method, path string, body any, out any) error {
+func (d *Driver) call(ctx context.Context, method, path string, body any, out any) (err error) {
+	// EVERY RUNNER FAULT IS COUNTED ON THE WAY OUT, because both kinds are
+	// made inside this call (whyCallEnded's bound, and the status check
+	// below) and nowhere else.
+	defer func() {
+		if isRunnerFault(err) {
+			d.runnerFaults.Add(1)
+		}
+	}()
 	var rdr *bytes.Reader
 	if body != nil {
 		raw, err := json.Marshal(body)

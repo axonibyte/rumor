@@ -731,6 +731,14 @@ the same way. The retry is not counted against
 `shrink_candidates`, because a count that load could spend would stop one seed
 at different places on different boxes.
 
+**And the driver counts the faults it returns**, so the printed line is not the
+only record (coop rumor/2529). The shrink's sessions line carries the figure
+beside the session count, taken where the error is made rather than counted
+from what was printed. A test comparing two runs of one seed reads it to tell a
+real stall from a printed claim of one: a fault line beside a zero is refused,
+as is a non-zero figure with no line. The session count could not serve,
+because a fault that stops a shrink opens fewer sessions, not more.
+
 **An unstable seed is not promoted.** In R5 a failure that does not reproduce
 on the first clean replay is marked unstable, is not shrunk, and is not promoted
 into `seeds.lock`; R14 turns the single replay into a repeated check and keeps

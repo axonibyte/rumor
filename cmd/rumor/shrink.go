@@ -89,9 +89,9 @@ func shrinkFound(ctx context.Context, dir string, prep platform.Report, p schedu
 			budgetStage = "browser"
 		}
 	}
-	openedBefore := 0
-	if o, ok := br.Driver.(interface{ Opened() int }); ok {
-		openedBefore = o.Opened()
+	openedBefore, faultsBefore := 0, 0
+	if o, ok := br.Driver.(driverCounts); ok {
+		openedBefore, faultsBefore = o.Opened(), o.RunnerFaults()
 	}
 	budget := platform.DefaultShrinkCandidates
 	if st, ok := prep.Platform.Stages[budgetStage]; ok {
@@ -278,9 +278,18 @@ func shrinkFound(ctx context.Context, dir string, prep platform.Report, p schedu
 	// back to the adapter would be indistinguishable. The count is the
 	// driver's, not this function's, and a seed's candidates open the same
 	// sessions every time, so the line is as replayable as the rest (D1).
-	if o, ok := br.Driver.(interface{ Opened() int }); ok {
+	//
+	// AND BESIDE IT, THE DRIVER'S OWN COUNT OF RUNNER FAULTS (fable's ruling at
+	// coop rumor/2529). The shrink names each fault on its own line, and until
+	// this the line was the only record: a test comparing two runs could not
+	// tell a real stall from a printed claim of one. This figure is taken where
+	// the fault is returned, upstream of every formatter, so a fault line with
+	// a zero beside it is a printer's claim and a figure with no line is a fault
+	// the printer dropped -- each refused by name (tests/run/diagnose_test.go).
+	if o, ok := br.Driver.(driverCounts); ok {
 		if _, err := fmt.Fprintf(stdout, "shrink: replayed through the browser, %d session(s) opened, "+
-			"fresh for every candidate\n", o.Opened()-openedBefore); err != nil {
+			"fresh for every candidate, and %d runner fault(s) returned by the driver\n",
+			o.Opened()-openedBefore, o.RunnerFaults()-faultsBefore); err != nil {
 			return 2, err
 		}
 	}
@@ -406,4 +415,12 @@ func kindsDrawn(steps []schedule.Step) []string {
 		out = append(out, s.Kind)
 	}
 	return out
+}
+
+// driverCounts is what the shrink reads from a browser driver to say what it
+// did: the sessions it opened and the runner faults it returned, both the
+// driver's own figures (internal/browser.Driver).
+type driverCounts interface {
+	Opened() int
+	RunnerFaults() int
 }
