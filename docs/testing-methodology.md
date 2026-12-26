@@ -2989,3 +2989,32 @@ prepending the directory `$GO` resolves from changes nothing at all. The arm
 therefore checks the DERIVATION as well as the count — a hard-coded path would
 satisfy "every site exports something" while pinning the file to one jail's
 layout.
+
+### A skip that says nothing is a silent pass; a declared one is a narrowing the record can see
+
+Some arms meet a condition under which their check is not a verdict: a runner
+fault landing in one of the two runs a diagnosis arm compares, or a store whose
+database a run declared absent. Failing there reports a defect that is not one,
+and passing reports a check that did not happen. The third answer is a declared
+skip, `proof.NotRun(t, reason)`, and it is only honest because three things
+hold around it. CI prints every one, with its reason, on every green run, since
+a green log shows nothing of a skipped test. tests/hygiene pins the number of
+call sites, each named, so adding one costs a deliberate line (quill, coop
+rumor/2518). And each site carries its own cell proving it cannot fire when its
+condition is absent. A NOT RUN arm still runs every assertion the condition does
+not invalidate, and declares its skip at the end, so the narrowing covers
+exactly what the condition took away.
+
+### A proxy that means two opposite things cannot be bounded
+
+The first guard against a spurious runner-fault line read the driver's session
+count: a retry opens a fresh session, so a run claiming a fault should have
+opened more. Measured on 12-26, a real stall that stopped a shrink opened 16
+sessions against a clean run's 19, and the guard refused a real fault as
+spurious. One number meant "a retry happened" and "the shrink stopped early",
+which move it in opposite directions, so no bound on it is sound, and a
+narrower bound only hides the confound (quill, coop rumor/2524). The witness
+has to be the quantity itself, taken where it is made: the driver counts the
+runner faults it returns. Before building an oracle on a number, ask what else
+moves that number, and in which direction.
+

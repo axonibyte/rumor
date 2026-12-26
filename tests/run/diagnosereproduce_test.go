@@ -1,6 +1,7 @@
 package run_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -8,6 +9,7 @@ import (
 	"testing"
 
 	"forge.axonibyte.com/axonibyte/rumor/internal/pair"
+	"forge.axonibyte.com/axonibyte/rumor/internal/proof"
 )
 
 // A SHRUNK DIAGNOSIS CHECKS ITS OWN REPRODUCTION (R12 d6 part 3): the shrink's
@@ -45,9 +47,16 @@ func TestAShrunkDiagnosisChecksItsOwnReproduction(t *testing.T) {
 	// decoded red was the PLAIN run printing no shrink stanza, and this message
 	// used to print only the shrunk run's stderr -- the stream without the
 	// reason.
-	if shrunk != plain {
-		t.Fatalf("the shrunk diagnosis changed stdout: %s\n%s\nPLAIN stderr:\n%s\nSHRUNK stderr:\n%s",
-			diffReport("plain", "shrunk", plain, shrunk), shrinkSide(plain, shrunk), plainErr, errb)
+	// THE COMPARISON IS A VERDICT ONLY WHEN NO RUNNER FAULT LANDED, on the
+	// driver's own count (fable, coop rumor/2532; the same comparator as
+	// diagnose_test.go's). A real fault makes this one comparison NOT
+	// COMPARABLE and nothing else: the report's assertions below still run,
+	// and the declared skip is written at the end. Measured on clean main
+	// 064602f on 12-26: this arm failed with "shrink: runner fault on the
+	// 12-step candidate" in the shrunk run, 2482 bytes against 2927.
+	v := reproduceVerdict(plain, shrunk, plainErr, errb)
+	if v.fail != "" {
+		t.Fatal(v.fail)
 	}
 	if strings.Contains(errb, "the reproduction check did not run") {
 		t.Fatalf("the check did not run:\n%s", errb)
@@ -77,4 +86,15 @@ func TestAShrunkDiagnosisChecksItsOwnReproduction(t *testing.T) {
 			t.Errorf("a timing row reads original %q, replay %q: the original must be the capture-off replay and the replay the captured one", r[1], r[2])
 		}
 	}
+	if v.notRun != "" && !t.Failed() {
+		proof.NotRun(t, v.notRun)
+	}
+}
+
+// reproduceVerdict is TestAShrunkDiagnosisChecksItsOwnReproduction's: the
+// shared judgement, with this arm's own message for an unexplained difference.
+func reproduceVerdict(plain, shrunk, plainErr, errb string) verdict {
+	return judged(compareDiagnoses(plain, shrunk), plain, shrunk, fmt.Sprintf(
+		"the shrunk diagnosis changed stdout: %s\n%s\nPLAIN stderr:\n%s\nSHRUNK stderr:\n%s",
+		diffReport("plain", "shrunk", plain, shrunk), shrinkSide(plain, shrunk), plainErr, errb))
 }

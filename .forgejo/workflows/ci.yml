@@ -694,6 +694,16 @@ jobs:
           fi
           test "$passed" -gt 0 \
             || { echo "no package passed: the harness did not run any package"; exit 1; }
+          # THE DECLARED SKIPS, ON EVERY GREEN RUN (fable, coop rumor/2520). An
+          # arm that calls proof.NotRun gave no verdict on this run and said why;
+          # that is a narrowing the record can see ONLY if something shows it,
+          # and a green job log shows nothing of a skipped test. So the list is
+          # printed here, with each reason, or "none" -- and a list that could
+          # not be read fails the step, because a pass that hid its narrowings
+          # is the silent skip this exists to end. Python is already required
+          # two lines up, so this adds no new dependency.
+          timeout 60 "$PY" tools/test-timeline.py --json ../test.json --declared \
+            || { echo "the declared-skip list could not be read, so this pass would hide its narrowings"; exit 1; }
           # A `(cached)` LINE IS THE ORACLE FOR THE FLAG ABOVE, and the reason
           # this is a refusal rather than a filter: with -count=1 the cache is
           # bypassed, so a cached verdict means the flag did not take -- a

@@ -1,9 +1,11 @@
 package run_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -108,6 +110,119 @@ func TestADiagnosisIsWrittenFromTheWalkAndChangesNothingItDoes(t *testing.T) {
 		len(plain), len(files), len(raw))
 }
 
+// faultHead is the head of every line the shrink prints when a candidate's
+// replay hit a runner fault (internal/shrink/replay.go and runnerfault.go):
+// "shrink: runner fault on ..." and "shrink: COULD NOT RUN -- runner fault on
+// ...". DUPLICATED HERE ON PURPOSE, not imported: the arm checks the product's
+// words, and a head derived from the product would agree with it whatever it
+// printed.
+var faultHead = regexp.MustCompile(`(?m)^shrink: (COULD NOT RUN -- )?runner fault on .*$`)
+
+// driverFaults is the driver's own count of the runner faults it returned
+// during the shrink, printed beside its session count (cmd/rumor/shrink.go;
+// fable's ruling at coop rumor/2529). DUPLICATED HERE for faultHead's reason.
+var driverFaults = regexp.MustCompile(`(?m)^shrink: replayed through the browser, \d+ session\(s\) opened, ` +
+	`fresh for every candidate, and (\d+) runner fault\(s\) returned by the driver$`)
+
+// comparison is what two diagnoses of one seed can say about each other.
+type comparison struct {
+	comparable bool   // false: a runner fault landed, so equality is no verdict
+	equal      bool   // meaningful only when comparable
+	why        string // the faults, or why a run's account of them is refused
+	refused    bool   // a run's printed faults and its driver's count disagree, or the count is missing
+}
+
+// compareDiagnoses decides whether plain and shrunk stdout can be compared at
+// all (fable's rulings at coop rumor/2516 and /2529; quill's shape at /2515).
+// A RUNNER FAULT in either run means the comparison is NOT A VERDICT: #188
+// names the fault and retries it, the retry prints its own lines, and two runs
+// of one seed then legitimately differ (measured on sll-driver-01 10:0xZ
+// 12-26: two shrink: lines more in the run that stalled).
+//
+// WHETHER A FAULT LANDED IS THE DRIVER'S WORD ALONE, never stdout's. The driver
+// counts every runner fault it returns, where the error is made, and the shrink
+// prints that count. A session count cannot stand in for it -- a fault that
+// stops a shrink opens FEWER sessions, not more (measured 11:xxZ: a real stall,
+// 16 against 19), so one number meant two opposite things and the first cut of
+// this guard refused a real fault as spurious.
+//
+// THE TEETH, by name, in each run: a printed fault line with a driver count of
+// zero is a printer's claim (the mutant that emits one), and a driver count
+// above zero with no printed line is a fault the printer dropped. A run with no
+// count at all is refused too, since the witness is then absent.
+//
+// WHAT IT DOES NOT CHECK: that the count EQUALS the number of fault lines. One
+// faulting replay can make more than one faulting driver call -- a teardown
+// after a stall -- so equality is a claim nobody has measured, and only zero
+// against non-zero is held.
+func compareDiagnoses(plain, shrunk string) comparison {
+	var faults []string
+	for _, run := range []struct{ name, out string }{{"plain", plain}, {"shrunk", shrunk}} {
+		lines := faultHead.FindAllString(run.out, -1)
+		k := faultCount(run.out)
+		switch {
+		case k < 0:
+			return comparison{refused: true, why: "the " + run.name + " run prints no driver count of runner faults, so whether one landed has no witness"}
+		case len(lines) > 0 && k == 0:
+			return comparison{refused: true, why: fmt.Sprintf(
+				"the %s run prints %d runner fault line(s) but its driver returned none: %s",
+				run.name, len(lines), strings.Join(lines, " | "))}
+		case len(lines) == 0 && k > 0:
+			return comparison{refused: true, why: fmt.Sprintf(
+				"the %s run's driver returned %d runner fault(s) and the run printed none: a fault was dropped",
+				run.name, k)}
+		case k > 0:
+			faults = append(faults, fmt.Sprintf("%s run: driver returned %d; %s", run.name, k, strings.Join(lines, " | ")))
+		}
+	}
+	if len(faults) > 0 {
+		return comparison{why: strings.Join(faults, " || ")}
+	}
+	return comparison{comparable: true, equal: plain == shrunk}
+}
+
+// verdict is what one diagnosis arm does with a comparison: fail with these
+// words, or declare these words as its NOT RUN reason at the end, or neither.
+type verdict struct{ fail, notRun string }
+
+// judged turns a comparison into an arm's verdict. unequal is the arm's own
+// message for two fault-free runs that differ, so each arm keeps its words.
+// EACH NotRun SITE CALLS THIS THROUGH ITS OWN WRAPPER, and each wrapper has
+// its own wrong-firing cell (fable, coop rumor/2532).
+func judged(c comparison, plain, shrunk, unequal string) verdict {
+	switch {
+	case c.refused:
+		// BOTH STREAMS IN THE REFUSAL, because the first time one fired the
+		// reason alone could not say whether the faulted shrink had retried or
+		// stopped -- the one fact that decided whether the guard was right.
+		return verdict{fail: fmt.Sprintf("the runs' account of runner faults is refused: %s\n--- plain\n%s\n--- shrunk\n%s", c.why, plain, shrunk)}
+	case c.comparable && !c.equal:
+		return verdict{fail: unequal}
+	case !c.comparable:
+		return verdict{notRun: "NOT COMPARABLE: the plain and shrunk stdout cannot be compared, a runner fault landed: " + c.why}
+	}
+	return verdict{}
+}
+
+// shrunkReplayVerdict is TestAShrunkDiagnosisIsOfTheShrinksFinalReplay's.
+func shrunkReplayVerdict(plain, shrunk string) verdict {
+	return judged(compareDiagnoses(plain, shrunk), plain, shrunk, fmt.Sprintf(
+		"stdout differs with a shrunk --diagnose: the report's replay leaked into the stream\n--- plain\n%s\n--- shrunk\n%s", plain, shrunk))
+}
+
+// faultCount reads the driver's runner-fault count from a run's stdout, or -1.
+func faultCount(out string) int {
+	m := driverFaults.FindStringSubmatch(out)
+	if m == nil {
+		return -1
+	}
+	n, err := strconv.Atoi(m[1])
+	if err != nil {
+		return -1
+	}
+	return n
+}
+
 // THE SHRUNK REPORT IS OF THE SHRINK'S VERIFIED FINAL REPLAY (R12 d4d-2; rook,
 // coop r12.4/62, fable /63). The unmodified toy at seed 7 reaches R9's cached
 // count, and its shrink keeps all 12 steps ("NOT REDUCED"), so its final replay
@@ -139,8 +254,15 @@ func TestAShrunkDiagnosisIsOfTheShrinksFinalReplay(t *testing.T) {
 	if code != 3 {
 		t.Fatalf("the shrunk diagnosis exited %d%s\n%s", code, diagnosis(shrunk+"\n"+errb), errb)
 	}
-	if shrunk != plain {
-		t.Fatalf("stdout differs with a shrunk --diagnose: the report's replay leaked into the stream\n--- plain\n%s\n--- shrunk\n%s", plain, shrunk)
+	// THE STDOUT COMPARISON IS A VERDICT ONLY WHEN NO RUNNER FAULT LANDED
+	// (fable, coop rumor/2516): compareDiagnoses says which. A claimed fault the
+	// driver does not bear out fails here by name. A real one makes this one
+	// comparison NOT COMPARABLE -- and only this one: every other assertion
+	// below still runs, and the declared skip is written at the end, so the
+	// narrowing covers exactly the comparison the fault invalidated.
+	v := shrunkReplayVerdict(plain, shrunk)
+	if v.fail != "" {
+		t.Fatal(v.fail)
 	}
 	raw, err := os.ReadFile(filepath.Join(out, "report.html"))
 	if err != nil {
@@ -191,6 +313,12 @@ func TestAShrunkDiagnosisIsOfTheShrinksFinalReplay(t *testing.T) {
 	if strings.Contains(page, "after, rendered: not read") {
 		t.Errorf("an after frame of the shrunk report says its page was not read")
 	}
+	if v.notRun != "" {
+		if !t.Failed() {
+			proof.NotRun(t, v.notRun)
+		}
+		return
+	}
 	proof.Logf(t, "PROOF shrunk seed 7: mode shrunk, stdout byte-equal to the plain run, %d frame file(s) = the full report's, %d after frame(s) each with its rendered-text note, printed to a %d-byte PDF with bookmarks", count(out), len(afters), len(pdf))
 }
 
@@ -236,5 +364,102 @@ func TestADiagnosisOfACleanWalkIsNotWrittenAndNeverExitsZero(t *testing.T) {
 	}
 	if !strings.Contains(errb, "the walk found nothing, so there is no shrunk run to report") {
 		t.Errorf("stderr does not say why:\n%s", errb)
+	}
+}
+
+// THE COMPARATOR, FED WHAT BROKEN AND HONEST RUNS PRINT (fable's rulings at
+// coop rumor/2516 and /2529: the guard is the arm's teeth, and whether a fault
+// landed is the driver's word). The fault lines are the ones measured on
+// sll-driver-01 on 12-26; the count line is cmd/rumor/shrink.go's.
+func TestTwoDiagnosesCompareOnlyWhenNoRunnerFaultLanded(t *testing.T) {
+	const (
+		fault   = "shrink: runner fault on the 12-step candidate: POST /session/6a29/url ran out of THE DRIVER'S OWN REQUEST BOUND of 30s\n"
+		retried = "shrink: retried the 12-step candidate after a runner fault -- the retry completed\n"
+		stopped = "shrink: COULD NOT RUN -- runner fault on the 12-step candidate: DELETE /session/0908\n"
+		body    = "run: seed 7\nshrink: NOT REDUCED -- 12 step(s)\n"
+	)
+	counted := func(sessions, faults int) string {
+		return fmt.Sprintf("shrink: replayed through the browser, %d session(s) opened, fresh for every candidate, "+
+			"and %d runner fault(s) returned by the driver\n", sessions, faults)
+	}
+	clean := body + counted(19, 0)
+	cases := []struct {
+		name          string
+		plain, shrunk string
+		comparable    bool
+		equal         bool
+		refused       bool
+		whyHas        string
+	}{
+		{"two clean runs that agree compare equal", clean, clean, true, true, false, ""},
+		{"two clean runs that differ compare UNEQUAL -- the byte-for-byte teeth",
+			clean, body + "shrink: an extra line\n" + counted(19, 0), true, false, false, ""},
+		{"a fault the driver returned and the run printed is not comparable",
+			body + fault + retried + counted(22, 1), clean, false, false, false, "plain run: driver returned 1"},
+		{"a fault that STOPPED the shrink, with FEWER sessions, is still a real fault",
+			clean, body + fault + stopped + counted(16, 2), false, false, false, "shrunk run: driver returned 2"},
+		{"faults in both runs are not comparable and name both",
+			body + fault + counted(22, 1), body + fault + counted(20, 1), false, false, false, " || shrunk run: driver returned 1"},
+		{"a printed fault line with a driver count of zero is REFUSED -- a printer's claim",
+			body + fault + retried + counted(22, 0), clean, false, false, true, "prints 1 runner fault line(s) but its driver returned none"},
+		{"a driver count with no printed line is REFUSED -- the printer dropped a fault",
+			clean, body + counted(20, 1), false, false, true, "returned 1 runner fault(s) and the run printed none"},
+		{"a run with no driver count at all is REFUSED -- the witness is absent",
+			body + "shrink: replayed through the browser, 19 session(s) opened, fresh for every candidate\n", clean,
+			false, false, true, "prints no driver count"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := compareDiagnoses(c.plain, c.shrunk)
+			if got.comparable != c.comparable || got.refused != c.refused || (c.comparable && got.equal != c.equal) {
+				t.Fatalf("got comparable=%t equal=%t refused=%t, want comparable=%t equal=%t refused=%t (why: %s)",
+					got.comparable, got.equal, got.refused, c.comparable, c.equal, c.refused, got.why)
+			}
+			if !strings.Contains(got.why, c.whyHas) {
+				t.Errorf("the reason does not name %q: %s", c.whyHas, got.why)
+			}
+		})
+	}
+}
+
+// EACH NotRun SITE HAS ITS OWN WRONG-FIRING CELL (fable, coop rumor/2532):
+// both diagnosis arms judge through the shared comparator, so each arm's own
+// wrapper is driven here. A fault line its driver did not return must FAIL by
+// name, never be declared; a real fault must be declared and never failed; and
+// two clean runs that differ must fail in the arm's OWN words.
+func TestEachDiagnosisArmRefusesAFaultItsDriverDidNotReturn(t *testing.T) {
+	const (
+		fault = "shrink: runner fault on the 12-step candidate: POST /session/6a29/url ran out of THE DRIVER'S OWN REQUEST BOUND of 30s\n"
+		body  = "run: seed 7\nshrink: NOT REDUCED -- 12 step(s)\n"
+	)
+	counted := func(faults int) string {
+		return fmt.Sprintf("shrink: replayed through the browser, 19 session(s) opened, fresh for every candidate, "+
+			"and %d runner fault(s) returned by the driver\n", faults)
+	}
+	clean := body + counted(0)
+	arms := []struct {
+		name    string
+		judge   func(plain, shrunk string) verdict
+		unequal string // words only this arm's unequal message carries
+	}{
+		{"diagnose_test.go (shrunk replay)", shrunkReplayVerdict, "the report's replay leaked into the stream"},
+		{"diagnosereproduce_test.go (reproduction)", func(p, s string) verdict { return reproduceVerdict(p, s, "", "") }, "the shrunk diagnosis changed stdout"},
+	}
+	for _, a := range arms {
+		t.Run(a.name, func(t *testing.T) {
+			if v := a.judge(body+fault+counted(0), clean); v.fail == "" || v.notRun != "" ||
+				!strings.Contains(v.fail, "its driver returned none") {
+				t.Errorf("a fault line its driver did not return was not refused by name: fail=%q notRun=%q", v.fail, v.notRun)
+			}
+			if v := a.judge(clean, clean); v.fail != "" || v.notRun != "" {
+				t.Errorf("two clean runs that agree gave a verdict: fail=%q notRun=%q", v.fail, v.notRun)
+			}
+			if v := a.judge(body+fault+counted(1), clean); v.fail != "" || !strings.HasPrefix(v.notRun, "NOT COMPARABLE: ") {
+				t.Errorf("a real fault was not declared NOT COMPARABLE: fail=%q notRun=%q", v.fail, v.notRun)
+			}
+			if v := a.judge(clean, body+"shrink: an extra line\n"+counted(0)); !strings.Contains(v.fail, a.unequal) || v.notRun != "" {
+				t.Errorf("two clean runs that differ did not fail in this arm's words (%q): fail=%q notRun=%q", a.unequal, v.fail, v.notRun)
+			}
+		})
 	}
 }

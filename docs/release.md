@@ -764,6 +764,14 @@ reproduction to fall back on.
 - **A green run whose failure view was broken is not green.** A search that
   exits neither 0 nor 1 means the log was never searched — the one case no
   other step would ever report — so that run fails on its own account.
+- **A green run prints its declared skips.** An arm that cannot give a
+  verdict on a run — a runner fault landing in one of two runs it compares —
+  ends through `proof.NotRun`, which skips under the head `NOT RUN: ` with its
+  reason. A green job log shows nothing of a skipped test, so the step prints
+  `tools/test-timeline.py --declared` from `../test.json` on every green run:
+  each declared skip and its reason, or `none`, and a list that cannot be read
+  fails the step (coop rumor/2520). `release-gate.py` runs no suite, so the
+  list lives here and in the clear.
 
 **A GREEN RUN CANNOT PROVE ANY OF THIS**, because it never enters the failure
 path. It was proved by a CHOSEN RED: one arm failed on purpose for one commit,

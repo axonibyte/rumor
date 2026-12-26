@@ -225,6 +225,44 @@ def shorten(pkg):
     return pkg.split("/rumor/", 1)[1] if "/rumor/" in pkg else pkg
 
 
+# NOT_RUN is the head proof.NotRun writes (internal/proof/notrun.go's
+# NotRunHead), as `go test` prints a skip message: indented, after the file and
+# line that called it. DUPLICATED ON PURPOSE rather than read from the Go
+# source: tests/hygiene's declared-skip cell holds the two together.
+NOT_RUN = re.compile(r"^\s+\S+_test\.go:\d+: NOT RUN: (.*)$")
+
+
+def declared_skips(events):
+    """Answer the lines --declared prints: a header, then one per declared skip.
+
+    A DECLARED SKIP IS A NARROWING THE RECORD CAN SEE (fable, coop r13.2/50 and
+    rumor/2516) only if something shows it, and a green run shows nothing of a
+    skipped test. This lists each one with its reason, every time, and says
+    "none" when there are none -- so a run where the list went missing reads
+    differently from a run with nothing to list.
+
+    THE HEAD IS READ FROM THE TEXT and the names from the fields. Measured on
+    2026-12-26: `go test -json` puts Package and Test on the skip's line, and a
+    bare `go tool test2json` puts Test and no Package, so the package is named
+    when the stream has it and left out when it does not. A fallback that read
+    the test's name from the next `--- SKIP:` line was cut before landing: both
+    measured shapes carry Test, so it ran for neither and no cell could reach it.
+    """
+    outputs = [e for e in events if e.get("Action") == "output" and e.get("Output")]
+    found = []
+    for event in outputs:
+        for text in event["Output"].splitlines():
+            m = NOT_RUN.match(text)
+            if not m:
+                continue
+            test, pkg = event.get("Test"), event.get("Package")
+            where = " ".join(x for x in (shorten(pkg) if pkg else "", test or "(test not named)") if x)
+            found.append(f"    {where}: {m.group(1)}")
+    if not found:
+        return ["--- DECLARED SKIPS (proof.NotRun): none"]
+    return [f"--- DECLARED SKIPS (proof.NotRun): {len(found)}, each a narrowing with its reason"] + found
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--json", required=True, help="the go test -json stream")
@@ -241,6 +279,8 @@ def main():
                     help="print each failing package and test with its own output")
     ap.add_argument("--verdicts", action="store_true",
                     help="print every package that reported, with its verdict and elapsed")
+    ap.add_argument("--declared", action="store_true",
+                    help="print every test skipped through proof.NotRun, with its reason, or none")
     args = ap.parse_args()
 
     try:
@@ -314,6 +354,11 @@ def main():
             text = event.get("Output") or ""
             if "(cached)" in text and text.startswith("ok"):
                 print(f"{event.get('Package')}\t{text.strip()}")
+        return 0
+
+    if args.declared:
+        for line in declared_skips(events):
+            print(line)
         return 0
 
     if args.failures:
