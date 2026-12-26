@@ -458,6 +458,40 @@ So they became **one clause naming both facts** — `present=true/false` for eac
 read a control's verdict off the clause that answered, and when two clauses can
 never answer separately, they are one clause and should say so.
 
+## An invariant held by adjacency needs an arm that drives the real path
+
+`internal/schedule`'s resume rests on two predicates over two different
+values: "a flow is pending" guards the read, and "this step's own flow stopped
+at a wait" is what sets the index it reads. The cell for the disagreement hands
+`resumeTarget` the bad state directly, and its comment says why — "the state it
+refuses cannot be produced by a walk". That was true, and it was true for a
+reason the comment does not give: `*pend = pendingFlow{...}` sits one statement
+below `step.FlowStopped = stopped`, both inside `case wire.StopWait:`. The
+predicates agree because of where two statements sit, not because anything
+enforces their agreement.
+
+An invariant held that way is reachable by an ordinary edit, which is the
+difference between this and an unreachable guard below. Measured: dropping the
+`FlowStopped` write from that case left `internal/schedule` and
+`tests/schedule` GREEN and failed three arms in `tests/wire` incidentally, each
+by whatever it happened to assert. The disagreement was detected and nothing
+said which invariant had gone — a reader got three unrelated failures and a
+stack trace before the sentence was added.
+
+So a direct cell over the refusing function is necessary and is not the whole
+check. The pairing wants an arm that drives the real path and names it, finding
+each end independently: the stopped step by the predicate that SETS the index,
+asserted to be exactly one, and the resumed step by its EFFECT rather than by
+reading the index back — reading it back passes whatever it held.
+
+AND WHERE THAT ARM LIVES IS A MEASUREMENT, NOT A PREFERENCE. "Put the check
+beside the code" is the instinct and it was this issue's first wording. A walk
+needs a `*wire.Session`; five packages stand one up and `internal/schedule` is
+not among them, so the check there costs a second walk harness. That is more
+than the check is worth, so the arm sits with the harness and the done-when was
+amended to say so. State the distance and the reason, rather than leaving a
+later reader to assume the check is absent.
+
 ## An unreachable guard is not a cautious one
 
 `internal/engine` carried `if known == nil { known = []string{} }` with a

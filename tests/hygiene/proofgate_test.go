@@ -216,7 +216,11 @@ func TestEveryProofLineGoesThroughTheHelper(t *testing.T) {
 	// TestAnAbsenceIsContendedAgainUpToTheDeclaredCount): one PROOF line
 	// saying a declared fan-out count of one misses a third-pair race, three
 	// find it, and vacuous worlds are not repeated.
-	const sitesInTrackedTests = 257
+	// 257 -> 258 is rumor#191's walk-level pairing arm
+	// (tests/wire/uitimeout_snapshot_test.go): a walk that stops at a wait
+	// resumes the step that stopped it, which is a PROOF line because the
+	// pairing is the claim and a reader should see which step it landed on.
+	const sitesInTrackedTests = 258
 	if sites != sitesInTrackedTests {
 		t.Errorf("%d call(s) of the helper in tracked test files, want %d: if that is "+
 			"deliberate, move the literal with it; if not, PROOF lines have been lost",

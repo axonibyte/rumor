@@ -12,6 +12,7 @@ import (
 
 	"forge.axonibyte.com/axonibyte/rumor/internal/bindings"
 	"forge.axonibyte.com/axonibyte/rumor/internal/engine"
+	"forge.axonibyte.com/axonibyte/rumor/internal/proof"
 	"forge.axonibyte.com/axonibyte/rumor/internal/schedule"
 	"forge.axonibyte.com/axonibyte/rumor/internal/wire"
 )
@@ -445,4 +446,77 @@ func TestAFlowRefusedWhileAnotherIsPendingDoesNotTakeTheTimeout(t *testing.T) {
 				br.flows == 4 && len(fs) == 2 && fs[1].Refused != ""
 		})
 	assertTheTimeoutIsOnTheStoppedStep(t, rec, br, seed, flowSteps(rec)[0])
+}
+
+// THE WALK RESUMES THE STEP WHOSE OWN FLOW STOPPED AT A WAIT (rumor#191).
+//
+// WHY THIS ARM EXISTS AND WHY IT IS HERE. internal/schedule's own cell hands
+// resumeTarget the disagreeing state directly, and says why: "the state it
+// refuses cannot be produced by a walk" (flow_test.go). True today, and the
+// coupling that makes it true is held by nothing but statement placement --
+// `*pend = pendingFlow{...}` sits inside `case wire.StopWait:` with
+// `step.FlowStopped = stopped` on the line above it, so the resume's guard ("a
+// flow is pending") and the guard that sets pendAt ("this step's own flow
+// stopped at a wait") agree only because both live in that case. Move either
+// out and a walk produces pendAt -1.
+//
+// MEASURED, on v0.2.6 and again on main: dropping the FlowStopped write from
+// that case leaves internal/schedule AND tests/schedule green, and fails three
+// arms in this package incidentally, by whatever each happens to assert. This
+// arm makes that failure NAMED: it pins the pairing itself, so the day the
+// coupling breaks, one arm says which invariant went rather than three saying
+// something else went.
+//
+// AND IT IS HERE RATHER THAN IN internal/schedule DELIBERATELY (rook, coop
+// rumor/2482; fable /2483): a walk needs a session, five packages stand one up
+// and internal/schedule is not among them, so putting the check beside the code
+// would mean a second walk harness. The cost of that is real and the check is
+// worth less than the duplication. #191's done-when was amended to say so.
+//
+// IT REUSES waitingWalk, which is the point: no new harness, and the arm rides
+// the one path in the repo that already drives a flow to a wait and resumes it.
+func TestTheWalkResumesTheStepWhoseOwnFlowStoppedAtAWait(t *testing.T) {
+	br := &waitingBrowser{}
+	rec, _ := waitingWalk(t, br, "")
+
+	// THE STEP THAT STOPPED, found by the predicate that SETS pendAt. One, and
+	// exactly one: two would mean the walk had a choice and this arm could not
+	// say which it took.
+	var stopped []int
+	for i := range rec.Steps {
+		if wire.Stop(rec.Steps[i].FlowStopped) == wire.StopWait {
+			stopped = append(stopped, i)
+		}
+	}
+	if len(stopped) != 1 {
+		t.Fatalf("%d step(s) recorded a flow stopped at a wait, want exactly 1: "+
+			"this arm pins which step the resume updates, and cannot with none or several", len(stopped))
+	}
+	at := stopped[0]
+
+	// AND THE STEP THE RESUME UPDATED, found by its effect rather than by the
+	// index -- reading pendAt back would be reading the walk's own variable and
+	// would pass whatever it held. resumeFlow writes the resume's verdict onto
+	// rec.Steps[pendAt] and sets rec.FoundAt from that step's N, so the finding's
+	// position is where the resume landed.
+	if rec.FoundAt != rec.Steps[at].N {
+		t.Fatalf("the flow stopped at step %d and the resume landed on step %d: "+
+			"the walk's two predicates disagree -- \"a flow is pending\" (the resume's guard) "+
+			"and \"this step's own flow stopped at a wait\" (what sets pendAt)",
+			rec.Steps[at].N, rec.FoundAt)
+	}
+	if len(rec.Steps[at].Verdicts) == 0 {
+		t.Fatalf("step %d stopped at a wait and carries no verdict from the resume, "+
+			"so nothing shows the resume reached it", rec.Steps[at].N)
+	}
+
+	// THE PRESENCE PARTNER, without which every assertion above passes on a walk
+	// that never waited at all: the browser must actually have been driven to a
+	// wait, and the walk must have found the ui_timeout it was driven into.
+	if rec.Finding == nil {
+		t.Fatal("the waiting walk produced no finding, so it never reached the resume this arm is about")
+	}
+	proof.Logf(t, "PROOF the walk stopped at a wait on step %d and resumed that same step, "+
+		"the finding landing at %d with %d verdict(s)",
+		rec.Steps[at].N, rec.FoundAt, len(rec.Steps[at].Verdicts))
 }
