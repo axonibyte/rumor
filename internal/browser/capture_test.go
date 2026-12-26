@@ -471,6 +471,55 @@ func TestAShadowRootSecretIsMaskedInTheSnapshot(t *testing.T) {
 // and another whenever its geometry is read; after a captured step the watch
 // holds the first and not the second. Both halves in one cell: a bracket that
 // dropped everything would pass the first assertion alone.
+// why193 is #193's instrument, printed ONLY on a failure of the arm below.
+//
+// WHY IT EXISTS: this arm reddens on CI at 3 of 12 main-push runs and 0 of 38
+// everywhere else, and matrix does not reproduce it -- 0 of 40 under real
+// overlapping browser work, against a rate that would have hit about 1 in 1470
+// times if the conditions matched (coop rumor/2536). So the box that can
+// measure the window is CI, and the only way to get its numbers is to make its
+// failure carry them. fable's ruling, coop rumor/2537; quill's reason for the
+// ORDER, /2539: a bound shipped first stops the arm reddening and destroys the
+// evidence that would say whether the bound was right or merely large.
+//
+// WHAT IT SAYS: the budget a capture-provoked console error had to cross the
+// BiDi mapper -- the geometry read that provokes it, to the close of the
+// capture's console bracket -- and, for every fault the step ended up holding,
+// how long after that read it was actually heard. A provoked error whose
+// arrival is AFTER closeAt is the mechanism at coop rumor/2510 caught in the
+// act; one before it is not, and then the cause is elsewhere and this says so.
+func why193(f Frame, w *Watch, sinceAt time.Time) string {
+	var b strings.Builder
+	if f.geomAt.IsZero() || f.closeAt.IsZero() {
+		b.WriteString("#193: the capture recorded no geometry/close instants, so the window is unmeasured here")
+		return b.String()
+	}
+	fmt.Fprintf(&b, "#193 WINDOW: geometry read -> console bracket closed = %s", f.closeAt.Sub(f.geomAt))
+	// THE SECOND EDGE (quill, coop rumor/2543). A fault arriving after the
+	// bracket closes but BEFORE the arm's Since lands in w.faults and IS the
+	// step's -- the 1-and-1 signature. After Since it reaches no bucket at all
+	// and only the frame assertion fires. So the mis-attribution's target is
+	// the gap between these two instants, and it is printed because a reader
+	// of a CI failure needs to know which side of it the fault landed on.
+	if !sinceAt.IsZero() {
+		fmt.Fprintf(&b, "\n  bracket close -> the arm's Since = %s (the window a late fault becomes the STEP's in)",
+			sinceAt.Sub(f.closeAt))
+	}
+	for _, want := range []string{"page-own", "capture-provoked"} {
+		at, ok := w.heardWhen(want)
+		if !ok {
+			fmt.Fprintf(&b, "\n  %q was NEVER heard by the watch", want)
+			continue
+		}
+		late := ""
+		if at.After(f.closeAt) {
+			late = "  <== AFTER the bracket closed: it missed the window"
+		}
+		fmt.Fprintf(&b, "\n  %q heard %s after the geometry read%s", want, at.Sub(f.geomAt), late)
+	}
+	return b.String()
+}
+
 func TestACaptureProvokedFaultIsNotTheSteps(t *testing.T) {
 	ctx, d, base := capSession(t)
 	w, err := d.WatchFor(ctx, "alice", capTok)
@@ -491,6 +540,7 @@ func TestACaptureProvokedFaultIsNotTheSteps(t *testing.T) {
 	if r.Steps[0].After.Masked == 0 {
 		t.Fatalf("the capture read no geometry, so the getter never ran and this arm proves nothing: %+v", r.Steps[0].After)
 	}
+	sinceAt := time.Now()
 	faults, err := w.Since(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -505,8 +555,8 @@ func TestACaptureProvokedFaultIsNotTheSteps(t *testing.T) {
 		}
 	}
 	if own == 0 || provoked != 0 {
-		t.Errorf("the step's faults hold %d of the page's own and %d the capture provoked (want >0 and 0): %v",
-			own, provoked, faults)
+		t.Errorf("the step's faults hold %d of the page's own and %d the capture provoked (want >0 and 0): %v\n%s",
+			own, provoked, faults, why193(r.Steps[0].After, w, sinceAt))
 	}
 	// AND THE CAPTURE'S SECOND BUFFER GETS THE SAME BRACKET (quill S2): the
 	// step's NetworkFaults carry the page's own error and not the provoked one.
@@ -520,8 +570,8 @@ func TestACaptureProvokedFaultIsNotTheSteps(t *testing.T) {
 		}
 	}
 	if heardOwn == 0 || heardProvoked != 0 {
-		t.Errorf("NetworkFaults hold %d of the page's own and %d provoked (want >0 and 0): %+v",
-			heardOwn, heardProvoked, r.Steps[0].NetworkFaults)
+		t.Errorf("NetworkFaults hold %d of the page's own and %d provoked (want >0 and 0): %+v\n%s",
+			heardOwn, heardProvoked, r.Steps[0].NetworkFaults, why193(r.Steps[0].After, w, sinceAt))
 	}
 	// AND WHAT WAS HELD OUT IS SAID, on the frame that held it: a held error
 	// is never silently lost.
@@ -532,7 +582,8 @@ func TestACaptureProvokedFaultIsNotTheSteps(t *testing.T) {
 		}
 	}
 	if !said {
-		t.Errorf("the held console error is not said on the frame: %+v", r.Steps[0].After.CaptureConsole)
+		t.Errorf("the held console error is not said on the frame: %+v\n%s",
+			r.Steps[0].After.CaptureConsole, why193(r.Steps[0].After, w, sinceAt))
 	}
 }
 

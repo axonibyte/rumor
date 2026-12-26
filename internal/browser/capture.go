@@ -92,6 +92,20 @@ type Frame struct {
 	// reads may have provoked it, and said here because it may be the page's
 	// own, arriving by chance -- never silently dropped.
 	CaptureConsole []NetworkFault `json:"capture_console,omitempty"`
+
+	// geomAt and closeAt are #193's instrument, both UNEXPORTED so no report,
+	// contract or wire surface moves. geomAt is when the capture asked the
+	// page for its geometry -- the read that provokes the page's getter -- and
+	// closeAt is when the capture's console bracket finished draining. The
+	// interval between them is the budget a provoked console error has to
+	// cross the BiDi mapper and be in the window rather than the step's
+	// bucket; measured at 112-153 ms on matrix (coop rumor/2527), and the
+	// quantity CI's own failure must report, since matrix does not reproduce
+	// it (0 of 40 under overlap against 2 in 12 on CI, rumor/2536).
+	// THE ARM PRINTS THESE ONLY WHEN IT FAILS. Nothing about what passes
+	// changes, which is what fable's ruling at rumor/2537 asked for.
+	geomAt  time.Time
+	closeAt time.Time
 	// Error is a capture call that failed for any other reason. The flow's
 	// verdict never depends on it; it is recorded so a missing file is never
 	// silent.
@@ -391,7 +405,10 @@ func (d *Driver) frame(ctx context.Context, r *Recorder, actor, session, token, 
 	// capture's window is drained and dropped, and the kept ones are put back.
 	if w := d.watches[actor]; w != nil {
 		done := w.bracket(ctx, r.bound())
-		defer func() { f.CaptureConsole = done() }()
+		defer func() {
+			f.CaptureConsole = done()
+			f.closeAt = time.Now()
+		}()
 	}
 	call := func(what string, run func(context.Context) error) bool {
 		bound := r.bound()
@@ -429,6 +446,7 @@ func (d *Driver) frame(ctx context.Context, r *Recorder, actor, session, token, 
 	}
 	var html string
 	if !call("serialising the masked document", func(c context.Context) error {
+		f.geomAt = time.Now()
 		h, ms, err := d.maskedDOM(c, session, sels)
 		html, f.Matches = h, ms
 		return err

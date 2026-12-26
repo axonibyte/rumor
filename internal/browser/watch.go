@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -109,6 +110,11 @@ type Watch struct {
 	// is set, so a watchdog-only run grows nothing.
 	seen     []NetworkFault
 	keepSeen bool
+
+	// heardLog is #193's instrument: when each fault's text reached this
+	// watch, bounded to the last 32. Unexported and on the WATCH rather than on
+	// Fault, which crosses a seam -- see noteHeard.
+	heardLog []heardStamp
 	// placed is every document realm a boundary's getRealms query has
 	// returned, so each is placed on ONE step -- the first whose boundary saw
 	// it -- and never again. announced is every realm a script.realmCreated
@@ -199,6 +205,7 @@ func (w *Watch) read() {
 		} else {
 			if f, ok := counts(m.Method, m.Params, w.token); ok {
 				w.faults = append(w.faults, f)
+				w.noteHeard(f.Text)
 			}
 			if w.keepSeen {
 				if nf, ok := heard(m.Method, m.Params, w.token); ok {
@@ -423,6 +430,44 @@ func (w *Watch) bracket(ctx context.Context, bound time.Duration) func() []Netwo
 // existed -- late-throw's attribution of a console fault to the step whose
 // document raised it would break whenever capture is on (found merging R12
 // d1 onto v0.1.61).
+// noteHeard records WHEN a fault's text reached this watch, for #193's
+// instrument and nothing else.
+//
+// WHY A SIDE TABLE AND NOT A FIELD ON Fault, which is where I put it first:
+// cmd/rumor's TestTheSeamCarriesEveryFieldOfTheDriversFault reflects over
+// EVERY field of browser.Fault -- unexported included -- and requires each to
+// be non-zero in a fixture it builds from another package, so that "a field
+// added there later fails here until the seam carries it" (coop r11/166). An
+// unexported field cannot be set from there, so adding one fails that arm by
+// construction. It caught this within one full bar, which is the arm working.
+// The instrument has no business on a type that crosses a seam, so it lives
+// here: unexported, bounded, read only by this package's own tests.
+func (w *Watch) noteHeard(text string) {
+	const keep = 32
+	w.heardLog = append(w.heardLog, heardStamp{Text: text, At: time.Now()})
+	if len(w.heardLog) > keep {
+		w.heardLog = w.heardLog[len(w.heardLog)-keep:]
+	}
+}
+
+// heardWhen is the last time a fault whose text contains want reached this
+// watch, and whether any did.
+func (w *Watch) heardWhen(want string) (time.Time, bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for i := len(w.heardLog) - 1; i >= 0; i-- {
+		if strings.Contains(w.heardLog[i].Text, want) {
+			return w.heardLog[i].At, true
+		}
+	}
+	return time.Time{}, false
+}
+
+type heardStamp struct {
+	Text string
+	At   time.Time
+}
+
 func (w *Watch) drain(ctx context.Context) ([]Fault, error) {
 	if _, err := w.command(ctx, "session.status", map[string]any{}); err != nil {
 		return nil, err
