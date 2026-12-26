@@ -213,8 +213,13 @@ func TestTheSuiteExaminesSomething(t *testing.T) {
 	// protected the six packages' files; the new one protects the same seven,
 	// toy-http inside it, so a change to it cannot land unseen -- VISIBILITY,
 	// not a second check of identical bytes (quill, coop r13.1/25 and /27).
-	if len(pkgs) != 7 {
-		t.Fatalf("expected 7 statute packages, found %d: %v", len(pkgs), names(pkgs))
+	// 7 -> 8 FOR examples/toy-store (R13 d2): the toy with store_event_count read
+	// from its own sqlite store, byte-equal to examples/toy but for bindings.toml,
+	// platform.toml and README.md (tests/run's
+	// TestToyStoreIsTheToyByteForByteButForItsStore). The new figure protects
+	// toy-store's files too, so a change to them cannot land unseen.
+	if len(pkgs) != 8 {
+		t.Fatalf("expected 8 statute packages, found %d: %v", len(pkgs), names(pkgs))
 	}
 	totalCases, totalMutants := 0, 0
 	for _, p := range pkgs {
@@ -256,8 +261,13 @@ func TestTheSuiteExaminesSomething(t *testing.T) {
 	// read while the quiesce probes still answer busy, so THE BOUND block is
 	// reached end to end by `rumor explain` on a shipped case -- in toy and in
 	// its byte-equal toy-http.
-	if totalCases != 77 {
-		t.Errorf("expected 77 cases across the seven packages, counted %d", totalCases)
+	// 77 -> 103, toy-store's 26 cases being toy's, FOR examples/toy-store (R13 d2):
+	// the toy with store_event_count read from its own sqlite store, byte-equal to
+	// examples/toy but for bindings.toml, platform.toml and README.md (tests/run's
+	// TestToyStoreIsTheToyByteForByteButForItsStore). The new figure protects
+	// toy-store's files too, so a change to them cannot land unseen.
+	if totalCases != 103 {
+		t.Errorf("expected 103 cases across the eight packages, counted %d", totalCases)
 	}
 	// 19, NOT 20, and the shortfall is documented rather than accidental: I
 	// declared 20 from a guess and this assertion caught it. planted-lie has
@@ -280,8 +290,13 @@ func TestTheSuiteExaminesSomething(t *testing.T) {
 	// protected the six packages' files; the new one protects the same seven,
 	// toy-http inside it, so a change to it cannot land unseen -- VISIBILITY,
 	// not a second check of identical bytes (quill, coop r13.1/25 and /27).
-	if totalMutants != 64 {
-		t.Errorf("expected 64 mutants across the seven packages, counted %d", totalMutants)
+	// 64 -> 83, toy-store's 19 mutants being toy's, FOR examples/toy-store (R13 d2):
+	// the toy with store_event_count read from its own sqlite store, byte-equal to
+	// examples/toy but for bindings.toml, platform.toml and README.md (tests/run's
+	// TestToyStoreIsTheToyByteForByteButForItsStore). The new figure protects
+	// toy-store's files too, so a change to them cannot land unseen.
+	if totalMutants != 83 {
+		t.Errorf("expected 83 mutants across the eight packages, counted %d", totalMutants)
 	}
 	proof.Logf(t, "PROOF examined %d package(s), %d case(s), %d mutant(s)",
 		len(pkgs), totalCases, totalMutants)
@@ -582,8 +597,14 @@ func TestNoStatuteCallsPrint(t *testing.T) {
 	// protected the six packages' files; the new one protects the same seven,
 	// toy-http inside it, so a change to it cannot land unseen -- VISIBILITY,
 	// not a second check of identical bytes (quill, coop r13.1/25 and /27).
-	if modulesScanned != 71 {
-		t.Errorf("scanned %d modules, expected 71 (7 statutes + 64 mutants); a count that drifts means a file stopped being examined", modulesScanned)
+	// 71 -> 91 (8 statutes + 83 mutants), toy-store's statute and 19 mutants being
+	// toy's, FOR examples/toy-store (R13 d2): the toy with store_event_count read
+	// from its own sqlite store, byte-equal to examples/toy but for bindings.toml,
+	// platform.toml and README.md (tests/run's
+	// TestToyStoreIsTheToyByteForByteButForItsStore). The new figure protects
+	// toy-store's files too, so a change to them cannot land unseen.
+	if modulesScanned != 91 {
+		t.Errorf("scanned %d modules, expected 91 (8 statutes + 83 mutants); a count that drifts means a file stopped being examined", modulesScanned)
 	}
 	// 37 -> 40 FOR THE SAME THREE CASES, and this count is deliberately its own
 	// rather than read off the corpus: the claim here is that every case the
@@ -606,8 +627,13 @@ func TestNoStatuteCallsPrint(t *testing.T) {
 	// toy-http inside it, so a change to it cannot land unseen -- VISIBILITY,
 	// not a second check of identical bytes (quill, coop r13.1/25 and /27).
 	// 75 -> 77 WITH R11 FOLLOW-ON HEAD 1: recount-in-flight in toy and toy-http.
-	if evaluations != 77 {
-		t.Errorf("evaluated %d cases under the print hook, expected 77", evaluations)
+	// 77 -> 103, toy-store's 26 cases being toy's, FOR examples/toy-store (R13 d2):
+	// the toy with store_event_count read from its own sqlite store, byte-equal to
+	// examples/toy but for bindings.toml, platform.toml and README.md (tests/run's
+	// TestToyStoreIsTheToyByteForByteButForItsStore). The new figure protects
+	// toy-store's files too, so a change to them cannot land unseen.
+	if evaluations != 103 {
+		t.Errorf("evaluated %d cases under the print hook, expected 103", evaluations)
 	}
 	// The proof line states the count it MEASURED. Printing "0 prints"
 	// unconditionally put a contradiction one line under the finding when this

@@ -13,7 +13,8 @@ drill and its own clause.
 `examples/planted-lie/{ledger,cases}/with-planted.*`,
 `examples/twin/{ledger,cases}/planted-publish.*`,
 `examples/toy/{ledger,cases}/planted-join.*`,
-`examples/toy-http/{ledger,cases}/planted-join.*` and
+`examples/toy-http/{ledger,cases}/planted-join.*`,
+`examples/toy-store/{ledger,cases}/planted-join.*` and
 `examples/wrong-rule/{ledger,cases}/planted-and-told.*`
 
 In each, the tag is removed from the ledger AND the case stops declaring itself
@@ -34,6 +35,13 @@ It happened a second time in R13 d1b: examples/toy-http is the toy re-bound,
 byte-equal but for its binding, so it carries the toy's control too, and the
 drill produced 0 refusals until toy-http's copy was stripped beside the toy's.
 Its overlay files are the toy's, byte for byte, as its pristine files are.
+
+And a third time in R13 d2: examples/toy-store is the toy with one observation
+read from its own store, byte-equal but for bindings.toml, platform.toml and its
+README, so it carries the toy's control as well, and the drill produced 0
+refusals until toy-store's copy was stripped too. Its overlay files are the
+toy's, byte for byte. A FOURTH copy of the toy will need the same overlay, and
+this drill will say so the same way.
 
 A per-package guard was refused instead: it would make every package carry a lie
 to be allowed in.

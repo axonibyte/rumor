@@ -336,6 +336,9 @@ type server struct {
 	mu   sync.Mutex
 	st   *state
 	path string
+	// mirror is the sqlite store mirror's path, "" when the toy keeps none
+	// (mirror.go). CONFIGURATION, like path: it names where, not what.
+	mirror string
 
 	// zone is the zone this application reads its own instants in, and it is
 	// CONFIGURATION and not world state -- it belongs beside `path` rather
@@ -358,6 +361,16 @@ func main() {
 	addr := flag.String("addr", "127.0.0.1:0", "the address to serve on; :0 picks a free port and the chosen one is printed")
 	statePath := flag.String("state", "", "the file holding the whole world (required)")
 	zoneName := flag.String("zone", "", "the IANA zone this application reads its own instants in; empty means UTC")
+	// --store DEFAULTS TO $TOY_STORE, the toy's own setting the way a real
+	// application reads DATABASE_URL, and that is what makes it survive BOTH
+	// spawners: the adapter starts the toy with no cmd.Env, so the toy inherits
+	// the adapter's environment (platform.toml's [adapter].env whitelist names
+	// TOY_STORE), and toyrestart restarts it with no cmd.Env either, so it
+	// inherits the engine's. A flag only one spawner passed would drop the
+	// mirror halfway through a walk -- the "one spawner of two" defect
+	// toyrestart's own --zone comment records. A d2 project declares
+	// [store].dsn_env = "TOY_STORE" so the engine reads the file the toy writes.
+	storePath := flag.String("store", os.Getenv("TOY_STORE"), "a sqlite file to keep a mirror of the world in, for a project whose direct observation reads a store (R13 d2); defaults to $TOY_STORE, empty keeps none")
 	flag.Parse()
 	if *statePath == "" {
 		fmt.Fprintln(os.Stderr, "toy: --state is required: the whole world lives in one file and nothing else holds it")
@@ -385,6 +398,13 @@ func main() {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "toy: %v\n", err)
 		os.Exit(1)
+	}
+	// THE MIRROR IS A START CONDITION, not best effort (quill, coop r13.2/25).
+	if *storePath != "" {
+		if err := srv.attachMirror(*storePath); err != nil {
+			fmt.Fprintf(os.Stderr, "toy: refusing to start: --store %s: %v\n", *storePath, err)
+			os.Exit(1)
+		}
 	}
 	ln, err := net.Listen("tcp", *addr)
 	if err != nil {
@@ -561,7 +581,22 @@ func (s *server) save() error {
 	if err := os.Rename(name, s.path); err != nil {
 		return fmt.Errorf("replacing %s: %w", s.path, err)
 	}
+	// THE MIRROR FOLLOWS EVERY SAVE, and a failure fails the write: a store
+	// that fell behind the world would be a second world (mirror.go).
+	if s.mirror != "" {
+		if err := writeMirror(s.mirror, s.st); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+// attachMirror names the store mirror and writes it from the LOADED state at
+// once, so a toy started with --store never serves a request before its store
+// holds the world it serves (mirror.go has the design).
+func (s *server) attachMirror(path string) error {
+	s.mirror = path
+	return writeMirror(path, s.st)
 }
 
 func (s *server) nextID(prefix string) string {

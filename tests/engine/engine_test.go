@@ -69,7 +69,12 @@ const (
 	// protected the six packages' files; the new one protects the same seven,
 	// toy-http inside it, so a change to it cannot land unseen -- VISIBILITY,
 	// not a second check of identical bytes (quill, coop r13.1/25 and /27).
-	wantPackages = 7
+	// 7 -> 8 FOR examples/toy-store (R13 d2): the toy with store_event_count read
+	// from its own sqlite store, byte-equal to examples/toy but for bindings.toml,
+	// platform.toml and README.md (tests/run's
+	// TestToyStoreIsTheToyByteForByteButForItsStore). The new figure protects
+	// toy-store's files too, so a change to them cannot land unseen.
+	wantPackages = 8
 	// 34 -> 37 AND 38 -> 39 AT R8.4, and the two move together because the
 	// statute gained a rule: examples/toy's page clause arrived with its own
 	// mutant (m16, the clause without `deleted`) and with the two cases that tell
@@ -97,8 +102,18 @@ const (
 	// toy-http inside them, so a change to it cannot land unseen -- VISIBILITY,
 	// not a second check of identical bytes (quill, coop r13.1/25 and /27).
 	// 75 -> 77 WITH R11 FOLLOW-ON HEAD 1: recount-in-flight in toy and toy-http.
-	wantCases   = 77
-	wantMutants = 64
+	// 77 -> 103, toy-store's 26 cases being toy's, FOR examples/toy-store (R13 d2):
+	// the toy with store_event_count read from its own sqlite store, byte-equal to
+	// examples/toy but for bindings.toml, platform.toml and README.md (tests/run's
+	// TestToyStoreIsTheToyByteForByteButForItsStore). The new figure protects
+	// toy-store's files too, so a change to them cannot land unseen.
+	wantCases = 103
+	// 64 -> 83, toy-store's 19 mutants being toy's, FOR examples/toy-store (R13 d2):
+	// the toy with store_event_count read from its own sqlite store, byte-equal to
+	// examples/toy but for bindings.toml, platform.toml and README.md (tests/run's
+	// TestToyStoreIsTheToyByteForByteButForItsStore). The new figure protects
+	// toy-store's files too, so a change to them cannot land unseen.
+	wantMutants = 83
 )
 
 type observation struct {

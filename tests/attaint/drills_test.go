@@ -178,7 +178,13 @@ func TestEveryDrillTripsItsOwnArm(t *testing.T) {
 			// 7/75/64/49 -> 7/77/64/49 WITH R11 FOLLOW-ON HEAD 1: recount-in-flight
 			// in toy and toy-http, a second case file over dropped-recount's ledger;
 			// no new rule or mutant.
-			if rep.Packages != 7 || rep.Cases != 77 || rep.Mutants != 64 || rep.Rules != 49 {
+			// 7/77/64/49 -> 8/103/83/64: toy-store's 26 cases, 19 mutants and 15 rules
+			// being toy's, FOR examples/toy-store (R13 d2): the toy with store_event_count
+			// read from its own sqlite store, byte-equal to examples/toy but for
+			// bindings.toml, platform.toml and README.md (tests/run's
+			// TestToyStoreIsTheToyByteForByteButForItsStore). The new figure protects
+			// toy-store's files too, so a change to them cannot land unseen.
+			if rep.Packages != 8 || rep.Cases != 103 || rep.Mutants != 83 || rep.Rules != 64 {
 				t.Fatalf("%s examined %d package(s), %d case(s), %d rule(s), %d mutant(s); every drill is a damaged copy of the whole tree",
 					d.id, rep.Packages, rep.Cases, rep.Rules, rep.Mutants)
 			}

@@ -481,6 +481,11 @@ type Record struct {
 	// deliverable 3 is the difference between them.
 	BrowserObservations int
 
+	// StoreObservations is how many of them the engine read from the project's
+	// own store (R13 d2) rather than asking the adapter -- BrowserObservations'
+	// twin, and for its reason.
+	StoreObservations int
+
 	// Finding is the first `bug` an observation yielded, and FoundAt is the
 	// step after which it did. Both zero means no observation found one.
 	//
@@ -1319,6 +1324,7 @@ func Walk(ctx context.Context, p Project, sess *wire.Session, br Browser,
 		}
 		rec.Observations += len(seen)
 		rec.BrowserObservations = sessions.BrowserReads()
+		rec.StoreObservations = sessions.StoreReads()
 		// WHAT THE PAGE DID UNDER THIS STEP (issue 125's deliverable 2). It is
 		// drained HERE because a fault's whole value is the step it belongs to
 		// and `n` is in scope only in this loop -- `drive` is handed a resume
@@ -2108,6 +2114,10 @@ func observeOne(ctx context.Context, statute string, sess *wire.Session, session
 				decl.Name, when, serr)
 		}
 		observed, unservable = v, miss
+		// COUNTED ON A READ THAT ANSWERED, absence included: a row that is not
+		// there is the store's answer, as an element that is not there is the
+		// page's (noteBrowserRead above).
+		sessions.noteStoreRead()
 	} else {
 		resp, err := sess.Observe(wire.ObserveRequest{
 			Query: decl.Name, Source: decl.Source, Token: token, Args: args,

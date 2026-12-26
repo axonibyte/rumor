@@ -281,7 +281,13 @@ const root = "../.."
 // quotes v1's "has no example yet", because v11 closed that gap with
 // examples/toy's recount-in-flight; the comment now says so in its own words
 // and attributes nothing. One quote gone, none added.
-const declaredQuotes = 110
+// 110 -> 150 AT R13 d2: toy-store's ledger carries toy's 40 attributed quotes,
+// for examples/toy-store: the toy with store_event_count read from its own
+// sqlite store, byte-equal to examples/toy but for bindings.toml, platform.toml
+// and README.md (tests/run's TestToyStoreIsTheToyByteForByteButForItsStore). The
+// new figure protects toy-store's files too, so a change to them cannot land
+// unseen.
+const declaredQuotes = 150
 
 // knownChainGaps are the places where this file's warrant chain does NOT join,
 // each with what is known about why. THEY ARE DECLARED AND NOT EXCLUDED, which

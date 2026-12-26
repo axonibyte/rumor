@@ -59,8 +59,12 @@ func TestEveryExampleCarriesBindingsThatAgreeWithItsCases(t *testing.T) {
 	// protected the six packages' files; the new one protects the same seven,
 	// toy-http inside it, so a change to it cannot land unseen -- VISIBILITY,
 	// not a second check of identical bytes (quill, coop r13.1/25 and /27).
-	if len(pkgs) != 7 {
-		t.Fatalf("%d bindings file(s) under examples/, want 7: %v", len(pkgs), pkgs)
+	// 7 -> 8 FOR examples/toy-store (R13 d2): the toy with store_event_count read from
+	// its own store, byte-equal to examples/toy but for bindings.toml,
+	// platform.toml and README.md (tests/run's TestToyStoreIsTheToyByteForByteButForItsStore).
+	// The figure protects toy-store's files too -- VISIBILITY, as for toy-http.
+	if len(pkgs) != 8 {
+		t.Fatalf("%d bindings file(s) under examples/, want 8: %v", len(pkgs), pkgs)
 	}
 
 	for _, path := range pkgs {
@@ -255,8 +259,12 @@ func TestOnlyTheTwinDeclaresAPrecondition(t *testing.T) {
 	// protected the six packages' files; the new one protects the same seven,
 	// toy-http inside it, so a change to it cannot land unseen -- VISIBILITY,
 	// not a second check of identical bytes (quill, coop r13.1/25 and /27).
-	if got := strings.Join(withRequires, ","); got != "toy,toy-http,twin" {
-		t.Errorf("packages declaring a precondition: %v, want exactly [toy toy-http twin]. An R1 package is a "+
+	// toy-store JOINS them FOR examples/toy-store (R13 d2): the toy with store_event_count read from
+	// its own store, byte-equal to examples/toy but for bindings.toml,
+	// platform.toml and README.md (tests/run's TestToyStoreIsTheToyByteForByteButForItsStore).
+	// The figure protects toy-store's files too -- VISIBILITY, as for toy-http.
+	if got := strings.Join(withRequires, ","); got != "toy,toy-http,toy-store,twin" {
+		t.Errorf("packages declaring a precondition: %v, want exactly [toy toy-http toy-store twin]. An R1 package is a "+
 			"LEDGER fixture whose statute has no precondition rule for a `requires` to point at "+
 			"(fable, coop r4/45); the twin is the one FIXTURE package that must have one, or arm 3 "+
 			"has no case material (fable, coop r4/63); and examples/toy is an application, whose "+

@@ -99,6 +99,15 @@ type Sessions struct {
 	// one layer up, where `driven.Browser` was set and read by nothing.
 	browserReads int
 
+	// storeReads counts the observations the ENGINE read from the project's
+	// own store (R13 d2), for browserReads' reason exactly: the value is
+	// identical whichever source produced it, so a store-backed project whose
+	// walk never touched its store and one that read it on every step are the
+	// same record without a count -- and arm 2 of R13 d2's acceptance would
+	// agree with the adapter for the vacuous reason that the store was never
+	// asked.
+	storeReads int
+
 	// watches is one open watch per browser actor, and unwatched is WHY an
 	// actor has none.
 	//
@@ -593,6 +602,11 @@ func (s *Sessions) Acquired() int { return s.acquired }
 
 // noteBrowserRead records that a browser answered one observation.
 func (s *Sessions) noteBrowserRead() { s.browserReads++ }
+
+func (s *Sessions) noteStoreRead() { s.storeReads++ }
+
+// StoreReads is how many observations the engine read from the project's store.
+func (s *Sessions) StoreReads() int { return s.storeReads }
 
 // BrowserReads is how many observations a real browser read from the page.
 func (s *Sessions) BrowserReads() int { return s.browserReads }

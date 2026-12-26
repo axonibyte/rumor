@@ -9,17 +9,21 @@ package toyrestart
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
 
 	"forge.axonibyte.com/axonibyte/rumor/internal/rollback"
+
+	_ "modernc.org/sqlite" // registers "sqlite", to read the toy's store mirror
 )
 
 func TestMain(m *testing.M) {
@@ -615,5 +619,202 @@ func TestTheRestartPassesNoZoneWhereNoneIsDeclared(t *testing.T) {
 	if got := zoneTheToyReads(t, p); got != "UTC" {
 		t.Errorf("with no zone_env declared the toy reads instants in %q, want UTC -- "+
 			"a provider reaching for TOY_ZONE configures a world the project never asked for", got)
+	}
+}
+
+// THE STORE MIRROR FOLLOWS A RESTORE (R13 d2; the two cells rook named at coop
+// r13.2/26 for quill's hole at /25). The toy rebuilds its sqlite mirror from the
+// world it LOADS, and toyrestart restarts it on every restore, so after a restore
+// the store must hold exactly the checkpoint's world. TOY_STORE reaches the
+// restarted toy by inheritance (toyrestart sets no cmd.Env), which is the
+// mechanism these cells also prove.
+func TestTheStoreMirrorHoldsExactlyTheCheckpointsRowsAfterARestore(t *testing.T) {
+	store := filepath.Join(t.TempDir(), "mirror.db")
+	t.Setenv("TOY_STORE", store)
+	p := openProvider(t)
+	ctx := context.Background()
+
+	ev, bob := eventWithAttendee(t, p, "bob")
+	cp, err := p.Checkpoint(ctx)
+	if err != nil {
+		t.Fatalf("checkpoint: %v", err)
+	}
+	carolTok, carol := session(t, p, "carol")
+	join(t, p, ev, carolTok)
+	if got, want := mirrorAttendees(t, store, ev), sorted(bob, carol); got != want {
+		t.Fatalf("PRECONDITION: before the restore the mirror's attendees of %s are %q, want %q: "+
+			"the mirror does not follow a save, so the restore below would prove nothing", ev, got, want)
+	}
+
+	if err := p.Restore(ctx, cp); err != nil {
+		t.Fatalf("restore: %v", err)
+	}
+	if got := mirrorAttendees(t, store, ev); got != bob {
+		t.Errorf("after the restore the mirror's attendees of %s are %q, want exactly %q (bob): the "+
+			"store still holds a join the restored world never had", ev, got, bob)
+	}
+}
+
+// AND AN EMPTY CHECKPOINT EMPTIES IT, which is quill's hole exactly: a restore
+// to an empty world REMOVES the state file, and a mirror rebuilt by re-reading
+// that file would skip and keep the old rows. The cell above is this one's
+// partner, so "empty" here cannot pass by the mirror never being written.
+func TestTheStoreMirrorIsEmptyAfterRestoringAnEmptyCheckpoint(t *testing.T) {
+	store := filepath.Join(t.TempDir(), "mirror.db")
+	t.Setenv("TOY_STORE", store)
+	p := openProvider(t)
+	ctx := context.Background()
+
+	cp, err := p.Checkpoint(ctx)
+	if err != nil {
+		t.Fatalf("checkpoint of an empty world: %v", err)
+	}
+	ev, _ := eventWithAttendee(t, p, "bob")
+	if n := mirrorRows(t, store, "events"); n != 1 {
+		t.Fatalf("PRECONDITION: the mirror holds %d event(s) after one was created, want 1", n)
+	}
+
+	if err := p.Restore(ctx, cp); err != nil {
+		t.Fatalf("restore to the empty world: %v", err)
+	}
+	if _, err := os.Stat(p.StateFile()); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("PRECONDITION: the state file exists after restoring an empty checkpoint, so this "+
+			"is not the removed-file path the cell exists for: %v", err)
+	}
+	for _, table := range []string{"events", "attendees"} {
+		if n := mirrorRows(t, store, table); n != 0 {
+			t.Errorf("after restoring the empty world the mirror's %s holds %d row(s), want 0: "+
+				"the previous world (event %s) is still in the store", table, n, ev)
+		}
+	}
+}
+
+// eventWithAttendee creates alice, an event open to every role, and the named
+// user joined to it, and returns the event's id and that user's id.
+func eventWithAttendee(t *testing.T, p *provider, who string) (string, string) {
+	t.Helper()
+	alice, _ := session(t, p, "alice")
+	code, body := call(t, p, http.MethodPost, "/events", alice, map[string]any{
+		"title": "mirrored", "capacity": 5, "visible_to": []string{"admin", "member", "guest"}})
+	id, _ := body["id"].(string)
+	if code != http.StatusCreated || id == "" {
+		t.Fatalf("creating the event: status %d, body %v", code, body)
+	}
+	tok, uid := session(t, p, who)
+	join(t, p, id, tok)
+	return id, uid
+}
+
+// session creates the named user and a session for them, and returns the
+// session's token and the user's id.
+func session(t *testing.T, p *provider, name string) (string, string) {
+	t.Helper()
+	code, ubody := call(t, p, http.MethodPost, "/users", "", map[string]any{"name": name})
+	uid, _ := ubody["id"].(string)
+	if code != http.StatusCreated || uid == "" {
+		t.Fatalf("creating the user %s: status %d, body %v", name, code, ubody)
+	}
+	code, body := call(t, p, http.MethodPost, "/sessions", "", map[string]any{"actor": name, "context": "api"})
+	tok, _ := body["token"].(string)
+	if code != http.StatusCreated || tok == "" {
+		t.Fatalf("a session for %s: status %d, body %v", name, code, body)
+	}
+	return tok, uid
+}
+
+func join(t *testing.T, p *provider, ev, tok string) {
+	t.Helper()
+	if code, body := call(t, p, http.MethodPost, "/events/"+ev+"/join", tok, nil); code != http.StatusOK {
+		t.Fatalf("joining %s: status %d, body %v", ev, code, body)
+	}
+}
+
+func call(t *testing.T, p *provider, method, path, tok string, body any) (int, map[string]any) {
+	t.Helper()
+	raw := []byte{}
+	if body != nil {
+		var err error
+		if raw, err = json.Marshal(body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	req, err := http.NewRequest(method, "http://"+p.Addr()+path, bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if tok != "" {
+		req.Header.Set("Authorization", "Bearer "+tok)
+	}
+	resp, err := (&http.Client{Timeout: testClientBudget}).Do(req)
+	if err != nil {
+		t.Fatalf("%s %s: %v", method, path, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var out map[string]any
+	_ = json.NewDecoder(resp.Body).Decode(&out)
+	return resp.StatusCode, out
+}
+
+// mirrorAttendees reads the mirror the way a store-backed observation would:
+// from the file, through sqlite, never through the toy. It answers the user ids
+// sorted and comma-joined, so a cell compares one string.
+func mirrorAttendees(t *testing.T, store, ev string) string {
+	t.Helper()
+	db := openMirror(t, store)
+	rows, err := db.Query(`SELECT user_id FROM attendees WHERE event_id = ? ORDER BY user_id`, ev)
+	if err != nil {
+		t.Fatalf("reading the mirror's attendees of %s: %v", ev, err)
+	}
+	defer func() { _ = rows.Close() }()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+	}
+	return strings.Join(ids, ",")
+}
+
+func mirrorRows(t *testing.T, store, table string) int {
+	t.Helper()
+	var n int
+	if err := openMirror(t, store).QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&n); err != nil {
+		t.Fatalf("counting the mirror's %s: %v", table, err)
+	}
+	return n
+}
+
+func openMirror(t *testing.T, store string) *sql.DB {
+	t.Helper()
+	db, err := sql.Open("sqlite", store)
+	if err != nil {
+		t.Fatalf("opening the mirror %s: %v", store, err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	return db
+}
+
+func sorted(ids ...string) string {
+	sort.Strings(ids)
+	return strings.Join(ids, ",")
+}
+
+// A MIRROR THAT CANNOT BE WRITTEN REFUSES START (quill, coop r13.2/25: "a start
+// CONDITION, not best effort"). TOY_STORE names a DIRECTORY, which sqlite cannot
+// open as a database, so the toy's first mirror write fails and the toy must not
+// come up serving a world its store does not hold. The two cells above are this
+// one's partner: with a writable path the same toy starts.
+func TestAStoreMirrorThatCannotBeWrittenRefusesStart(t *testing.T) {
+	t.Setenv("TOY_STORE", t.TempDir())
+	p, err := rollback.Open(Name, rollback.Options{Dir: t.TempDir()})
+	if err == nil {
+		if tp, ok := p.(*provider); ok {
+			tp.RemoveWorld()
+		}
+		t.Fatalf("the toy started with a store mirror it could not write: a store that silently " +
+			"fell behind the world would be a second world")
 	}
 }

@@ -30,7 +30,12 @@ const (
 	// change to it cannot land unseen (quill, coop r13.1/25 and /27). FOUND ON
 	// THE PRE-FLIGHT, a sibling of the pins moved in the same head -- a count
 	// of the example set this head's own search missed.
-	wantPackages = 7
+	// 7 -> 8 FOR examples/toy-store (R13 d2): the toy with store_event_count read
+	// from its own sqlite store, byte-equal to examples/toy but for bindings.toml,
+	// platform.toml and README.md (tests/run's
+	// TestToyStoreIsTheToyByteForByteButForItsStore). The new figure protects
+	// toy-store's files too, so a change to them cannot land unseen.
+	wantPackages = 8
 	// 34 -> 35 AT R8.4: examples/toy gains viewer-reads-the-page, the browser
 	// source's control -- the same world as honest-count read through the PAGE
 	// rather than the API. It agreed on every one of its thirteen expectations
@@ -69,7 +74,12 @@ const (
 	// change to it cannot land unseen (quill, coop r13.1/25 and /27). FOUND ON
 	// THE PRE-FLIGHT, a sibling of the pins moved in the same head -- a count
 	// of the example set this head's own search missed.
-	wantCases = 77 // 75 -> 77 with recount-in-flight, the toy's one pending case, in toy and its byte-equal toy-http (R11 follow-on head 1)
+	// 77 -> 103, toy-store's 26 cases being toy's, FOR examples/toy-store (R13 d2):
+	// the toy with store_event_count read from its own sqlite store, byte-equal to
+	// examples/toy but for bindings.toml, platform.toml and README.md (tests/run's
+	// TestToyStoreIsTheToyByteForByteButForItsStore). The new figure protects
+	// toy-store's files too, so a change to them cannot land unseen.
+	wantCases = 103 // was 77 before toy-store; 75 -> 77 with recount-in-flight, the toy's one pending case, in toy and its byte-equal toy-http (R11 follow-on head 1)
 )
 
 func TestRunOverTheCommittedTree(t *testing.T) {

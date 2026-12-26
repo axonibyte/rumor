@@ -1,0 +1,119 @@
+{
+  "why": "THE R6 LEDGER ROW READ WHILE THE WORKER IS STILL BUSY -- the one committed case whose finding is `pending`, and the reason this file exists (quill, coop r11/181; R11 follow-on head 1). Same world as dropped-recount: bob joined alice's event and asked for a recount, carol joined and bob asked again, and the worker's tally still reports ONE while bob believes two. The statute reads that as `bug` -- its `finding` rule is what `expect` pins, and it is dropped-recount's to the letter -- but `event.tallied` is declared eventual and bounded on `quiesce` in bindings.toml, and `input.quiesce` here says the probes answered BUSY: the queue is not empty or the worker is not idle, so the second recount may still be in flight. The engine holds the disagreement open as `engine.pending` instead, which is what `rumor check` prints for this case and what `rumor explain` renders as THE BOUND -- quiesce, so no clock time applies, settled by bob asking event_tally again. Before this head no case could reach that block: the examples path judged with no bindings and no prober's answer, so a pending was something only a walk under the `settling` profile ever produced, and the duration and quiesce strings were pinned by cells alone. A case that declares `quiesce` on an immediate type declares nothing the engine reads; one on an eventual type that declares none is REFUSED, because silence read as \"not quiet\" would hold a real disagreement open and call the run clean.",
+  "expect": {
+    "believed": 2,
+    "role_sees_subject": true,
+    "finding": "bug",
+    "rests_on_planted": false,
+    "may_join": false,
+    "may_leave": true,
+    "may_create_user": false,
+    "has_user": true,
+    "may_create_event": true,
+    "may_delete": false,
+    "may_list_attendees": false
+  },
+  "input": {
+    "observation": {
+      "actor": "bob",
+      "of": "event.tallied",
+      "query": "event_tally",
+      "source": "api",
+      "value": 1,
+      "role": "member",
+      "position": 10
+    },
+    "known": [
+      "bob.user#1",
+      "alice.event#1",
+      "bob.join#1",
+      "bob.tally#1",
+      "carol.join#1",
+      "bob.tally#2"
+    ],
+    "claims": [
+      {
+        "ref": "alice.user#1",
+        "actor": "alice",
+        "type": "user.created",
+        "position": 1,
+        "handles": [
+          "alice.user#1"
+        ]
+      },
+      {
+        "ref": "bob.user#1",
+        "actor": "bob",
+        "type": "user.created",
+        "position": 2,
+        "handles": [
+          "bob.user#1"
+        ]
+      },
+      {
+        "ref": "carol.user#1",
+        "actor": "carol",
+        "type": "user.created",
+        "position": 3,
+        "handles": [
+          "carol.user#1"
+        ]
+      },
+      {
+        "ref": "alice.event#1",
+        "actor": "alice",
+        "type": "event.created",
+        "position": 4,
+        "handles": [
+          "alice.event#1"
+        ],
+        "visible_to": [
+          "admin",
+          "member",
+          "guest"
+        ]
+      },
+      {
+        "ref": "bob.join#1",
+        "actor": "bob",
+        "type": "event.joined",
+        "position": 6,
+        "handles": [
+          "bob.join#1",
+          "alice.event#1"
+        ]
+      },
+      {
+        "ref": "bob.tally#1",
+        "actor": "bob",
+        "type": "event.tallied",
+        "position": 7,
+        "handles": [
+          "bob.tally#1",
+          "alice.event#1"
+        ]
+      },
+      {
+        "ref": "carol.join#1",
+        "actor": "carol",
+        "type": "event.joined",
+        "position": 8,
+        "handles": [
+          "carol.join#1",
+          "alice.event#1"
+        ]
+      },
+      {
+        "ref": "bob.tally#2",
+        "actor": "bob",
+        "type": "event.tallied",
+        "position": 10,
+        "handles": [
+          "bob.tally#2",
+          "alice.event#1"
+        ]
+      }
+    ],
+    "quiesce": "busy"
+  }
+}

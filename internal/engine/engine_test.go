@@ -517,8 +517,13 @@ func allFixtures(t *testing.T) [][2]string {
 	// not a second check of identical bytes (quill, coop r13.1/25 and /27).
 	// 75 -> 77 WITH R11 FOLLOW-ON HEAD 1: recount-in-flight in toy and toy-http,
 	// dropped-recount's ledger under a second case file.
-	if len(out) != 77 {
-		t.Fatalf("expected the 77 committed fixtures, found %d: an empty or short walk is not a pass", len(out))
+	// 77 -> 103, toy-store's 26 cases being toy's, FOR examples/toy-store (R13 d2):
+	// the toy with store_event_count read from its own sqlite store, byte-equal to
+	// examples/toy but for bindings.toml, platform.toml and README.md (tests/run's
+	// TestToyStoreIsTheToyByteForByteButForItsStore). The new figure protects
+	// toy-store's files too, so a change to them cannot land unseen.
+	if len(out) != 103 {
+		t.Fatalf("expected the 103 committed fixtures, found %d: an empty or short walk is not a pass", len(out))
 	}
 	return out
 }

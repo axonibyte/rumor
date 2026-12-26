@@ -244,7 +244,9 @@ func TestEveryProofLineGoesThroughTheHelper(t *testing.T) {
 	// capture cannot miss `kept` and be dropped at the close as the capture's
 	// own noise -- the (0,0) direction of the same assertion (quill, coop
 	// rumor/2594).
-	const sitesInTrackedTests = 264
+	// 264 -> 265: tests/run/toystore_test.go's byte-equal arm logs its own PROOF
+	// line, beside toy-http's (R13 d2).
+	const sitesInTrackedTests = 265
 	if sites != sitesInTrackedTests {
 		t.Errorf("%d call(s) of the helper in tracked test files, want %d: if that is "+
 			"deliberate, move the literal with it; if not, PROOF lines have been lost",

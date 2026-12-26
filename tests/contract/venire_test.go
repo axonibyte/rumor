@@ -85,7 +85,12 @@ import (
 // protected the six packages' files; the new one protects the same seven,
 // toy-http inside it, so a change to it cannot land unseen -- VISIBILITY,
 // not a second check of identical bytes (quill, coop r13.1/25 and /27).
-var appendingProfiles = []string{"toy-http/clicking", "toy-http/planted", "toy-http/viewing", "toy/clicking", "toy/planted", "toy/viewing"}
+// toy-store's three JOIN them FOR examples/toy-store (R13 d2): the toy with store_event_count read from
+// its own store, byte-equal to examples/toy but for bindings.toml,
+// platform.toml and README.md (tests/run's TestToyStoreIsTheToyByteForByteButForItsStore).
+// The figure protects toy-store's files too -- VISIBILITY, as for toy-http.
+var appendingProfiles = []string{"toy-http/clicking", "toy-http/planted", "toy-http/viewing",
+	"toy-store/clicking", "toy-store/planted", "toy-store/viewing", "toy/clicking", "toy/planted", "toy/viewing"}
 
 func TestNoCommittedProfileQuietlyChangesItsActorPool(t *testing.T) {
 	files, err := filepath.Glob(filepath.Join(examplesDir, "*", "platform.toml"))
@@ -197,7 +202,12 @@ func poolOf(ms []platform.Member) string {
 // protected the six packages' files; the new one protects the same seven,
 // toy-http inside it, so a change to it cannot land unseen -- VISIBILITY,
 // not a second check of identical bytes (quill, coop r13.1/25 and /27).
+// toy-store's four JOIN them FOR examples/toy-store (R13 d2): the toy with store_event_count read from
+// its own store, byte-equal to examples/toy but for bindings.toml,
+// platform.toml and README.md (tests/run's TestToyStoreIsTheToyByteForByteButForItsStore).
+// The figure protects toy-store's files too -- VISIBILITY, as for toy-http.
 var claimingProfiles = []string{"toy-http/clicking", "toy-http/dst-fall", "toy-http/dst-spring", "toy-http/viewing",
+	"toy-store/clicking", "toy-store/dst-fall", "toy-store/dst-spring", "toy-store/viewing",
 	"toy/clicking", "toy/dst-fall", "toy/dst-spring", "toy/viewing"}
 
 // committedObservations is the observations each committed platform's PROJECT
@@ -227,7 +237,12 @@ var committedObservations = map[string][]string{
 	// toy-http inside it, so a change to it cannot land unseen -- VISIBILITY,
 	// not a second check of identical bytes (quill, coop r13.1/25 and /27).
 	"toy-http": {"event_count", "event_tally", "invitation_expiry", "store_event_count"},
-	"twin":     {"doc.count"},
+	// toy-store's are toy's FOR examples/toy-store (R13 d2): the toy with store_event_count read from
+	// its own store, byte-equal to examples/toy but for bindings.toml,
+	// platform.toml and README.md (tests/run's TestToyStoreIsTheToyByteForByteButForItsStore).
+	// The figure protects toy-store's files too -- VISIBILITY, as for toy-http.
+	"toy-store": {"event_count", "event_tally", "invitation_expiry", "store_event_count"},
+	"twin":      {"doc.count"},
 }
 
 // TestNoCommittedProfileQuietlyChangesWhatItObserves is the observations
@@ -379,7 +394,12 @@ var committedProfiles = map[string][]string{
 	// toy-http inside it, so a change to it cannot land unseen -- VISIBILITY,
 	// not a second check of identical bytes (quill, coop r13.1/25 and /27).
 	"toy-http": {"dst-fall", "dst-spring", "expiring", "planted", "settling", "walking"},
-	"twin":     {},
+	// toy-store's are toy's: one seeds.lock, byte-equal FOR examples/toy-store (R13 d2): the toy with store_event_count read from
+	// its own store, byte-equal to examples/toy but for bindings.toml,
+	// platform.toml and README.md (tests/run's TestToyStoreIsTheToyByteForByteButForItsStore).
+	// The figure protects toy-store's files too -- VISIBILITY, as for toy-http.
+	"toy-store": {"dst-fall", "dst-spring", "expiring", "planted", "settling", "walking"},
+	"twin":      {},
 }
 
 // TestNoCommittedProfileCanSeeAPage is D12's construction held against the
