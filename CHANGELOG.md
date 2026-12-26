@@ -3,6 +3,30 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.18 — 2026-12-26
+
+**#193's failure carries the two instants that decide its cause** -- no fix,
+by ruling (coop rumor/2537, with quill's reason for the order at /2539).
+
+- `TestACaptureProvokedFaultIsNotTheSteps` reddens on CI at 3 of 12 main-push
+  runs and 0 of 38 elsewhere, and matrix does not reproduce it: 0 of 60 bare
+  and under cpu load, 0 of 40 under real overlapping browser work, against a
+  rate that would have hit about 1 in 1470 times if the conditions matched. So
+  CI is the only box that can measure the window, and its failure now carries
+  the numbers.
+- Three UNEXPORTED stamps: `Frame.geomAt`, `Frame.closeAt` and
+  `Watch.heardLog`. Nothing is serialised, no wire or schedule seam moves and
+  `ContractVersion` does not change. They are NOT on `browser.Fault`, which
+  crosses a seam `cmd/rumor` reflects over field by field.
+- On failure only, the arm prints the window (geometry read to bracket close),
+  the gap (bracket close to the arm's `Since`, the span a late fault becomes
+  the step's in), and when each fault was heard -- or that it was never heard,
+  which separates "never emitted" from "arrived late".
+- A bound is NOT shipped first: one that stops the arm reddening would destroy
+  the evidence that says whether it was right or merely large.
+
+No behaviour changes. One test arm and three unexported fields.
+
 ## 0.2.17 — 2026-12-26
 
 **A runner fault makes a diagnosis comparison NOT COMPARABLE, on the driver's
