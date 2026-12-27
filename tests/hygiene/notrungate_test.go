@@ -74,16 +74,20 @@ func TestEveryDeclaredSkipGoesThroughTheHelperAndIsCounted(t *testing.T) {
 	//      fault (rumor/2530, /2532).
 	//   3: tests/query/postgres_test.go -- d2's arm 4, declared absent where the
 	//      postgres guest is not held, with the reason (fable, coop r13.2/50).
+	//   4: tests/query/report_test.go -- d2's arm 5b, the --diagnose report of a
+	//      store-backed run, gated by arm 4's own pgGate (fable, r13.2/83, /89).
 	// Wrong-firing cells: the two diagnosis sites' is
 	// TestEachDiagnosisArmRefusesAFaultItsDriverDidNotReturn, over
 	// TestTwoDiagnosesCompareOnlyWhenNoRunnerFaultLanded's comparator; arm 4's
-	// is TestArm4IsDeclaredAbsentOnlyWhenSaid.
+	// is TestArm4IsDeclaredAbsentOnlyWhenSaid, which arm 5b shares: both call
+	// the one pgGate, so the one cell drives the gate both sites decide by.
 	want := map[string]int{
 		"tests/run/diagnose_test.go":          1,
 		"tests/run/diagnosereproduce_test.go": 1,
 		"tests/query/postgres_test.go":        1,
+		"tests/query/report_test.go":          1,
 	}
-	const notRunSites = 3
+	const notRunSites = 4
 	total := 0
 	for _, n := range sites {
 		total += n
