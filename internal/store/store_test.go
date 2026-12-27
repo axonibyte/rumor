@@ -228,16 +228,19 @@ func TestRedactRemovesAPercentEncodedPasswordInEitherForm(t *testing.T) {
 	encoded := "postgres://rumor:s%3Acr%40t-77@10.0.0.9:5432/db"
 	for _, shown := range []string{"s%3Acr%40t-77", "s:cr@t-77"} {
 		got := redact(errors.New("auth failed for password "+shown+" at host"), encoded).Error()
-		if strings.Contains(got, "cr%40t-77") || strings.Contains(got, "cr@t-77") {
-			t.Errorf("redact left the password shown as %q in %q", shown, got)
-		}
-		if !strings.Contains(got, "auth failed for password") {
-			t.Errorf("redact took the sentence with the secret: %q", got)
+		if want := "auth failed for password <redacted> at host"; got != want {
+			t.Errorf("redact of the password shown as %q:\n got %q\nwant %q", shown, got, want)
 		}
 	}
+	// EXACT, NOT ABSENT. A password() that took the userinfo up to the FIRST
+	// '@' read "s:cr" as the password and left "<redacted>@t-88" -- the
+	// password's tail, in a message that no longer held "cr@t-88" whole, so the
+	// absence check this row used to make passed it (measured: that mutant
+	// lived through this cell AND tests/query's arm 5; found by the same
+	// mutant on the toy's own scrub, cmd/toy/mirrorcred_test.go).
 	raw := "postgres://rumor:s:cr@t-88@10.0.0.9:5432/db"
-	if got := redact(errors.New("auth failed for s:cr@t-88"), raw).Error(); strings.Contains(got, "cr@t-88") {
-		t.Errorf("a password with raw ':' and '@' survived: %q", got)
+	if got, want := redact(errors.New("auth failed for s:cr@t-88"), raw).Error(), "auth failed for <redacted>"; got != want {
+		t.Errorf("a password with raw ':' and '@':\n got %q\nwant %q", got, want)
 	}
 }
 

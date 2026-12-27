@@ -2,10 +2,14 @@ package main
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
+	"net/url"
 	"sort"
+	"strings"
 
-	_ "modernc.org/sqlite" // registers "sqlite"
+	_ "github.com/jackc/pgx/v5/stdlib" // registers "pgx"
+	_ "modernc.org/sqlite"             // registers "sqlite"
 )
 
 // THE STORE MIRROR (R13 d2; rook's design at coop r13.2/24, quill's hole closed
@@ -38,19 +42,83 @@ import (
 // store_event_count, asks: the attendees of each event, one row per join, so a
 // count is COUNT(*) and not a copied number. events also carries the API's
 // denormalized count, so a disagreement between the two is visible in the store.
-
-const mirrorSchema = `
+//
+// TWO STORES, ONE SHAPE (d2 arm 4, rook at coop r13.2/49). --store names a
+// sqlite file, or a postgres URL (postgres:// or postgresql://), which goes to
+// pgx. The tables and every statement are the same on both: the placeholders
+// are $N, which pgx requires and modernc's sqlite binds positionally (measured
+// before relying on it), and the schema is two statements, not one string,
+// because only sqlite runs a multi-statement Exec with certainty.
+//
+// A POSTGRES URL IS NEVER PRINTED. It may carry a password, and the toy's errors
+// reach a transcript: the refusal at start goes to stderr, and a failed save is
+// a failed request. So an error names a postgres store by kind, never by its
+// URL, and scrubbed() takes the URL and its password out of any driver message.
+// The toy keeps ITS OWN scrub rather than importing rumor's store.Redact: the
+// toy stands in for a foreign application and imports nothing of rumor's, and
+// that boundary is worth more than the fifteen lines (the duplication is
+// deliberate; TestNoPostgresURLReachesWhatTheToyPrints holds this side).
+var mirrorSchema = []string{`
 CREATE TABLE IF NOT EXISTS events (
 	id       TEXT PRIMARY KEY,
 	title    TEXT NOT NULL,
 	admin_id TEXT NOT NULL,
 	capacity INTEGER NOT NULL,
 	count    INTEGER NOT NULL
-);
+)`, `
 CREATE TABLE IF NOT EXISTS attendees (
 	event_id TEXT NOT NULL,
 	user_id  TEXT NOT NULL
-);`
+)`}
+
+// isPostgres reports whether a --store value is a postgres URL.
+func isPostgres(store string) bool {
+	return strings.HasPrefix(store, "postgres://") || strings.HasPrefix(store, "postgresql://")
+}
+
+// mirrorName is how a message names a store: a sqlite file by its path, a
+// postgres store by kind alone.
+func mirrorName(store string) string {
+	if isPostgres(store) {
+		return "the postgres store"
+	}
+	return store
+}
+
+// openMirror opens the store a --store value names.
+func openMirror(store string) (*sql.DB, error) {
+	driver := "sqlite"
+	if isPostgres(store) {
+		driver = "pgx"
+	}
+	return sql.Open(driver, store)
+}
+
+// scrubbed returns err with a postgres URL, its password, and the password's
+// decoded form removed. A sqlite path carries no credential and is left.
+func scrubbed(err error, store string) error {
+	if err == nil || !isPostgres(store) {
+		return err
+	}
+	msg := strings.ReplaceAll(err.Error(), store, "<url>")
+	// THE PASSWORD AS WRITTEN, read between the scheme and the LAST @ rather
+	// than by url.Parse: a password with a raw ':' or '@' is exactly the URL
+	// url.Parse refuses, and a refusal here would scrub nothing.
+	userinfo := store[strings.Index(store, "://")+3:]
+	if at := strings.LastIndex(userinfo, "@"); at >= 0 {
+		userinfo = userinfo[:at]
+		if colon := strings.Index(userinfo, ":"); colon >= 0 {
+			if pw := userinfo[colon+1:]; pw != "" {
+				msg = strings.ReplaceAll(msg, pw, "<redacted>")
+				// AND DECODED: a driver that parsed the URL prints it so.
+				if dec, derr := url.PathUnescape(pw); derr == nil && dec != pw && dec != "" {
+					msg = strings.ReplaceAll(msg, dec, "<redacted>")
+				}
+			}
+		}
+	}
+	return errors.New(msg)
+}
 
 // THE ATTENDEES TABLE IS WRITTEN INCREMENTALLY AFTER START (arm 3's plant, rook
 // at coop r13.2/36, built on fable's ruling at /38 when no redraw came). A real
@@ -74,8 +142,13 @@ type mirrorOp struct {
 // applyOps applies the attendee writes a request made, in order, in one
 // transaction, and rewrites the events table whole (its count is the API's
 // denormalized number and is not part of the plant).
-func applyOps(path string, st *state, ops []mirrorOp) error {
-	db, err := sql.Open("sqlite", path)
+func applyOps(store string, st *state, ops []mirrorOp) error {
+	return scrubbed(applyOpsTo(store, st, ops), store)
+}
+
+func applyOpsTo(store string, st *state, ops []mirrorOp) error {
+	path := mirrorName(store)
+	db, err := openMirror(store)
 	if err != nil {
 		return fmt.Errorf("opening the store mirror %s: %w", path, err)
 	}
@@ -88,9 +161,9 @@ func applyOps(path string, st *state, ops []mirrorOp) error {
 	for _, op := range ops {
 		switch op.kind {
 		case "join":
-			_, err = tx.Exec(`INSERT INTO attendees (event_id, user_id) VALUES (?, ?)`, op.event, op.by)
+			_, err = tx.Exec(`INSERT INTO attendees (event_id, user_id) VALUES ($1, $2)`, op.event, op.by)
 		case "clear":
-			_, err = tx.Exec(`DELETE FROM attendees WHERE event_id = ?`, op.event)
+			_, err = tx.Exec(`DELETE FROM attendees WHERE event_id = $1`, op.event)
 		case "leave":
 			// THE PLANT: the leaver's row is NOT deleted (see above).
 		default:
@@ -122,7 +195,7 @@ func writeEvents(tx *sql.Tx, st *state) error {
 	sort.Strings(ids)
 	for _, id := range ids {
 		ev := st.Events[id]
-		if _, err := tx.Exec(`INSERT INTO events (id, title, admin_id, capacity, count) VALUES (?, ?, ?, ?, ?)`,
+		if _, err := tx.Exec(`INSERT INTO events (id, title, admin_id, capacity, count) VALUES ($1, $2, $3, $4, $5)`,
 			ev.ID, ev.Title, ev.AdminID, ev.Capacity, ev.Count); err != nil {
 			return fmt.Errorf("event %s: %w", ev.ID, err)
 		}
@@ -132,14 +205,21 @@ func writeEvents(tx *sql.Tx, st *state) error {
 
 // writeMirror replaces the mirror at path with st, in one transaction, so a
 // reader sees the old world or the new one and never half of each.
-func writeMirror(path string, st *state) error {
-	db, err := sql.Open("sqlite", path)
+func writeMirror(store string, st *state) error {
+	return scrubbed(writeMirrorTo(store, st), store)
+}
+
+func writeMirrorTo(store string, st *state) error {
+	path := mirrorName(store)
+	db, err := openMirror(store)
 	if err != nil {
 		return fmt.Errorf("opening the store mirror %s: %w", path, err)
 	}
 	defer func() { _ = db.Close() }()
-	if _, err := db.Exec(mirrorSchema); err != nil {
-		return fmt.Errorf("creating the store mirror's tables in %s: %w", path, err)
+	for _, stmt := range mirrorSchema {
+		if _, err := db.Exec(stmt); err != nil {
+			return fmt.Errorf("creating the store mirror's tables in %s: %w", path, err)
+		}
 	}
 	tx, err := db.Begin()
 	if err != nil {
@@ -164,7 +244,7 @@ func writeMirror(path string, st *state) error {
 	for _, id := range ids {
 		ev := st.Events[id]
 		for _, u := range ev.Attendees {
-			if _, err := tx.Exec(`INSERT INTO attendees (event_id, user_id) VALUES (?, ?)`, ev.ID, u); err != nil {
+			if _, err := tx.Exec(`INSERT INTO attendees (event_id, user_id) VALUES ($1, $2)`, ev.ID, u); err != nil {
 				return fmt.Errorf("writing %s's join of %s to the store mirror %s: %w", u, ev.ID, path, err)
 			}
 		}

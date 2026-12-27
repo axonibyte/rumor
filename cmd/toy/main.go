@@ -373,8 +373,15 @@ func main() {
 	// mirror halfway through a walk -- the "one spawner of two" defect
 	// toyrestart's own --zone comment records. A d2 project declares
 	// [store].dsn_env = "TOY_STORE" so the engine reads the file the toy writes.
-	storePath := flag.String("store", os.Getenv("TOY_STORE"), "a sqlite file to keep a mirror of the world in, for a project whose direct observation reads a store (R13 d2); defaults to $TOY_STORE, empty keeps none")
+	//
+	// THE DEFAULT IS READ AFTER PARSING, NOT PASSED TO flag.String: a flag's
+	// default is printed by -h, and $TOY_STORE may be a postgres URL with a
+	// password in it (mirror.go). Read here it behaves the same and prints nothing.
+	storePath := flag.String("store", "", "a sqlite file, or a postgres:// URL, to keep a mirror of the world in, for a project whose direct observation reads a store (R13 d2); defaults to $TOY_STORE, empty keeps none")
 	flag.Parse()
+	if *storePath == "" {
+		*storePath = os.Getenv("TOY_STORE")
+	}
 	if *statePath == "" {
 		fmt.Fprintln(os.Stderr, "toy: --state is required: the whole world lives in one file and nothing else holds it")
 		os.Exit(2)
@@ -405,7 +412,7 @@ func main() {
 	// THE MIRROR IS A START CONDITION, not best effort (quill, coop r13.2/25).
 	if *storePath != "" {
 		if err := srv.attachMirror(*storePath); err != nil {
-			fmt.Fprintf(os.Stderr, "toy: refusing to start: --store %s: %v\n", *storePath, err)
+			fmt.Fprintf(os.Stderr, "toy: refusing to start: --store %s: %v\n", mirrorName(*storePath), err)
 			os.Exit(1)
 		}
 	}

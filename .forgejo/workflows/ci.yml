@@ -395,6 +395,18 @@ jobs:
           # runner cannot be a skip in disguise; a box short of a session, as
           # this jail was on 2026-11-16 with 227 orphaned chromes, goes red.
           export RUMOR_TEST_RUNNER_HOLDS_THE_PAIR=1
+          # THIS RUNNER DOES NOT HOLD R13 d2's POSTGRES GUEST, and says so with
+          # the reason (fable, coop r13.2/50 (2)). tests/query's arm 4 compares
+          # sqlite and postgres against plumb's guest at 192.168.1.163, and this
+          # runner's reach to it is UNMEASURED: nobody can probe from forge-01
+          # (plumb, r13.2/54). An unset DSN alone would FAIL the arm by name; this
+          # declares it absent instead, so the arm prints as NOT RUN with this
+          # reason in the declared-skip list below, on every green run. WHERE
+          # THE ARM DOES RUN, stated so it is true in both states (fable, coop
+          # rumor/2573): live on rook's box; in the gate on matrix when the DSN
+          # file is present there, else declared absent there too (r13.2/66,
+          # /75). Measure the runner's reach before removing this.
+          export RUMOR_TEST_PG="absent: this runner's reach to the postgres guest is unmeasured (coop r13.2/54); arm 4 runs live on rook's box, and in the gate on matrix when the DSN file is present there, else declared absent"
           if timeout 1800 "$GO" test -count=1 -timeout 30m -json ./... > ../test.json 2> ../test.err
           then rc=0
           else rc=$?

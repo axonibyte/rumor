@@ -65,20 +65,25 @@ func TestEveryDeclaredSkipGoesThroughTheHelperAndIsCounted(t *testing.T) {
 	}
 
 	// THE COUNT, NAMED SITE BY SITE so a reader can take it apart and a move
-	// says which arm it priced (fable, coop rumor/2520 and /2532). Two on this
-	// head; d2's arm 4 moves it to three when it lands on top.
+	// says which arm it priced (fable, coop rumor/2520 and /2532). Two came with
+	// the mechanism; d2's arm 4 made three.
 	//   1: tests/run/diagnose_test.go -- a runner fault, on the driver's own
 	//      count, in either of the two diagnoses it compares (rumor/2516, /2529).
 	//   2: tests/run/diagnosereproduce_test.go -- the same comparison of the
 	//      same two seed-7 runs, measured failing on clean main with a runner
 	//      fault (rumor/2530, /2532).
-	// Both wrong-firing cells: TestEachDiagnosisArmRefusesAFaultItsDriverDidNotReturn,
-	// over TestTwoDiagnosesCompareOnlyWhenNoRunnerFaultLanded's comparator.
+	//   3: tests/query/postgres_test.go -- d2's arm 4, declared absent where the
+	//      postgres guest is not held, with the reason (fable, coop r13.2/50).
+	// Wrong-firing cells: the two diagnosis sites' is
+	// TestEachDiagnosisArmRefusesAFaultItsDriverDidNotReturn, over
+	// TestTwoDiagnosesCompareOnlyWhenNoRunnerFaultLanded's comparator; arm 4's
+	// is TestArm4IsDeclaredAbsentOnlyWhenSaid.
 	want := map[string]int{
 		"tests/run/diagnose_test.go":          1,
 		"tests/run/diagnosereproduce_test.go": 1,
+		"tests/query/postgres_test.go":        1,
 	}
-	const notRunSites = 2
+	const notRunSites = 3
 	total := 0
 	for _, n := range sites {
 		total += n
