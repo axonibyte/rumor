@@ -217,6 +217,30 @@ func TestRedactRemovesAQuotedDSNAndItsPassword(t *testing.T) {
 	}
 }
 
+// A PERCENT-ENCODED PASSWORD IS REDACTED IN EITHER FORM (quill's positional
+// worry at coop r13.2/45, sharpened). password() reads the userinfo as written,
+// so a password whose specials are percent-encoded comes back ENCODED; an error
+// that carries it DECODED -- as a driver that parsed the URL would print it --
+// is not matched by a literal replace of the encoded form. Both forms must go.
+// The raw ':' and '@' case is the partner: password() takes the userinfo up to
+// the LAST '@' and the password after the FIRST ':', so those survive whole.
+func TestRedactRemovesAPercentEncodedPasswordInEitherForm(t *testing.T) {
+	encoded := "postgres://rumor:s%3Acr%40t-77@10.0.0.9:5432/db"
+	for _, shown := range []string{"s%3Acr%40t-77", "s:cr@t-77"} {
+		got := redact(errors.New("auth failed for password "+shown+" at host"), encoded).Error()
+		if strings.Contains(got, "cr%40t-77") || strings.Contains(got, "cr@t-77") {
+			t.Errorf("redact left the password shown as %q in %q", shown, got)
+		}
+		if !strings.Contains(got, "auth failed for password") {
+			t.Errorf("redact took the sentence with the secret: %q", got)
+		}
+	}
+	raw := "postgres://rumor:s:cr@t-88@10.0.0.9:5432/db"
+	if got := redact(errors.New("auth failed for s:cr@t-88"), raw).Error(); strings.Contains(got, "cr@t-88") {
+		t.Errorf("a password with raw ':' and '@' survived: %q", got)
+	}
+}
+
 // THE TWO DRIVER LISTS AGREE. internal/platform names the drivers a [store]
 // may declare without importing them; this package carries them. The list is
 // duplicated on purpose and this cell is the duplication's check: a driver

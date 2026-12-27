@@ -52,6 +52,84 @@ CREATE TABLE IF NOT EXISTS attendees (
 	user_id  TEXT NOT NULL
 );`
 
+// THE ATTENDEES TABLE IS WRITTEN INCREMENTALLY AFTER START (arm 3's plant, rook
+// at coop r13.2/36, built on fable's ruling at /38 when no redraw came). A real
+// store is written row by row, not rebuilt: a join INSERTs, a delete-event
+// DELETEs its event's rows, and a leave DELETEs the leaver's row -- EXCEPT THAT
+// IT DOES NOT. That is the plant, one write wide like R8/111's Rendered plant in
+// the same leaveEvent: after a leave the store still counts the leaver, while
+// handleStore (today's path, len(ev.Attendees)) does not. The adapter agrees
+// with the model and misses it; a store read finds it.
+//
+// THE START REBUILD STAYS WHOLE (writeMirror, from the loaded state), so a
+// restore, a restart or an empty checkpoint still writes exactly the world
+// loaded -- quill's hole stays closed. The cost, quill r13.2/37: the plant is
+// visible only while nothing has rebuilt the mirror SINCE the leave. Arm 3
+// asserts the leaver's row is present at the read, so a healed mirror fails it.
+type mirrorOp struct {
+	kind      string // "join", "leave" or "clear"
+	event, by string
+}
+
+// applyOps applies the attendee writes a request made, in order, in one
+// transaction, and rewrites the events table whole (its count is the API's
+// denormalized number and is not part of the plant).
+func applyOps(path string, st *state, ops []mirrorOp) error {
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		return fmt.Errorf("opening the store mirror %s: %w", path, err)
+	}
+	defer func() { _ = db.Close() }()
+	tx, err := db.Begin()
+	if err != nil {
+		return fmt.Errorf("beginning the store mirror's update in %s: %w", path, err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, op := range ops {
+		switch op.kind {
+		case "join":
+			_, err = tx.Exec(`INSERT INTO attendees (event_id, user_id) VALUES (?, ?)`, op.event, op.by)
+		case "clear":
+			_, err = tx.Exec(`DELETE FROM attendees WHERE event_id = ?`, op.event)
+		case "leave":
+			// THE PLANT: the leaver's row is NOT deleted (see above).
+		default:
+			err = fmt.Errorf("no such mirror write %q", op.kind)
+		}
+		if err != nil {
+			return fmt.Errorf("applying %s of %s by %s to the store mirror %s: %w", op.kind, op.event, op.by, path, err)
+		}
+	}
+	if err := writeEvents(tx, st); err != nil {
+		return fmt.Errorf("rewriting the store mirror's events in %s: %w", path, err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("committing the store mirror %s: %w", path, err)
+	}
+	return nil
+}
+
+// writeEvents replaces the events table with st's events, sorted, so two writes
+// of one world write the same rows in the same order.
+func writeEvents(tx *sql.Tx, st *state) error {
+	if _, err := tx.Exec("DELETE FROM events"); err != nil {
+		return err
+	}
+	ids := make([]string, 0, len(st.Events))
+	for id := range st.Events {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		ev := st.Events[id]
+		if _, err := tx.Exec(`INSERT INTO events (id, title, admin_id, capacity, count) VALUES (?, ?, ?, ?, ?)`,
+			ev.ID, ev.Title, ev.AdminID, ev.Capacity, ev.Count); err != nil {
+			return fmt.Errorf("event %s: %w", ev.ID, err)
+		}
+	}
+	return nil
+}
+
 // writeMirror replaces the mirror at path with st, in one transaction, so a
 // reader sees the old world or the new one and never half of each.
 func writeMirror(path string, st *state) error {
@@ -68,13 +146,16 @@ func writeMirror(path string, st *state) error {
 		return fmt.Errorf("beginning the store mirror's rewrite in %s: %w", path, err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	for _, stmt := range []string{"DELETE FROM attendees", "DELETE FROM events"} {
+	for _, stmt := range []string{"DELETE FROM attendees"} {
 		if _, err := tx.Exec(stmt); err != nil {
 			return fmt.Errorf("clearing the store mirror %s (%s): %w", path, stmt, err)
 		}
 	}
-	// SORTED, so two rewrites of one world write the same rows in the same
-	// order: a store that read back differently for one world would be noise.
+	if err := writeEvents(tx, st); err != nil {
+		return fmt.Errorf("writing the store mirror's events in %s: %w", path, err)
+	}
+	// THE WHOLE ATTENDEE LIST, SORTED BY EVENT, from the loaded state: the
+	// start rebuild is exact, so a restore writes precisely the world loaded.
 	ids := make([]string, 0, len(st.Events))
 	for id := range st.Events {
 		ids = append(ids, id)
@@ -82,10 +163,6 @@ func writeMirror(path string, st *state) error {
 	sort.Strings(ids)
 	for _, id := range ids {
 		ev := st.Events[id]
-		if _, err := tx.Exec(`INSERT INTO events (id, title, admin_id, capacity, count) VALUES (?, ?, ?, ?, ?)`,
-			ev.ID, ev.Title, ev.AdminID, ev.Capacity, ev.Count); err != nil {
-			return fmt.Errorf("writing event %s to the store mirror %s: %w", ev.ID, path, err)
-		}
 		for _, u := range ev.Attendees {
 			if _, err := tx.Exec(`INSERT INTO attendees (event_id, user_id) VALUES (?, ?)`, ev.ID, u); err != nil {
 				return fmt.Errorf("writing %s's join of %s to the store mirror %s: %w", u, ev.ID, path, err)

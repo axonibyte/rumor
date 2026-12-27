@@ -33,6 +33,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -227,6 +228,14 @@ func redact(err error, dsn string) error {
 	}
 	if pw := password(dsn); pw != "" {
 		msg = strings.ReplaceAll(msg, pw, "<redacted>")
+		// AND ITS DECODED FORM: password() reads the userinfo as written, so a
+		// password with percent-encoded specials comes back encoded, while a
+		// driver that parsed the URL prints it decoded -- and a literal replace
+		// of the encoded form misses that (quill's positional worry at coop
+		// r13.2/45, sharpened; TestRedactRemovesAPercentEncodedPasswordInEitherForm).
+		if dec, derr := url.PathUnescape(pw); derr == nil && dec != pw && dec != "" {
+			msg = strings.ReplaceAll(msg, dec, "<redacted>")
+		}
 	}
 	return errors.New(msg)
 }

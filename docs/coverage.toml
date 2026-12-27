@@ -480,6 +480,14 @@ path = "tests/drive/*.go"
 docs = ["docs/cli.md", "docs/contract.md"]
 
 [[entry]]
+# R13 d2's acceptance: projects whose direct observation is read from their own
+# store. contract.md owns [store] and [[observation.query]]; cli.md owns the run
+# summary's "read from the store" count, which arm 2 reads to refuse a vacuous
+# agreement.
+path = "tests/query/*.go"
+docs = ["docs/cli.md", "docs/contract.md"]
+
+[[entry]]
 # The verb's own walkable project. It is a FIXTURE and not an example: a
 # project whose weight table is complete, which examples/twin and examples/toy
 # were not on 2026-10-19 (the twin weights publish_doc and not publish_doc_ui;

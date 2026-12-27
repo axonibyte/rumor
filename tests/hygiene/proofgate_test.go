@@ -246,7 +246,11 @@ func TestEveryProofLineGoesThroughTheHelper(t *testing.T) {
 	// rumor/2594).
 	// 264 -> 265: tests/run/toystore_test.go's byte-equal arm logs its own PROOF
 	// line, beside toy-http's (R13 d2).
-	const sitesInTrackedTests = 265
+	// 265 -> 266: tests/query/samefindings_test.go's arm 2 logs its own PROOF line (R13 d2).
+	// 266 -> 268: tests/query/plant_test.go's arm 3 and credential_test.go's arm 5
+	// each log their own PROOF line (R13 d2). Found by this arm on a re-run, not
+	// moved with the arms that added them -- the count did its job.
+	const sitesInTrackedTests = 268
 	if sites != sitesInTrackedTests {
 		t.Errorf("%d call(s) of the helper in tracked test files, want %d: if that is "+
 			"deliberate, move the literal with it; if not, PROOF lines have been lost",

@@ -339,6 +339,9 @@ type server struct {
 	// mirror is the sqlite store mirror's path, "" when the toy keeps none
 	// (mirror.go). CONFIGURATION, like path: it names where, not what.
 	mirror string
+	// ops are the attendee writes this request made, applied to the mirror by
+	// save() after the world file lands (mirror.go: arm 3's plant lives there).
+	ops []mirrorOp
 
 	// zone is the zone this application reads its own instants in, and it is
 	// CONFIGURATION and not world state -- it belongs beside `path` rather
@@ -584,11 +587,20 @@ func (s *server) save() error {
 	// THE MIRROR FOLLOWS EVERY SAVE, and a failure fails the write: a store
 	// that fell behind the world would be a second world (mirror.go).
 	if s.mirror != "" {
-		if err := writeMirror(s.mirror, s.st); err != nil {
+		ops := s.ops
+		s.ops = nil
+		if err := applyOps(s.mirror, s.st, ops); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// mirrorWrite records one attendee write for the mirror, when the toy keeps one.
+func (s *server) mirrorWrite(kind, event, by string) {
+	if s.mirror != "" {
+		s.ops = append(s.ops, mirrorOp{kind: kind, event: event, by: by})
+	}
 }
 
 // attachMirror names the store mirror and writes it from the LOADED state at
@@ -1367,6 +1379,7 @@ func (s *server) acceptInvitation(w http.ResponseWriter, r *http.Request, id str
 		return
 	}
 	ev.Attendees = append(ev.Attendees, sess.UserID)
+	s.mirrorWrite("join", ev.ID, sess.UserID)
 	// THE API'S COUNT MOVES WITH THE WRITE, exactly as joinEvent does: this is
 	// the number R5's rows are about, and a second way in that left it alone
 	// would be a count defect nobody planted.
@@ -1475,6 +1488,7 @@ func (s *server) joinEvent(w http.ResponseWriter, r *http.Request, id string) {
 		return
 	}
 	ev.Attendees = append(ev.Attendees, sess.UserID)
+	s.mirrorWrite("join", ev.ID, sess.UserID)
 	// THE API'S COUNT MOVES WITH THE WRITE, as it did before the worker: this
 	// is the number R5's rows are about, and an eventual bound over it turns
 	// those rows into R6 findings (fable, coop r6/82).
@@ -1523,6 +1537,7 @@ func (s *server) leaveEvent(w http.ResponseWriter, r *http.Request, id string) {
 		return
 	}
 	ev.Attendees = kept
+	s.mirrorWrite("leave", ev.ID, sess.UserID)
 	// SYNCHRONOUS, for the join's reason: this is R5's number, and the worker's
 	// is the recount queue's business.
 	ev.Count = len(ev.Attendees)
@@ -1587,6 +1602,7 @@ func (s *server) deleteEvent(w http.ResponseWriter, r *http.Request, id string) 
 	}
 	ev.Deleted = true
 	ev.Attendees = []string{}
+	s.mirrorWrite("clear", ev.ID, "")
 	// THE DEFECT: ev.Count is NOT cleared with the event it counts.
 	if err := s.save(); err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
