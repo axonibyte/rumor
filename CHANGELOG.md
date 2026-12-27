@@ -3,6 +3,50 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.20 — 2026-12-27
+
+**A direct observation can be read from the project's own store, and sqlite and
+postgres find the same through it** -- R13 d2 (wren's brief at coop r13/66;
+rulings across r13.2).
+
+- A `direct` observation that declares `[observation.query]` is answered by the
+  engine, which runs the statement against the database the platform's `[store]`
+  names. The DSN is never in the tree, and is redacted from every error in
+  either encoding. An unreachable store is refused before the first step. The
+  run summary counts store reads.
+- `examples/toy-store` is the toy, byte for byte, but for a store: the toy keeps
+  a mirror of its world in sqlite or postgres, rebuilt from the loaded world at
+  every start, and never prints a postgres URL.
+- `tests/query` holds four arms. Arm 2: the store finds what the adapter finds.
+  Arm 3: a plant the store catches and the adapter misses. Arm 5: no credential
+  reaches what a run prints. Arm 4: sqlite and postgres agree on the same walks,
+  each run in its own schema, dropped after.
+- Arm 4 depends on a real postgres server, the suite's first outside service. It
+  runs with `RUMOR_TEST_PG_DSN`, is declared NOT RUN with `RUMOR_TEST_PG="absent:
+  <reason>"`, and fails by name otherwise; CI declares it absent with its reason,
+  and it runs live on rook's box, and in the gate on matrix when the DSN file
+  is present, else declared absent. The declared-skip sites move 2 -> 4
+  (arm 4, arm 5b).
+- Two real leaks were found by these arms and closed: a driver printing the
+  password DECODED, and a redaction that left a password's tail when the
+  password held a raw '@'. Both are now held by exact-message cells.
+- Vocabulary v12: `direct`'s shape is closed. Two stale cli.md figures are
+  corrected.
+- Arm 5b: a `--diagnose` report of a postgres-backed walk names the
+  store-read observation and carries no password, DSN, user or host; the
+  scan is shown to find a planted password. The report was held by nothing
+  before (wren's review); measured before pinned.
+- fable's spec read (coop r13.2/76), two cells: arm 3's miss now asserts the
+  adapter's walk reached the leave too, so a shorter walk cannot pass it
+  vacuously; and toy-store's own bindings.toml and platform.toml are pinned to
+  the toy's files plus exactly their declared change, at its anchored position,
+  so neither can drift into a different statute-in-effect.
+- v0.2.17's owed cell: the shrink's count line prints the driver's own deltas,
+  with the subtraction inside the function a cell holds, so a count pinned to 0,
+  reversed or swapped fails by name. It drives no real faulted shrink.
+
+LIMIT: toy-store is faithful only on walks with no leave before a store read.
+
 ## 0.2.19 — 2026-12-27
 
 **#193's cause found and removed: two free intervals in the capture's console
