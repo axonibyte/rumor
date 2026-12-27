@@ -3053,3 +3053,25 @@ order is louder than a loss. And the cell says in its own comment that its
 order assertions are therefore PRESENCE assertions -- otherwise a later reader
 takes them for coverage of an ordering that nothing can violate, which is how a
 passing check becomes a claim nobody re-examines.
+
+### An absence check passes a partial leak
+
+A credential cell that asserts the secret is ABSENT from a message passes any
+redaction that removes the secret's longest run, even one that leaves part of
+it. Measured in R13 d2: a password() that read a DSN's userinfo up to the FIRST
+'@' took "s:cr" as the password of "s:cr@t-88", redacted it, and left
+"<redacted>@t-88" -- the password's tail, in a message that no longer held
+"cr@t-88" whole. The store's cell and the end-to-end credential arm both passed
+it, and the same mutant on the toy's own scrub found the gap. Assert the WHOLE
+redacted message, so a partial leak is a difference rather than a pass.
+
+### A mutant aimed at an outside resource leaves its residue there
+
+A mutant run against a local fixture is undone when the file is restored; one
+run against a shared server is not. R13 d2's arm 4 drove five mutants against a
+real postgres guest, and two left state behind: one that skipped the schema drop
+left its schema, and one that ignored search_path wrote the toy's tables into
+public. Neither showed in any test output. Inspect the resource after every
+mutant run against it, and remove what the mutants made -- the next run, or
+another actor's, otherwise starts from a world nobody declared.
+

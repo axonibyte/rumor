@@ -778,6 +778,23 @@ path. It was proved by a CHOSEN RED: one arm failed on purpose for one commit,
 the runner's own words were read back out of the job log, and the arm was
 removed again in the commit after it.
 
+### An outside service the suite depends on
+
+R13 d2's arm 4 compares sqlite and postgres against a real postgres server, the
+first outside service the suite depends on. Its fate is decided by two
+variables and never silently: `RUMOR_TEST_PG_DSN` runs it, and
+`RUMOR_TEST_PG="absent: <reason>"` declares it NOT RUN, listed with its reason on
+every green run; anything else fails by name (coop r13.2/50). `ci.yml` declares
+it absent, with the reason that the runner's reach to the server is unmeasured,
+and it runs live on rook's box, and in the gate on matrix when the DSN file is present
+there, else declared absent there with that reason (coop r13.2/66, /75).
+Measure the runner's reach before removing that line.
+
+The same work added two direct Go modules: `github.com/jackc/pgx/v5` (MIT), the
+postgres driver, and `modernc.org/sqlite` (a BSD-style licence), the sqlite one,
+which needs no C toolchain. Both, with their indirect modules, pass
+`tests/licences` below.
+
 ### The licence surface, after the port
 
 `cargo deny` is gone, with the tree it judged. What survives it is the

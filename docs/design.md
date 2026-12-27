@@ -1778,6 +1778,20 @@ project to the adapter's UI, where it would drift; reading whatever page the
 last flow left open was refused because an observation would then depend on what
 happened to be open.
 
+**AND A `direct` OBSERVATION MAY BE READ FROM THE PROJECT'S OWN STORE** (R13
+d2; wren's brief at coop r13/66). A direct observation that declares
+`[observation.query]` is answered by the ENGINE, which runs the statement
+against the database the platform's `[store]` names, instead of by the adapter.
+The DSN is never in the tree: `[store].dsn_env` names the variable that holds
+it, the engine reads that variable, and every error it reports has the DSN and
+its password removed, in either encoding. A store that cannot be reached is
+refused before the first step. The run summary counts the readings taken from
+the store, so a test can require that a store was asked at all. sqlite and
+postgres are carried, and a test shows the two find the same on the same walks.
+The toy example keeps a mirror of its world in a store for this
+(`examples/toy-store`), rebuilt from the world it loaded at every start, so a
+restore re-derives the store rather than leaving the old one behind.
+
 **AND THE ADAPTER DECLARES WHAT A READING MEANS — `number`, `text` OR `count`,
 NEVER SNIFFED** (fable, coop r9/122 and r9/124). A browser reads text and a statute compares a
 count, so the reading's type is declared beside the page and the element: for

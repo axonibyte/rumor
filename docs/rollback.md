@@ -180,6 +180,15 @@ passes it to a first start. **A product with two spawners needs the same world
 from both** — the adapter's was right from the start and this one was not, and
 nothing in the walk could say which of the two it had just read.
 
+**A store derived from the world follows the world back** (R13 d2). Given a
+store, the toy keeps a mirror of its world there, rebuilt WHOLE from the state it
+loaded at every start. So a restore, which restarts the toy, rewrites the store
+from the restored world, and a restore to an empty checkpoint leaves an empty
+store rather than the previous world's rows (quill, coop r13.2/25). The JSON
+file stays the whole world: Verify still compares that one file. A mirror that
+cannot be written refuses start, so a restart never serves from a store behind
+its world.
+
 **An empty world is a world.** A checkpoint taken before anything happened
 restores to an **absent** file rather than an empty one: the toy treats a
 missing file as a fresh start, and a zero-byte file where JSON is expected is

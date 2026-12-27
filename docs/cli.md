@@ -32,7 +32,7 @@ per case, then a tally:
 ```
 planted-lie      honest-only                consistent  statute.rego:55            72 trace event(s)  agrees
 transitive-count charlie-explained          explained   statute.rego:61           284 trace event(s)  agrees
-check: 77 case(s) over 7 package(s) from ledger files, 77 agreed, 0 disagreed
+check: 103 case(s) over 8 package(s) from ledger files, 103 agreed, 0 disagreed
 ```
 
 Each line carries the finding, **the definition that produced it** — module and
@@ -193,10 +193,10 @@ demonstrated what it was cut to demonstrate.
 Plus four counting guards — no package, no case, no rule, no mutant — because
 every arm above is satisfied for free by an empty walk.
 
-**Seven kinds of line**, then a tally. Over `examples/` the run prints 147 of them;
+**Seven kinds of line**, then a tally. Over `examples/` the run prints 186 of them;
 one of each kind is shown here, and the counts in the tally are the whole run's:
 
-It was 84 until R7.4, 98 until R11 d5 and 108 until R13 d1b, and the block below is what said so: the figure is one
+It was 84 until R7.4, 98 until R11 d5, 108 until R13 d1b and 147 until R13 d2, and the block below is what said so: the figure is one
 line per rule-and-mutant pairing the corpus holds, so 103's three cases and its
 fourteenth mutant moved it. The gate caught the drift on the run that added
 them -- `docs --check` stayed green throughout, because a path-coverage check
@@ -213,6 +213,11 @@ reading that nearly cost a correct figure its correction.
 39, line for line once the package name is set aside, because it is the toy
 re-bound with its statute, mutants and cases byte-equal. Measured as that diff
 on d1b's own run, not added up.
+
+147 TO 186 IS examples/toy-store AND NOTHING ELSE, for the same reason: toy-store
+is the toy with a store, its statute, mutants and cases byte-equal, so its 39
+lines are the toy's 39 once the package name is set aside. Measured as that diff
+on d2's own run (0 lines differ), not added up.
 
 93 TO 98 IS FOUR MUTANTS AND ONE RULE, taken as a set difference against
 v0.1.45's own run rather than reasoned from the corpus counts. R8/111's two
@@ -344,7 +349,7 @@ planted-lie      m1-ignores-position        alive from the cases only (the seal 
 planted-lie      bug                        reached by stripped-tag
 planted-lie      with-planted               cleared by removing 1 planted claim(s)
 transitive-count charlie-own-lie            planted but not a control: the strip clause is not applied
-attaint: 7 package(s), 77 case(s), 49 rule(s), 64 mutant(s); 5 planted lie(s) corroborated of 8, 5 cleared by removal, 3 planted-not-control; 49 rule(s) killed, 0 unmutated; 0 refusal(s)
+attaint: 8 package(s), 103 case(s), 64 rule(s), 83 mutant(s); 6 planted lie(s) corroborated of 9, 6 cleared by removal, 3 planted-not-control; 64 rule(s) killed, 0 unmutated; 0 refusal(s)
 LINES
 
 # BOTH GUARDS BELOW ARE UNCONDITIONAL, which the first cut got wrong: the total
