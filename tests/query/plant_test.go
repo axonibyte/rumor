@@ -55,6 +55,15 @@ func TestThePlantIsCaughtByTheStoreAndMissedByTheAdapter(t *testing.T) {
 	}
 
 	outA, errA, codeA := run(t, "", args("toy")...)
+	// THE MISS NEEDS ITS OWN PREMISE (fable's spec read, coop r13.2/76). The
+	// leave was asserted on the store run only, so an adapter walk that ended
+	// before its leave -- a shorter walk, a changed weight -- would find nothing
+	// for that reason and pass the miss vacuously. The miss means "the adapter
+	// walked past the plant and did not see it" only if its walk holds the leave.
+	if !aLeaveStep.MatchString(outA) {
+		t.Fatalf("PRECONDITION: %s/%s's walk through the toy's adapter holds no leave_event, so its miss below "+
+			"would hold for want of reaching the plant\nadapter stderr tail:\n%s", seed, profile, tail(errA))
+	}
 	if f := found(outA); f != "" || codeA != 0 {
 		t.Errorf("THE MISS DID NOT HOLD: through the toy's adapter %s/%s found %q (exit %d); the plant is meant to be "+
 			"invisible on today's path\nadapter stderr tail:\n%s", seed, profile, f, codeA, tail(errA))
