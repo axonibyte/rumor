@@ -104,8 +104,15 @@ type Frame struct {
 	// it (0 of 40 under overlap against 2 in 12 on CI, rumor/2536).
 	// THE ARM PRINTS THESE ONLY WHEN IT FAILS. Nothing about what passes
 	// changes, which is what fable's ruling at rumor/2537 asked for.
-	geomAt  time.Time
-	closeAt time.Time
+	// windowAt is the third, and it is the one a LATENESS decision must use:
+	// the instant the bracket's second drain took w.faults, which is when the
+	// window truly closed. closeAt is later by the tail of that drain plus the
+	// closure's own work, so a fault heard in between escaped the window while
+	// comparing against closeAt called it inside. Both are kept: windowAt
+	// decides lateness, closeAt still bounds the capture.
+	geomAt   time.Time
+	closeAt  time.Time
+	windowAt time.Time
 	// Error is a capture call that failed for any other reason. The flow's
 	// verdict never depends on it; it is recorded so a missing file is never
 	// silent.
@@ -406,7 +413,7 @@ func (d *Driver) frame(ctx context.Context, r *Recorder, actor, session, token, 
 	if w := d.watches[actor]; w != nil {
 		done := w.bracket(ctx, r.bound())
 		defer func() {
-			f.CaptureConsole = done()
+			f.CaptureConsole, f.windowAt = done()
 			f.closeAt = time.Now()
 		}()
 	}

@@ -324,7 +324,7 @@ func (w *Watch) Since(ctx context.Context) ([]Fault, error) {
 // it. What a query never returns -- a page a flow passed through -- has no
 // step, and a fault from it says so (Fault.Unplaced).
 func (w *Watch) Window(ctx context.Context) ([]Fault, []string, error) {
-	if _, err := w.command(ctx, "session.status", map[string]any{}); err != nil {
+	if err := w.barrier(ctx); err != nil {
 		return nil, nil, err
 	}
 	// command answers the WHOLE reply, so the realms sit under its result.
@@ -373,52 +373,105 @@ func (w *Watch) Close(ctx context.Context) error {
 }
 
 // bracket keeps a capture's own console errors out of the step: it takes the
-// faults so far (drain's barrier makes that exact, and places no realm), and the function it
-// answers drains the capture's window and puts back everything in it EXCEPT
-// console errors, which it answers for the frame to report. A capture makes no
+// faults so far (the barrier makes that exact, and places no realm), and the
+// function it answers closes the capture's window and puts back everything in
+// it EXCEPT console errors, which it answers for the frame to report.
+//
+// BOTH HALVES ARE ONE CRITICAL SECTION EACH -- openWindow and closeWindow --
+// and the two barriers are the only parts outside a lock, because the lock
+// cannot be held across I/O. Each half was two sections once, and the free
+// interval between them was a defect in each direction: see those two. A capture makes no
 // request, so a RESPONSE in the window is the page's and is never dropped --
 // a 5xx landing mid-capture is still the watchdog's finding. A console error
 // in the window may be the page's own, arriving by chance; it is held out of
 // the step but said on the frame, never silently lost. One the capture
 // provokes that arrives after the second barrier lands in the step, the
 // residue.
-func (w *Watch) bracket(ctx context.Context, bound time.Duration) func() []NetworkFault {
+func (w *Watch) bracket(ctx context.Context, bound time.Duration) func() ([]NetworkFault, time.Time) {
 	c, cancel := context.WithTimeout(ctx, bound)
-	kept, err := w.drain(c)
+	err := w.barrier(c)
 	cancel()
 	if err != nil {
-		return func() []NetworkFault { return nil }
+		// NO BRACKET AT ALL on a barrier error, as before the split: nothing
+		// is taken, so the step keeps every fault it already had rather than
+		// losing them to a window that was never opened.
+		return func() ([]NetworkFault, time.Time) { return nil, time.Time{} }
 	}
-	w.mu.Lock()
-	keptSeen := w.seen
-	w.seen = nil
-	w.mu.Unlock()
-	return func() []NetworkFault {
+	kept, keptSeen := w.openWindow()
+	return func() ([]NetworkFault, time.Time) {
 		c, cancel := context.WithTimeout(ctx, bound)
 		defer cancel()
-		window, _ := w.drain(c)
-		w.mu.Lock()
-		defer w.mu.Unlock()
-		var held []NetworkFault
-		keep := append([]Fault(nil), kept...)
-		for _, f := range window {
-			if f.Kind == "console" {
-				continue
-			}
-			keep = append(keep, f)
-		}
-		w.faults = append(keep, w.faults...)
-		var seenKeep []NetworkFault
-		for _, f := range w.seen {
-			if f.Kind == "console" {
-				held = append(held, f)
-				continue
-			}
-			seenKeep = append(seenKeep, f)
-		}
-		w.seen = append(keptSeen, seenKeep...)
-		return held
+		// A BARRIER ERROR IS NOT FATAL HERE, as it was not before the split:
+		// the window is still closed over whatever the reader has already
+		// parsed, rather than abandoning the kept faults mid-bracket.
+		_ = w.barrier(c)
+		return w.closeWindow(kept, keptSeen)
 	}
+}
+
+// openWindow is the bracket's first half, and it is ONE critical section for
+// the same reason closeWindow is. It used to be two: drain took w.faults and
+// released w.mu, and the open then re-acquired it to take w.seen. The lock was
+// free in between, and the fault class that lands there is the MIRROR of the
+// close's (quill, coop rumor/2594).
+//
+// WHAT THAT GAP DID, and it is the other branch of the same assertion. A
+// PAGE-OWN console error arriving between the two sections is not in kept. At
+// the close it is in window instead, where every console fault is dropped as
+// the capture's own noise -- so an error raised BEFORE the capture started is
+// DISCARDED. The close's gap leaks a provoked fault into the step and reads as
+// (1,1); this one loses the page's own and reads as (0,0). One shape, two
+// directions, and the arm's `own == 0 || provoked != 0` fires on either.
+//
+// It takes both lists together because they are one decision: what the step
+// held when the window opened. Splitting them is what created the gap.
+func (w *Watch) openWindow() ([]Fault, []NetworkFault) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	kept, keptSeen := w.faults, w.seen
+	w.faults, w.seen = nil, nil
+	return kept, keptSeen
+}
+
+// closeWindow is the bracket's second half, and it runs in ONE critical
+// section on purpose. Taking the window and putting the kept faults back used
+// to be two: drain took w.faults and released w.mu, and the closure then
+// re-acquired it. A fault the reader appended in that gap had missed the
+// window AND was preserved by the put-back, so a capture-provoked console
+// error read as the step's -- #193's signature by a second route (quill, coop
+// rumor/2590). The gap is microseconds against the barrier's round trip, so it
+// is not the observed rate; it is removed because it CAN be, and a race that
+// can be removed is not one to measure.
+//
+// edge is the instant the window closed: the last moment a fault could still
+// be inside it. It is not when this returns, and it is not when the capture's
+// defer finishes -- that stamp made the instrument call an escaped fault
+// innocent, which is #193's own instrument getting #193 wrong.
+func (w *Watch) closeWindow(kept []Fault, keptSeen []NetworkFault) ([]NetworkFault, time.Time) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	window := w.faults
+	w.faults = nil
+	edge := time.Now()
+	var held []NetworkFault
+	keep := append([]Fault(nil), kept...)
+	for _, f := range window {
+		if f.Kind == "console" {
+			continue
+		}
+		keep = append(keep, f)
+	}
+	w.faults = append(keep, w.faults...)
+	var seenKeep []NetworkFault
+	for _, f := range w.seen {
+		if f.Kind == "console" {
+			held = append(held, f)
+			continue
+		}
+		seenKeep = append(seenKeep, f)
+	}
+	w.seen = append(keptSeen, seenKeep...)
+	return held, edge
 }
 
 // drain is the capture's barrier: the same ordered round trip as Window, then
@@ -468,15 +521,20 @@ type heardStamp struct {
 	At   time.Time
 }
 
-func (w *Watch) drain(ctx context.Context) ([]Fault, error) {
-	if _, err := w.command(ctx, "session.status", map[string]any{}); err != nil {
-		return nil, err
-	}
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	out := w.faults
-	w.faults = nil
-	return out, nil
+// barrier is drain's I/O half. One session.status round trip: read() is the
+// single reader of one ordered connection, so the REPLY cannot be parsed
+// before any event the server sent ahead of it. That is what makes a drain a
+// barrier at all -- against transport reordering, never against the page
+// emitting later.
+//
+// IT IS SEPARATE FROM THE TAKE so a caller that must not release w.mu between
+// taking the window and putting the kept faults back can do both in one
+// critical section (quill, coop rumor/2590). The lock cannot be held across
+// the I/O, so the round trip stays outside by necessity; the take does not
+// have to, and where a race can be removed, stamping it is the weaker fix.
+func (w *Watch) barrier(ctx context.Context) error {
+	_, err := w.command(ctx, "session.status", map[string]any{})
+	return err
 }
 
 // heard is the capture's filter, wider than counts on purpose: a console

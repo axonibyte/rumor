@@ -3018,3 +3018,38 @@ has to be the quantity itself, taken where it is made: the driver counts the
 runner faults it returns. Before building an oracle on a number, ask what else
 moves that number, and in which direction.
 
+
+### Assert the property that makes a defect impossible, not the defect
+
+rumor#193's two bracket gaps were microsecond intervals in which a background
+reader could append to a list the bracket had already taken. Neither could be
+caught by watching for it: an observer goroutine racing a window that small
+passes on the defect most of the time, and an arm that passes on the defect is
+worse than none, because it is believed. What IS decidable is the property that
+makes the gap impossible -- the take happens inside the lock, so it needs no
+connection. Both arms run their half of the bracket against a `Watch` with no
+conn, no session and no reader; the old shape issued a round trip there and
+could not have run at all. A re-split fails on the nil connection rather than
+on a timing coincidence.
+
+The general form: when a defect is a window too small to observe, do not build
+a flaky detector for it. Find the structural fact the fix establishes, and
+assert that instead -- then a regression fails deterministically, for a reason
+the failure names.
+
+### A fix can create its own equivalent mutant, and that is worth recording
+
+With the close's gap gone, reversing the put-back from `append(keep, w.faults...)`
+to `append(w.faults, keep...)` survives every arm -- because the take set
+`w.faults` to nil and the lock has not been released since, so there is nothing
+for the kept faults to be ordered against. REMOVING THE GAP IS WHAT MADE THE
+ORDER UNOBSERVABLE. The survivor is not a hole and the arm is not weak; the two
+spellings are the same program.
+
+Two things follow. The spelling that degrades more safely is still the one to
+keep: if the close is ever re-split, the append form mis-orders where
+`w.faults = keep` would silently DROP what arrived in the gap, and a wrong
+order is louder than a loss. And the cell says in its own comment that its
+order assertions are therefore PRESENCE assertions -- otherwise a later reader
+takes them for coverage of an ordering that nothing can violate, which is how a
+passing check becomes a claim nobody re-examines.

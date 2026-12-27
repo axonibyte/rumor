@@ -505,6 +505,19 @@ func why193(f Frame, w *Watch, sinceAt time.Time) string {
 		fmt.Fprintf(&b, "\n  bracket close -> the arm's Since = %s (the window a late fault becomes the STEP's in)",
 			sinceAt.Sub(f.closeAt))
 	}
+	// THE EDGE A LATENESS CLAIM IS MADE AGAINST is windowAt, not closeAt.
+	// closeAt is stamped after the bracket's closure RETURNS; the window shut
+	// when that closure's drain took w.faults. A fault heard between the two
+	// escaped the window, and against closeAt it read as inside -- the
+	// instrument's own blind interval, widest under the load that provokes the
+	// race it exists to catch. windowAt is absent only on a frame captured
+	// before it existed, and then this says which edge it fell back to rather
+	// than reporting a lateness it cannot support.
+	edge, edgeName := f.windowAt, "the window closed"
+	if edge.IsZero() {
+		edge, edgeName = f.closeAt, "the bracket returned (NO windowAt: lateness is approximate by the drain's tail)"
+	}
+	fmt.Fprintf(&b, "\n  lateness is measured against %s", edgeName)
 	for _, want := range []string{"page-own", "capture-provoked"} {
 		at, ok := w.heardWhen(want)
 		if !ok {
@@ -512,7 +525,7 @@ func why193(f Frame, w *Watch, sinceAt time.Time) string {
 			continue
 		}
 		late := ""
-		if at.After(f.closeAt) {
+		if at.After(edge) {
 			late = "  <== AFTER the bracket closed: it missed the window"
 		}
 		fmt.Fprintf(&b, "\n  %q heard %s after the geometry read%s", want, at.Sub(f.geomAt), late)
@@ -1578,6 +1591,23 @@ func TestTheWindowInstrumentReportsItsOwnNumbersTruthfully(t *testing.T) {
 		t.Fatalf("the capture recorded no instants, so this cell proves nothing about the instrument")
 	}
 
+	// 0. THE THREE INSTANTS ARE ORDERED, geomAt < windowAt <= closeAt. windowAt
+	// is the edge lateness is decided against (#193) and nothing asserted it
+	// existed at all, which is how a stamp taken after the closure returned
+	// shipped as if it were the edge.
+	if f.windowAt.IsZero() {
+		t.Errorf("the bracket closed but recorded no windowAt: lateness has no edge to be measured against")
+	} else {
+		if !f.windowAt.After(f.geomAt) {
+			t.Errorf("windowAt %s is not after the geometry read %s: the window cannot close before the read that provoked it",
+				f.windowAt, f.geomAt)
+		}
+		if f.closeAt.Before(f.windowAt) {
+			t.Errorf("closeAt %s precedes windowAt %s: the closure cannot return before its own drain",
+				f.closeAt, f.windowAt)
+		}
+	}
+
 	// 1. THE WINDOW IS POSITIVE AND ORDERED. This is the assertion a reversed
 	// subtraction dies on, and it is the whole reason this cell exists.
 	window := f.closeAt.Sub(f.geomAt)
@@ -1620,4 +1650,74 @@ func TestTheWindowInstrumentReportsItsOwnNumbersTruthfully(t *testing.T) {
 	}
 	proof.Logf(t, "PROOF the instrument reports a positive ordered window (%s), names both spans, and "+
 		"distinguishes a fault it heard from one it never did", window)
+}
+
+// A FAULT HEARD IN THE INSTRUMENT'S OWN BLIND INTERVAL IS REPORTED AS LATE.
+//
+// WHAT WAS WRONG BEFORE THIS CELL. why193 decided lateness with
+// `at.After(f.closeAt)`, and closeAt is stamped in capture.go AFTER the
+// bracket's closure returns -- while the window shut earlier, when that
+// closure's drain took w.faults. A fault parsed in between is appended to
+// w.faults after the put-back has already run, so it lands in the STEP and is
+// precisely #193's mis-attribution; against closeAt the instrument printed it
+// WITHOUT the late marker, reporting the one case it exists to catch as
+// innocent. The interval is the drain's round trip, which is longest under the
+// load that provokes the race, so the instrument was least truthful exactly
+// when it mattered.
+//
+// WHY IT IS A UNIT CELL AND NOT A LIVE ONE. The interval is sub-millisecond on
+// an idle box; driving a real capture to land a fault inside it is not
+// something a test can arrange, and a live cell that tried would be flakier
+// than the arm it guards. The instants are the instrument's whole input, so
+// synthesising them tests the decision directly.
+func TestAFaultHeardAfterTheWindowClosedIsCalledLateEvenIfTheClosureHadNotReturned(t *testing.T) {
+	geom := time.Now()
+	window := geom.Add(120 * time.Millisecond)
+	close := window.Add(900 * time.Microsecond) // the drain's tail: the blind interval
+	f := Frame{geomAt: geom, windowAt: window, closeAt: close}
+
+	at := func(d time.Duration) *Watch {
+		return &Watch{heardLog: []heardStamp{
+			{Text: "page-own boom", At: geom.Add(5 * time.Millisecond)},
+			{Text: "capture-provoked boom", At: geom.Add(d)},
+		}}
+	}
+	const marker = `"capture-provoked" heard`
+	const late = "AFTER the bracket closed"
+
+	// 1. INSIDE THE BLIND INTERVAL -- after the window, before the closure
+	// returned. This is the case closeAt got wrong, and it is the whole cell.
+	got := why193(f, at(window.Sub(geom)+300*time.Microsecond), time.Time{})
+	if !strings.Contains(got, late) {
+		t.Errorf("a fault heard after the window closed but before the closure returned is not called late:\n%s", got)
+	}
+
+	// 2. AFTER THE CLOSURE RETURNED is late too, which closeAt already got
+	// right: this is the control that keeps cell 1 from passing on a helper
+	// that simply calls everything late.
+	if got := why193(f, at(close.Sub(geom)+time.Millisecond), time.Time{}); !strings.Contains(got, late) {
+		t.Errorf("a fault heard after the closure returned is not called late:\n%s", got)
+	}
+
+	// 3. INSIDE THE WINDOW IS NOT LATE. Without this, cell 1 passes on a
+	// helper that marks every fault late and the instrument discriminates
+	// nothing -- the failure mode a one-sided assertion cannot see.
+	got = why193(f, at(50*time.Millisecond), time.Time{})
+	if !strings.Contains(got, marker) {
+		t.Errorf("the instrument does not report the provoked fault at all:\n%s", got)
+	}
+	if strings.Contains(got, late) {
+		t.Errorf("a fault heard inside the window is called late:\n%s", got)
+	}
+
+	// 4. A FRAME WITH NO windowAt SAYS SO rather than claiming an exact edge.
+	// Frames captured before the stamp existed still reach this helper, and an
+	// approximate reading that announces itself is readable; one that does not
+	// is the bug above, silently.
+	old := why193(Frame{geomAt: geom, closeAt: close}, at(50*time.Millisecond), time.Time{})
+	if !strings.Contains(old, "NO windowAt") {
+		t.Errorf("a frame without windowAt does not say its lateness is approximate:\n%s", old)
+	}
+	proof.Logf(t, "PROOF lateness is decided against windowAt: a fault in the drain's tail is late, one inside "+
+		"the window is not, and a frame without the stamp says its reading is approximate")
 }

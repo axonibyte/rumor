@@ -228,7 +228,23 @@ func TestEveryProofLineGoesThroughTheHelper(t *testing.T) {
 	// TestTheWindowInstrumentReportsItsOwnNumbersTruthfully): one PROOF line
 	// saying the window instrument reports a positive ordered window, names
 	// both spans, and tells a fault it heard from one it never did.
-	const sitesInTrackedTests = 261
+	// 261 -> 263 is rumor#193's two edge arms, one per defect the instrument
+	// itself carried. internal/browser/capture_test.go's
+	// TestAFaultHeardAfterTheWindowClosedIsCalledLateEvenIfTheClosureHadNotReturned:
+	// lateness is decided against windowAt, so a fault heard in the drain's
+	// tail is late, one inside the window is not, and a frame without the
+	// stamp says its reading is approximate. internal/browser/watch_window_test.go's
+	// TestTheBracketsCloseIsOneCriticalSectionOverNoConnection: the close
+	// takes the window, stamps its edge and puts the kept faults back without
+	// releasing w.mu, proved by running it over a Watch with no connection at
+	// all (quill, coop rumor/2590).
+	// 263 -> 264 is the mirror of that last one, same file,
+	// TestTheBracketsOpenTakesBothListsInOneCriticalSection: the OPEN takes
+	// faults and seen together, so a page-own console error raised before the
+	// capture cannot miss `kept` and be dropped at the close as the capture's
+	// own noise -- the (0,0) direction of the same assertion (quill, coop
+	// rumor/2594).
+	const sitesInTrackedTests = 264
 	if sites != sitesInTrackedTests {
 		t.Errorf("%d call(s) of the helper in tracked test files, want %d: if that is "+
 			"deliberate, move the literal with it; if not, PROOF lines have been lost",

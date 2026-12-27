@@ -2232,6 +2232,27 @@ with a blank note cannot reach a report (quill, coop r12.6/10). And the check
 names latency only where capture ran: two capture-off runs that differ have
 latency RULED OUT, never guessed.
 
+**AND THE BRACKET HOLDS THAT CLAIM WITH TWO CRITICAL SECTIONS, NOT FOUR**
+(`watch.go`, rumor#193). "Bracketed out of the step's faults" is the intent;
+the mechanism is `openWindow` and `closeWindow`, one locked section each, with
+`barrier` -- the `session.status` round trip -- the only part of either outside
+the lock, because the lock cannot be held across the I/O. THE HALVES WERE TWO
+SECTIONS EACH ONCE, and the free interval between them broke the claim in BOTH
+DIRECTIONS: at the close, a provoked error appended there had missed the window
+and was preserved by the put-back, so it reached the step; at the open, a
+page-own error appended there was not in the kept list, so at the close it sat
+in the window where every console fault is dropped as ours, and an error raised
+BEFORE the capture was discarded (quill, coop rumor/2590 and /2594). The arm
+reads `own == 0 || provoked != 0`, which fires on either, so a red never said
+which -- the directions are told apart by the counts, `(1,1)` for the leak and
+`(0,0)` for the loss. Both are REMOVED rather than measured: a race that can be
+closed is not one to instrument. What is still measured is the WINDOW, and its
+edge is `Frame.windowAt`, taken where the window shuts -- when the close's
+drain takes the fault list -- and not when the bracket returns. Stamping the
+later instant made the instrument report an escaped fault as an innocent one,
+with a blind interval that widens with the round trip and so was widest under
+the load that provokes the race.
+
 **A SNAPSHOT KEEPS THE DOM ALWAYS AND THE SCREENSHOT ONLY WHEN ASKED**
 (issue 124's deliverable 2, fable's ruling at coop r9/191; `snapshot.go`).
 The DOM is text, so the same `redact()` takes the actor's token out of it, and
