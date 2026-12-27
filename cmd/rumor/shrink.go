@@ -287,9 +287,7 @@ func shrinkFound(ctx context.Context, dir string, prep platform.Report, p schedu
 	// a zero beside it is a printer's claim and a figure with no line is a fault
 	// the printer dropped -- each refused by name (tests/run/diagnose_test.go).
 	if o, ok := br.Driver.(driverCounts); ok {
-		if _, err := fmt.Fprintf(stdout, "shrink: replayed through the browser, %d session(s) opened, "+
-			"fresh for every candidate, and %d runner fault(s) returned by the driver\n",
-			o.Opened()-openedBefore, o.RunnerFaults()-faultsBefore); err != nil {
+		if _, err := io.WriteString(stdout, sessionsLine(o, openedBefore, faultsBefore)); err != nil {
 			return 2, err
 		}
 	}
@@ -423,4 +421,15 @@ func kindsDrawn(steps []schedule.Step) []string {
 type driverCounts interface {
 	Opened() int
 	RunnerFaults() int
+}
+
+// sessionsLine is the shrink's line of the driver's own counts over the shrink:
+// the sessions it opened and the runner faults it returned since before. THE
+// SUBTRACTION IS HERE, not at the caller (quill, coop rumor/2558): the cell that
+// holds this line drives the deltas, so a count pinned, reversed or swapped
+// fails by name rather than being faithfully formatted.
+func sessionsLine(o driverCounts, openedBefore, faultsBefore int) string {
+	return fmt.Sprintf("shrink: replayed through the browser, %d session(s) opened, "+
+		"fresh for every candidate, and %d runner fault(s) returned by the driver\n",
+		o.Opened()-openedBefore, o.RunnerFaults()-faultsBefore)
 }
