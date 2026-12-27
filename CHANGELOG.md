@@ -3,6 +3,62 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.19 — 2026-12-27
+
+**#193's cause found and removed: two free intervals in the capture's console
+bracket, one in each direction.** The instrument shipped at 0.2.18 measured the
+window; this closes what it was measuring.
+
+- `Watch.bracket` released `w.mu` between taking a list and using it, at BOTH
+  ends, and the reader can append in that interval.
+  - **The close.** `drain` took `w.faults` and unlocked; the closure
+    re-acquired the lock to filter and put back. A fault appended in between
+    had missed the window -- a provoked console error that should have been
+    dropped -- and was PRESERVED by the put-back, landing in the step. That is
+    the (1,1) signature all three CI reds carry.
+  - **The open**, the mirror (quill, coop rumor/2594). The same unlock sat
+    between taking `w.faults` and taking `w.seen`. A page-own console error
+    arriving there was not in `kept`, so at the close it was in the window
+    instead, where every console fault is dropped as the capture's own noise:
+    an error raised BEFORE the capture started was discarded. That is (0,0).
+  - The arm's `own == 0 || provoked != 0` fires on either, which is why one red
+    never said which.
+- Both are REMOVED, not reported: `openWindow` takes faults and seen together
+  under one lock, `closeWindow` takes the window, stamps its edge, filters and
+  puts back under one. `barrier` is the only part of either outside a lock,
+  because the lock cannot be held across the `session.status` round trip.
+  `drain` had no callers left and is deleted; `Window` calls `barrier` so the
+  round trip has one spelling.
+- **#193's own instrument was getting #193 wrong.** `closeAt` was stamped after
+  the bracket's closure RETURNED, while the window shut when that closure took
+  `w.faults`. A fault heard in between escaped the window and was reported as
+  innocent -- the one case the instrument exists to catch -- with a blind
+  interval that widens with the drain's round trip, so it was least truthful
+  under the load that provokes the race. `Frame.windowAt` is now the edge;
+  `closeAt` stays as the outer bound.
+- Three arms. One drives `why193` over synthesised instants (a fault in the
+  drain's tail is late, one inside the window is not, a frame without the stamp
+  says its reading is approximate). Two run each half of the bracket against a
+  `Watch` with no connection at all -- the discriminator, since both halves are
+  now lock-local and a re-split cannot run. They are also the first unit arms
+  on the filter itself.
+- Five mutants, one equivalent survivor recorded: reversing the put-back cannot
+  be observed once the gap is gone, because `w.faults` is nil and there is
+  nothing for `keep` to be ordered against.
+
+#193 IS NOT CLOSED BY THIS. The rate was 3 of 16 main runs; what this removes is
+two mechanisms producing the exact signature those reds carry. The done-when is
+still a CI red carrying the instrument's numbers, or enough green main runs to
+bound the rate.
+
+One pre-existing red is NOT fixed here and is named instead:
+`TestTheLatencyFixtureDivergesUnderCaptureAlone` refuses its premise on clean
+main at 4 of 56 runs (7.1%), measured as a 2x2 idle and under load with no tree
+effect (Fisher 1.0). Filed as #203.
+
+No report, contract or wire surface moves; `windowAt` is unexported like the two
+stamps beside it. `ContractVersion` does not change.
+
 ## 0.2.18 — 2026-12-26
 
 **#193's failure carries the two instants that decide its cause** -- no fix,
