@@ -73,8 +73,12 @@ func TestMain(m *testing.M) {
 	// handle: Start sets Setpgid so each driver leads its own group and its
 	// browsers inherit it, so an orphan is still in the group whose leader is
 	// gone. The groups are recorded as the arms start them, which is why every
-	// arm goes through startReal or startFake -- and TestEveryArmStartsThrough
-	// TheHelpers keeps an arm not written yet from bypassing the register.
+	// arm goes through startReal or startFake -- and two source guards keep an
+	// arm not written yet from bypassing the register:
+	// TestEveryRealPairStartGoesThroughStartReal refuses a Start outside the
+	// helpers and the named fake sites, and TestEveryStartRegistersItsProcessGroup
+	// refuses a Start that binds a driver without noteGroup. (The guard this
+	// comment used to name never existed; quill found it at coop rumor/2650.)
 	before := browserProcesses()
 	code := m.Run()
 	// A LEAK IS REPORTED EVEN WHEN AN ARM ALREADY FAILED, and only the EXIT
