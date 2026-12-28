@@ -3,6 +3,31 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.23 — 2026-12-28
+
+**A run whose output reader goes away closes its browsers, and an in-process
+browser arm ends before its package bound** -- rumor#206 (fable, coop
+rumor/2644).
+
+- When whatever reads a run's output goes away -- `rumor run ... | head -1`,
+  or a test binary killed at its package bound -- the next stdout write raised
+  SIGPIPE and the run died on the spot, leaving its chromedriver alive with
+  ppid 1. Measured user-facing, not only in tests. The termination handler now
+  takes SIGPIPE too, and tears down only when stdout or stderr is the broken
+  one, so a broken pipe elsewhere (a driver socket) changes nothing. The same
+  `| head -1` now leaves no chromedriver behind.
+- The browser arms that run inside a test binary (cmd/toy, internal/report
+  and internal/browser) take `pair.Context`, which ends before the binary's
+  own deadline, so they fail on it and close their browsers instead of meeting
+  the package bound's panic, which runs nothing. internal/browser's sixteen
+  real-pair arms start through one helper, `startReal`, which also registers
+  each driver's group: five of them had never been in the leak audit.
+- The kill-path arms' own cleanup now kills the driver's group too, so an arm
+  run against broken teardown no longer strands its driver.
+
+LIMIT: an arm blocked in a call that does not honour its context still meets
+the panic; the driver's calls honour it.
+
 ## 0.2.22 — 2026-12-28
 
 **toy-store's position pin holds its fourth drift mutant** -- wren (coop
