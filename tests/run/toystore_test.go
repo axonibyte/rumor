@@ -56,11 +56,16 @@ func TestToyStoreIsTheToyByteForByteButForItsStore(t *testing.T) {
 		}
 	}
 	// SHOWN TO FIRE on each kind of drift the pin exists for: a weight changed,
-	// the query block dropped, and a line added beside it.
-	for _, m := range []struct{ file, name, from, to string }{
-		{"platform.toml", "a weight changed", "join_event = 18", "join_event = 19"},
-		{"bindings.toml", "the query block dropped", "[observation.query]", "# dropped"},
-		{"bindings.toml", "a line added beside the query", `returns = "number"`, "returns = \"number\"\nunit = \"x\""},
+	// the query block dropped, a line added beside it, and the declared [store]
+	// block moved out of its anchored position to the end of the file -- the
+	// same lines one table lower, which POSITION IS PART OF THE PIN exists for.
+	// tail is appended after the replacement, so a move is a cut and an append.
+	const storeBlock = "[store]\ndriver = \"sqlite\"\ndsn_env = \"TOY_STORE\"\n"
+	for _, m := range []struct{ file, name, from, to, tail string }{
+		{"platform.toml", "a weight changed", "join_event = 18", "join_event = 19", ""},
+		{"bindings.toml", "the query block dropped", "[observation.query]", "# dropped", ""},
+		{"bindings.toml", "a line added beside the query", `returns = "number"`, "returns = \"number\"\nunit = \"x\"", ""},
+		{"platform.toml", "the store block moved to the end", storeBlock, "", "\n" + storeBlock},
 	} {
 		dir := filepath.Join(t.TempDir(), "toy-store")
 		if err := os.CopyFS(dir, os.DirFS(store)); err != nil {
@@ -74,7 +79,7 @@ func TestToyStoreIsTheToyByteForByteButForItsStore(t *testing.T) {
 		if !strings.Contains(string(b), m.from) {
 			t.Fatalf("mutant %q: %s holds no %q, so it would mutate nothing", m.name, m.file, m.from)
 		}
-		if err := os.WriteFile(f, []byte(strings.Replace(string(b), m.from, m.to, 1)), 0o600); err != nil {
+		if err := os.WriteFile(f, []byte(strings.Replace(string(b), m.from, m.to, 1)+m.tail), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		c := ownDiff(m.file)
