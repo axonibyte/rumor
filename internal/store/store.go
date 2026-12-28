@@ -219,6 +219,12 @@ func stringOf(v any) string {
 	return v.(string)
 }
 
+// RedactText is the store's redaction over any text (rumor#214): the DSN, and
+// its password as written and decoded, removed. cmd/rumor runs an adapter's
+// stderr through it before that text reaches the record, because an adapter
+// that is passed the store's variable can quote it on the way down.
+func RedactText(text, dsn string) string { return redact(errors.New(text), dsn).Error() }
+
 // redact removes the DSN, and its password if one is visible, from a driver
 // error before it is wrapped: drivers are free to quote what they were given.
 func redact(err error, dsn string) error {

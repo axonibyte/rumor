@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -579,6 +580,7 @@ func walkStage(ctx context.Context, dir string, prep platform.Report, probes []b
 		// COULD-NOT-RUN AND NEVER A REFUSAL: "the project is not wrong; its
 		// adapter is" (docs/contract.md:57).
 		_, _ = fmt.Fprintf(stderr, "run: could not run: %v\n", err)
+		adapterLastWords(stderr, "run", err, prep)
 		return 2
 	}
 	defer func() { _ = sess.Close() }()
@@ -1273,6 +1275,7 @@ func fuzzStage(ctx context.Context, dir string, prep platform.Report,
 		// COULD-NOT-RUN AND NEVER A REFUSAL: "the project is not wrong; its
 		// adapter is" (docs/contract.md:57), as walkStage reads it.
 		_, _ = fmt.Fprintf(stderr, "run: could not run: %v\n", err)
+		adapterLastWords(stderr, "run", err, prep)
 		return 2
 	}
 	defer func() { _ = sess.Close() }()
@@ -1387,6 +1390,7 @@ func concurrencyStage(ctx context.Context, dir string, prep platform.Report,
 		// COULD-NOT-RUN AND NEVER A REFUSAL: "the project is not wrong; its
 		// adapter is" (docs/contract.md:57).
 		_, _ = fmt.Fprintf(stderr, "run: could not run: %v\n", err)
+		adapterLastWords(stderr, "run", err, prep)
 		return 2
 	}
 	defer func() { _ = host.Close() }()
@@ -1717,4 +1721,27 @@ func writeWalked(w io.Writer, rec schedule.Record) error {
 		}
 	}
 	return nil
+}
+
+// adapterLastWords prints, beneath a could-not-run line, what a dead adapter
+// wrote to stderr (rumor#214). The text enters the record ONLY through the
+// store's redaction, with the DSN read from the variable [store].dsn_env
+// names, as the store itself is opened: an adapter passed that variable can
+// quote it on the way down (fable, coop rumor/2696). With no store declared
+// there is no DSN to remove, and the header says so rather than implying a
+// scrub that did not happen. It writes to rumor's stderr only, so a report,
+// which cites the record, never carries it.
+func adapterLastWords(w io.Writer, verb string, err error, prep platform.Report) {
+	var gone *wire.AdapterGone
+	if !errors.As(err, &gone) || strings.TrimSpace(gone.Stderr) == "" {
+		return
+	}
+	text, how := gone.Stderr, "no store is declared, so nothing in it is redacted"
+	if st := prep.Platform.Store; st != nil {
+		text, how = store.RedactText(text, os.Getenv(st.DSNEnv)), "the store's DSN redacted"
+	}
+	_, _ = fmt.Fprintf(w, "%s: the adapter's stderr before it closed, %s:\n", verb, how)
+	for _, line := range strings.Split(strings.TrimRight(text, "\n"), "\n") {
+		_, _ = fmt.Fprintf(w, "    %s\n", line)
+	}
 }

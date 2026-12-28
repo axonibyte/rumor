@@ -3054,6 +3054,22 @@ of its block because a Cleanup logs it after the test's own words. That is a
 convenience for skimming, with a cell of its own, and it is not where the
 property lives.
 
+### A cell two paths can satisfy passes on whichever one wins
+
+An adapter that dies at once races the engine's first write to it. If it is
+already gone, the write fails with a broken pipe. If not, the write lands and
+the read meets EOF. rumor#214's first cell drove `sh -c 'exit 3'` and asserted
+on the EOF path's message, and it passed only because the EOF path usually won.
+A mutant run took the other path and failed, so the cell had been reporting on
+timing rather than code. The fix is to force each path rather than accept
+either. The EOF rows read a line before they die, so the write always lands.
+The write path cannot be forced from outside, because the engine writes
+microseconds after the spawn, so its cell builds the session in-package around
+a process that has already exited and a stdin that refuses the write. The
+general form: where the subject can take two routes to the same assertion, give
+each route its own fixture that cannot take the other, and run the cell enough
+times to see that it does not flicker.
+
 ### A bound that kills a parent is not a bound on its process tree
 
 A package bound, a `timeout`, a closed pipe: each ends ONE process, and what it

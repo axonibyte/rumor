@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os/exec"
@@ -87,6 +88,21 @@ type Session struct {
 	// transcript, when set (Transcribe), records every execute as it crossed
 	// the wire (R12 d4b). Nil is the default and records nothing.
 	transcript *Transcript
+	// launched is when the adapter was spawned, so an EOF can say how long
+	// after launch it came (rumor#214): "never started" and "ran and died" are
+	// different faults, and the record could not tell them apart.
+	launched time.Time
+	// waitOnce, waited and waitErr reap the process ONCE. The EOF path reaps it
+	// to name its exit, and Close reaps it to stop it; cmd.Wait may be called
+	// only once, and calling it before the reads finish could lose output, so
+	// both paths share this one waiter, started only after stdout has closed or
+	// when Close is called.
+	waitOnce sync.Once
+	waited   chan struct{}
+	waitErr  error
+	// stderr holds the tail of what the adapter wrote to stderr. It travels
+	// only in AdapterGone.Stderr, never in an error's text.
+	stderr *stderrTail
 }
 
 // Open spawns the adapter, sends `describe` as its first message, keeps the
@@ -103,19 +119,24 @@ func Open(ctx context.Context, s Spawn, timeout time.Duration) (*Session, error)
 		timeout = DefaultRequestTimeout
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	cmd, stdin, stdout, err := s.start(ctx)
+	launched := time.Now()
+	tail := &stderrTail{}
+	cmd, stdin, stdout, err := s.start(ctx, tail)
 	if err != nil {
 		cancel()
 		return nil, err
 	}
 
 	sess := &Session{
-		cmd:     cmd,
-		stdin:   stdin,
-		answers: make(chan answer, 4),
-		done:    make(chan struct{}),
-		cancel:  cancel,
-		timeout: timeout,
+		cmd:      cmd,
+		stdin:    stdin,
+		answers:  make(chan answer, 4),
+		done:     make(chan struct{}),
+		cancel:   cancel,
+		timeout:  timeout,
+		launched: launched,
+		waited:   make(chan struct{}),
+		stderr:   tail,
 	}
 
 	// ONE READER GOROUTINE, because a pipe read cannot carry a deadline: the
@@ -288,7 +309,12 @@ func (s *Session) exchange(req Message, kind Kind) (Message, error) {
 	}
 
 	if _, err := s.stdin.Write(append(line, '\n')); err != nil {
-		return nil, s.poison(fmt.Errorf("writing %s to the adapter: %w", kind, err))
+		// A WRITE THAT FAILS IS USUALLY AN ADAPTER ALREADY GONE (a broken pipe),
+		// the other half of rumor#214: an adapter that dies at once races this
+		// write, and the loser of the race reported no exit either.
+		after := time.Since(s.launched).Round(time.Millisecond)
+		return nil, s.poison(&AdapterGone{What: "writing " + string(kind) + " to the adapter failed", After: after,
+			Exit: s.exitDetail(exitBound), Stderr: s.stderr.String(), Err: err})
 	}
 
 	var got answer
@@ -301,9 +327,12 @@ func (s *Session) exchange(req Message, kind Kind) (Message, error) {
 	if got.err != nil && len(got.line) == 0 {
 		// EOF WITH NOTHING READ IS THE ADAPTER DECLINING TO SPEAK, and
 		// docs/contract.md is explicit that EOF before the run ends is
-		// could-not-run with the status in the detail.
-		return nil, s.poison(fmt.Errorf("the adapter answered nothing to the %s request and closed: %w",
-			kind, got.err))
+		// could-not-run with the status in the detail. Until rumor#214 the
+		// detail carried no status: the process's exit and how long after
+		// launch it closed are what tell "it never started" from "it died".
+		after := time.Since(s.launched).Round(time.Millisecond)
+		return nil, s.poison(&AdapterGone{What: "the adapter answered nothing to the " + string(kind) + " request and closed",
+			After: after, Exit: s.exitDetail(exitBound), Stderr: s.stderr.String(), Err: got.err})
 	}
 
 	msg, derr := DecodeResponse(got.line)
@@ -356,10 +385,129 @@ func (s *Session) poison(err error) error {
 func (s *Session) Close() error {
 	s.once.Do(func() {
 		close(s.done)
-		stopAdapter(s.cmd, s.stdin)
+		if s.stdin != nil {
+			_ = s.stdin.Close()
+		}
+		if s.cmd != nil && s.cmd.Process != nil {
+			// THE SAME GRACE AND KILL AS stopAdapter, through the session's one
+			// waiter: the EOF path may already have reaped this process to name
+			// its exit, and a second cmd.Wait would answer "Wait was already
+			// called" at once and skip the grace.
+			s.reap()
+			select {
+			case <-s.waited:
+			case <-time.After(StopGrace):
+				_ = s.cmd.Process.Kill()
+				<-s.waited
+			}
+		}
 		s.cancel()
 	})
 	return nil
+}
+
+// exitBound is how long the EOF path waits for an adapter that closed its
+// stdout to exit, so its status can be named. An adapter that closes stdout
+// and keeps running is reported as such rather than waited on.
+const exitBound = 2 * time.Second
+
+// reap starts the session's one waiter.
+func (s *Session) reap() {
+	s.waitOnce.Do(func() {
+		go func() {
+			s.waitErr = s.cmd.Wait()
+			close(s.waited)
+		}()
+	})
+}
+
+// exitDetail names how the adapter ended: "exited with status 0", the
+// process's own "exit status N" or "signal: ...", or that it was still running
+// when the bound ran out.
+func (s *Session) exitDetail(bound time.Duration) string {
+	if s.cmd == nil || s.cmd.Process == nil {
+		return "no process to reap"
+	}
+	s.reap()
+	select {
+	case <-s.waited:
+		return exitWords(s.waitErr)
+	case <-time.After(bound):
+		return fmt.Sprintf("still running %s after it closed its stdout", bound)
+	}
+}
+
+// exitWords names how a reaped adapter ended: "exited with status 0", the
+// process's own "exit status N" or "signal: ...", or why reaping failed.
+func exitWords(waitErr error) string {
+	if waitErr == nil {
+		return "exited with status 0"
+	}
+	var exit *exec.ExitError
+	if errors.As(waitErr, &exit) {
+		return exit.Error()
+	}
+	return "reaping it failed: " + waitErr.Error()
+}
+
+// AdapterGone is an exchange that failed because the adapter closed, or could
+// not be written to, before it answered (rumor#214). What is a whole clause,
+// subject included; Error adds how long after launch, and how the process
+// ended -- the exit status
+// docs/contract.md:46-47 asks for in the detail.
+//
+// Stderr IS RAW AND IS NEVER PART OF Error(). It is the tail of what the
+// adapter wrote to stderr, which can quote anything the adapter was given,
+// a store's DSN included. So a caller that only formats this error cannot
+// leak it, and a caller that shows it must redact it first: cmd/rumor runs it
+// through the store's redaction (fable, coop rumor/2696).
+type AdapterGone struct {
+	What   string
+	After  time.Duration
+	Exit   string
+	Stderr string
+	Err    error
+}
+
+func (e *AdapterGone) Error() string {
+	return fmt.Sprintf("%s %s after it was launched (%s): %v", e.What, e.After, e.Exit, e.Err)
+}
+
+func (e *AdapterGone) Unwrap() error { return e.Err }
+
+// stderrTailBytes bounds what is kept of an adapter's stderr: enough for its
+// last words, never an unbounded buffer behind a chatty adapter.
+const stderrTailBytes = 2048
+
+// stderrTail keeps the last stderrTailBytes an adapter wrote to stderr.
+type stderrTail struct {
+	mu      sync.Mutex
+	b       []byte
+	dropped int
+}
+
+func (t *stderrTail) Write(p []byte) (int, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.b = append(t.b, p...)
+	if over := len(t.b) - stderrTailBytes; over > 0 {
+		t.dropped += over
+		t.b = append([]byte(nil), t.b[over:]...)
+	}
+	return len(p), nil
+}
+
+// String is the tail, prefixed with how much was dropped when anything was.
+func (t *stderrTail) String() string {
+	if t == nil {
+		return ""
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.dropped > 0 {
+		return fmt.Sprintf("[%d earlier byte(s) dropped]\n%s", t.dropped, t.b)
+	}
+	return string(t.b)
 }
 
 // stampEnvelope puts the envelope on one request and hands back the value to

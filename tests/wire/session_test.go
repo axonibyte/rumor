@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
@@ -702,5 +703,50 @@ func TestAFlowResumingPastItsEndIsNotSent(t *testing.T) {
 	}
 	if _, err := sess.Observe(wire.ObserveRequest{Query: "event", Source: wire.SourceDirect}); err != nil {
 		t.Errorf("the session is unusable after a refused flow: %v", err)
+	}
+}
+
+// AN ADAPTER THAT EXITS BEFORE IT ANSWERS IS NAMED BY ITS EXIT, NOT ONLY BY THE
+// EOF (rumor#214). docs/contract.md:46-47 says EOF or an exit before the run
+// ends is could-not-run "with the exit status in the detail", and the session
+// built "the adapter answered nothing to the describe request and closed: EOF"
+// with no status at all. Arm 4's first launch died exactly that way, once in
+// eight live runs, and nothing in the record said how. So the error carries the
+// process's own exit -- a status or the signal that ended it -- and how long
+// after launch the EOF came, which is what separates "it never started" from
+// "it ran and then died".
+//
+// THE EOF PATH, FORCED RATHER THAN LEFT TO TIMING. An adapter that dies at once
+// races rumor's write of the describe: if it is gone first the write fails with
+// a broken pipe, and if not the read meets EOF -- and the first version of this
+// cell passed on whichever won, which a mutant run exposed. So each row READS a
+// line before dying, which puts it on the EOF path every time. The write path
+// cannot be forced from outside (rumor writes microseconds after the spawn), so
+// its cell is internal/wire's TestAFailedWriteNamesTheAdaptersExit. An exit
+// status and a signal must differ, or one fixed phrase would pass a single row.
+func TestAnAdapterThatExitsBeforeAnsweringIsNamedByItsExit(t *testing.T) {
+	for _, c := range []struct {
+		what, script, path, want string
+	}{
+		{"an exit status", "read x; exit 3", "answered nothing to the describe request", "exit status 3"},
+		{"a signal", "read x; kill -9 $$", "answered nothing to the describe request", "signal: killed"},
+	} {
+		t.Run(c.what, func(t *testing.T) {
+			_, err := wire.Open(context.Background(),
+				wire.Spawn{Command: []string{"/bin/sh", "-c", c.script}}, 5*time.Second)
+			if err == nil {
+				t.Fatal("an adapter that exits before answering must not open a session")
+			}
+			got := err.Error()
+			if !strings.Contains(got, c.path) {
+				t.Errorf("the error does not name the failure %q: %v", c.path, err)
+			}
+			if !strings.Contains(got, c.want) {
+				t.Errorf("the error does not carry the adapter's exit %q: %v", c.want, err)
+			}
+			if !regexp.MustCompile(`[0-9.]+[µnm]?s after it was launched`).MatchString(got) {
+				t.Errorf("the error does not say how long after launch the adapter closed: %v", err)
+			}
+		})
 	}
 }

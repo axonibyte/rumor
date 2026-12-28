@@ -53,8 +53,18 @@ type Spawn struct {
 // exception live here once. Everything ABOVE the spawn differs between the two
 // (a probe closes stdin and kills; a run keeps both), which is why only this
 // much is shared and not the exchange.
-func (s Spawn) start(ctx context.Context) (*exec.Cmd, io.WriteCloser, io.ReadCloser, error) {
+func (s Spawn) start(ctx context.Context, stderr io.Writer) (*exec.Cmd, io.WriteCloser, io.ReadCloser, error) {
 	cmd := exec.CommandContext(ctx, s.Command[0], s.Command[1:]...)
+	// THE ADAPTER'S STDERR IS KEPT, NOT DISCARDED (rumor#214). A nil Stderr is
+	// the null device, so until this line every adapter's own account of why
+	// it died was thrown away. A writer makes exec copy from a pipe, and Wait
+	// then waits for every holder of that pipe -- including a child the adapter
+	// started, as toy-adapter starts toy -- so WaitDelay bounds that wait: past
+	// it, Wait closes the pipe and returns rather than hanging a Close.
+	if stderr != nil {
+		cmd.Stderr = stderr
+		cmd.WaitDelay = StopGrace
+	}
 	if s.Cwd != "" {
 		cmd.Dir = s.Cwd
 	}
@@ -131,16 +141,17 @@ const StopGrace = 2 * time.Second
 // `stdin` MAY ALREADY BE CLOSED and that is not an error worth reporting:
 // Describe closes it after writing its one request, so this is a second Close
 // on an os.File, which answers ErrClosed and changes nothing.
-func stopAdapter(cmd *exec.Cmd, stdin io.Closer) {
+func stopAdapter(cmd *exec.Cmd, stdin io.Closer) error {
 	if stdin != nil {
 		_ = stdin.Close()
 	}
 	if cmd == nil || cmd.Process == nil {
-		return
+		return nil
 	}
+	var werr error
 	reaped := make(chan struct{})
 	go func() {
-		_ = cmd.Wait()
+		werr = cmd.Wait()
 		close(reaped)
 	}()
 	select {
@@ -149,6 +160,7 @@ func stopAdapter(cmd *exec.Cmd, stdin io.Closer) {
 		_ = cmd.Process.Kill()
 		<-reaped
 	}
+	return werr
 }
 
 // Describe spawns the adapter, asks it to describe itself, reads one line, and
@@ -171,11 +183,18 @@ func Describe(ctx context.Context, s Spawn, timeout time.Duration) (DescribeResp
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	cmd, stdin, stdout, err := s.start(ctx)
+	launched := time.Now()
+	tail := &stderrTail{}
+	cmd, stdin, stdout, err := s.start(ctx, tail)
 	if err != nil {
 		return zero, err
 	}
-	defer func() { stopAdapter(cmd, stdin) }()
+	stopped := false
+	defer func() {
+		if !stopped {
+			_ = stopAdapter(cmd, stdin)
+		}
+	}()
 
 	// THE EMBEDDED ENVELOPE IS NAMED, not set through promoted fields: a
 	// promoted-field struct literal needs go1.27 and go.mod's language floor is
@@ -191,7 +210,10 @@ func Describe(ctx context.Context, s Spawn, timeout time.Duration) (DescribeResp
 		return zero, fmt.Errorf("encoding the describe request: %w", err)
 	}
 	if _, err := stdin.Write(append(line, '\n')); err != nil {
-		return zero, fmt.Errorf("writing describe to the adapter: %w", err)
+		after := time.Since(launched).Round(time.Millisecond)
+		stopped = true
+		return zero, &AdapterGone{What: "writing describe to the adapter failed", After: after,
+			Exit: exitWords(stopAdapter(cmd, stdin)), Stderr: tail.String(), Err: err}
 	}
 	_ = stdin.Close()
 
@@ -200,8 +222,12 @@ func Describe(ctx context.Context, s Spawn, timeout time.Duration) (DescribeResp
 	if err != nil && len(raw) == 0 {
 		// EOF WITH NOTHING READ IS THE ADAPTER DECLINING TO SPEAK, and
 		// docs/contract.md is explicit that EOF before the run ends is
-		// could-not-run with the status in the detail.
-		return zero, fmt.Errorf("the adapter answered nothing before closing: %w", err)
+		// could-not-run with the status in the detail -- which, until
+		// rumor#214, this did not carry.
+		after := time.Since(launched).Round(time.Millisecond)
+		stopped = true
+		return zero, &AdapterGone{What: "the adapter answered nothing before closing", After: after,
+			Exit: exitWords(stopAdapter(cmd, stdin)), Stderr: tail.String(), Err: err}
 	}
 
 	// THE STRICT DECODER, NOT json.Unmarshal, and driving fable's D7 drill is

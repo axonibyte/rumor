@@ -40,11 +40,22 @@ stage needs concurrency (R8's N-way fan-out), it uses N adapter processes
 rather than N outstanding requests on one, because the engine owns the timing
 and a pipelined adapter would own part of it.
 
-The adapter's stderr is free text. It is captured into the run's report and
-never parsed; a diagnosis reads it (R10, R11) and no decision turns on it.
+The adapter's stderr is free text. It is never parsed, and no decision turns on
+it. **This paragraph said until v0.2.27 that stderr was "captured into the run's
+report" and that "a diagnosis reads it (R10, R11)". Neither was true** (rumor#214):
+the client never set the adapter's stderr, and an unset one is the null device,
+so every adapter's stderr was discarded. Now the client keeps its last 2048
+bytes, and when the adapter closes before it answers they are printed beneath
+the could-not-run line, after the store's redaction has removed the DSN that
+`[store].dsn_env` names. No report carries them: a report cites the record.
 
 EOF on stdout, or a process exit, before the run ends is **could-not-run**,
 with the exit status in the detail. It is never a refusal and never a finding.
+**The detail did not carry the status until v0.2.27** (rumor#214). It now names
+the process's own ending -- `exit status N` or the signal that killed it -- and
+how long after launch the adapter closed, which is what tells "it never started"
+from "it ran and died". A write the adapter can no longer read, because it has
+already gone, is reported the same way.
 
 **EOF on the adapter's STDIN is the stop signal, and the client waits a bounded
 grace before killing.** An adapter that has work to do on the way out -- a child

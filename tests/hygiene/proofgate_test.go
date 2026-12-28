@@ -255,7 +255,9 @@ func TestEveryProofLineGoesThroughTheHelper(t *testing.T) {
 	// 270 -> 271: tests/hygiene/timeline_test.go's departure-hoist cell logs its
 	// own PROOF line (rumor#213). Found by this arm on the full run, not moved
 	// with the cell -- the count did its job again.
-	const sitesInTrackedTests = 271
+	// 271 -> 272: tests/query/adapterstderr_test.go's dead-adapter cell logs its
+	// own PROOF line (rumor#214).
+	const sitesInTrackedTests = 272
 	if sites != sitesInTrackedTests {
 		t.Errorf("%d call(s) of the helper in tracked test files, want %d: if that is "+
 			"deliberate, move the literal with it; if not, PROOF lines have been lost",

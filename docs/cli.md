@@ -577,6 +577,22 @@ says the PDF was not printed. Without `--diagnose` the format is refused.
 | 2 | could-not-run: an adapter that will not start, a weight the project never declared, or a usage error |
 | 3 | **a bug was found**, and the line above the verdict names it. A finding that did NOT stop the walk also exits 3, and gets its own `FOUND` line naming the kind, the actor and the step, with `the walk continued` on it |
 
+**An adapter that dies before it answers says how, and what it said** (rumor#214).
+The could-not-run line names the adapter's own ending and how long after launch
+it closed, and the last of what it wrote to stderr follows, with the store's DSN
+redacted:
+
+```console
+$ rumor run examples/toy-store --seed 2 --profile walking
+run: could not run: the adapter answered nothing to the describe request and closed 5ms after it was launched (exit status 3): EOF
+run: the adapter's stderr before it closed, the store's DSN redacted:
+    toy-adapter: cannot open the store at <dsn>
+```
+
+A project with no `[store]` has no DSN to remove, and the second line says so
+instead: `no store is declared, so nothing in it is redacted`. The stderr is
+printed here only, never into a report.
+
 **A finding that does not stop the walk gets a line of its own, and the
 stopper is named first.** `page_fault` is the first such finding (vocabulary
 v9): a 5xx response or a console entry at error or above, heard at a step's
