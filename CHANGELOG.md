@@ -3,6 +3,15 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.24 — 2026-12-28
+
+**The leak audit's comment names the guards that exist** -- a leftover of
+rumor#206.
+
+- `internal/browser`'s leak audit said an arm is kept from bypassing the
+  register by a test that was never written. It now names the two source
+  guards that do that job. A comment change, untestable in isolation.
+
 ## 0.2.23 — 2026-12-28
 
 **A run whose output reader goes away closes its browsers, and an in-process
