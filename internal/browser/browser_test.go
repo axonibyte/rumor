@@ -3,7 +3,9 @@ package browser
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -836,6 +838,7 @@ var fakeStartSites = map[string]string{
 	"TestAStartingDriverIsGivenTimeToComeUp":                "a driver slow to come up",
 	"TestADriverThatExitsIsReportedAtOnceAndNotAtTheBound":  "a driver that exits",
 	"TestTheReadinessBoundSaysWhetherTheDriverEverAnswered": "which readiness fault it was",
+	"TestADeafDriverHoldsItsPortAgainstACompetitor":         "a competitor on the deaf fake's port",
 	"TestADriverThatOffersNoBiDiIsRefusedByName":            "a driver with no BiDi",
 	"KillProofChildIfAsked":                                 "the termination arms' child",
 	"TestAnInProcessDeadlineChild":                          "the in-process deadline arm's child",
@@ -1021,6 +1024,90 @@ func TestTheReadinessBoundSaysWhetherTheDriverEverAnswered(t *testing.T) {
 			assertBoundMessage(t, err, c.want, c.unwant)
 		})
 	}
+}
+
+// THE DEAF FAKE HOLDS ITS PORT AGAINST A COMPETITOR (rumor#211). Main's CI run
+// 1182 went red on the cell above with "Start succeeded against the deaf fake"
+// at 1.15s: freePort hands Start a number it has just CLOSED, and a fake that
+// never bound it left that number free for the whole ReadyTimeout, so another
+// package's driver -- ./... runs packages in parallel -- could take it and
+// answer ready in the deaf fake's place. The first of 113 red ci.yml runs since
+// the cell landed; quill's -p 1 gate could not see it, since internal/browser
+// calls t.Parallel nowhere and so only one freePort consumer was ever alive.
+//
+// THIS CELL MAKES THAT RACE CERTAIN RATHER THAN LUCKY: it reads the port from
+// the fake's journal and binds a competitor there that answers /status ready.
+// A fake that leaves its port free loses the port to it, and Start accepts a
+// driver it did not launch. TWO ORACLES, and both must hold: the competitor's
+// bind is REFUSED as in use, and Start returns the never-answered error and
+// not success. The bind is the cause and Start the consequence, so the bind is
+// reported first.
+//
+// WHAT THIS DOES NOT PROVE: that Start can tell its own driver from a stranger.
+// It cannot -- readiness proves something on the port speaks WebDriver, not
+// that it is the process Start launched -- and a real driver that loses the
+// race between freePort's close and its own bind would be mistaken the same
+// way. That window is the driver's bind time, not ten seconds; freePort's own
+// comment names it.
+func TestADeafDriverHoldsItsPortAgainstACompetitor(t *testing.T) {
+	path, journal := fakeDriver(t, "deaf")
+	done := make(chan error, 1)
+	go func() {
+		d, err := Start(context.Background(), path, "", true)
+		noteGroup(d)
+		if err == nil {
+			_ = d.Close(context.Background())
+		}
+		done <- err
+	}()
+	port, seen := journalPort(journal, 5*time.Second)
+	if !seen {
+		<-done
+		t.Fatalf("the deaf fake wrote no `listen <port>` line within 5s; journal: %q", journal)
+	}
+	l, bindErr := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(port))
+	if bindErr == nil {
+		srv := &http.Server{
+			Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = fmt.Fprint(w, `{"value":{"ready":true}}`)
+			}),
+			ReadHeaderTimeout: time.Second,
+		}
+		go func() { _ = srv.Serve(l) }()
+		t.Cleanup(func() { _ = srv.Close() })
+	}
+	startErr := <-done
+	if bindErr == nil {
+		t.Fatalf("a competitor bound the deaf fake's port %d, so the fake does not hold it; "+
+			"Start then returned %v (nil means it accepted the competitor as its driver)", port, startErr)
+	}
+	if !errors.Is(bindErr, syscall.EADDRINUSE) {
+		t.Fatalf("the competitor's bind on %d failed, but not as in use, so nothing shows "+
+			"the fake holds it: %v", port, bindErr)
+	}
+	if startErr == nil {
+		t.Fatalf("Start succeeded against the deaf fake on port %d", port)
+	}
+	assertBoundMessage(t, startErr, "never answered /status", "answered /status but never became ready")
+}
+
+// journalPort waits for the fake's `listen <port>` line. The journal may not
+// exist yet when this starts, which is not an error here: the fake has not run.
+func journalPort(journal string, within time.Duration) (int, bool) {
+	deadline := time.Now().Add(within)
+	for time.Now().Before(deadline) {
+		if raw, err := os.ReadFile(journal); err == nil {
+			for _, l := range strings.Split(string(raw), "\n") {
+				if rest, ok := strings.CutPrefix(l, "listen "); ok {
+					if n, err := strconv.Atoi(strings.TrimSpace(rest)); err == nil {
+						return n, true
+					}
+				}
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	return 0, false
 }
 
 // assertBoundMessage requires the sentence the branch promises and REFUSES the

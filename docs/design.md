@@ -1674,6 +1674,18 @@ sentence. The first names its three indistinguishable causes rather than
 implying one: a binary that is not a webdriver, a port taken between being
 chosen and being bound, and a driver still coming up.
 
+**AND A TAKEN PORT IS REPORTED ONLY WHEN THE TAKER IS NOT A WEBDRIVER**
+(rumor#211). Readiness proves that something on the port speaks WebDriver and
+is ready; it does not prove that it is the process `Start` launched. If another
+driver takes the number between `freePort`'s close and the launched driver's
+bind, and answers ready, `Start` accepts it as its own. For a real driver that
+window is its bind time, and a driver that loses its port usually exits, which
+the wait reports at once. The test fake's "deaf" mode once held the window open
+for the whole bound by never binding, and main's CI run 1182 went red when a
+parallel package's driver answered in its place; the fake now holds its port,
+and an arm binds a competitor on it to prove so. `Start` does not verify its
+answerer.
+
 **THE STUCK MODE ITSELF IS MEASURED AND OPEN.** rook saw a driver started
 through rumor's path never ready, twice in six on sll-driver-01 (`hw.ncpu` 4),
 and never on direct starts (22 of 22). Measured here on 2026-11-14,

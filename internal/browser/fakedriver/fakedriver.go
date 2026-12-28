@@ -18,6 +18,7 @@ package fakedriver
 import (
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"strconv"
@@ -30,7 +31,7 @@ import (
 // cheap cell and long enough that a one-second bound cannot pass it.
 const SlowFor = 3 * time.Second
 
-// DeafFor is how long the "deaf" mode stays alive without listening. It must
+// DeafFor is how long the "deaf" mode holds its port without answering. It must
 // exceed browser.ReadyTimeout so waitReady reaches its BOUND rather than its
 // `exited` branch -- the two are different faults and an arm for one must not
 // silently measure the other. It is not imported from that package because
@@ -40,8 +41,8 @@ const DeafFor = 30 * time.Second
 
 const (
 	// ModeEnv carries the behavior wanted: "ready" to answer /status ready,
-	// "never" to answer it not-ready forever, "deaf" to stay alive and never
-	// listen at all -- the transport-level failure a stolen port produces --
+	// "never" to answer it not-ready forever, "deaf" to hold its port and
+	// answer nothing -- a failure at the transport, never a parsed reply --
 	// "wedge" to come up ready and then never answer a session -- which is a
 	// browser that launches and hangs, the failure a readiness check cannot
 	// see -- or "refuse-close" to open sessions and then refuse to delete them.
@@ -259,25 +260,52 @@ func serve(mode, journal string, args []string) {
 		}
 		_, _ = fmt.Fprint(w, `{"value":null}`)
 	})
-	// THE PORT IS WRITTEN DOWN BEFORE IT IS SERVED, so an arm can keep asking it
-	// after a failed start: that is the only way to tell a driver that was
-	// cleaned up from one that was abandoned.
-	note(fmt.Sprintf("listen %d", port))
-	// "deaf" STAYS ALIVE AND NEVER BINDS, which is the one state no other mode
-	// reaches and the one R9.2's d5 needs: every /status call fails at the
-	// TRANSPORT, so waitReady reaches its bound having never parsed an answer.
-	// It is what a stolen port looks like from the caller's side, and what a
-	// `driver` on PATH that is not a webdriver at all looks like when it happens
-	// not to exit.
+	// "deaf" HOLDS ITS PORT AND ANSWERS NOTHING, which is the one state no other
+	// mode reaches and the one R9.2's d5 needs: every /status call fails at the
+	// TRANSPORT -- each connection is accepted and closed before a byte is
+	// written -- so waitReady reaches its bound having never parsed an answer.
+	// It is what a `driver` on PATH that is not a webdriver at all looks like
+	// when it happens not to exit.
+	//
+	// IT BINDS, AND BEFORE IT WRITES THE PORT DOWN (rumor#211). This mode first
+	// stayed alive WITHOUT binding, which left freePort's just-closed number
+	// free for the whole ReadyTimeout: on main's CI run 1182 a parallel
+	// package's driver took it, answered ready, and Start succeeded against the
+	// "deaf" fake. Holding the port shuts that window, and writing the `listen`
+	// line only once it is held means an arm reading the journal can never see
+	// the port while it is still free. NO CELL HOLDS THAT ORDER: reversed, it
+	// opens a window of microseconds against the competitor cell's 20 ms poll,
+	// and that mutant survived 5 runs of 5. It is kept because it is right, not
+	// because anything would notice it moving.
 	//
 	// IT MUST OUTLIVE THE BOUND, or the arm takes the `exited` path instead and
 	// measures the wrong branch: SlowFor is far too short, so this waits on a
 	// duration named for what it has to beat.
 	if mode == "deaf" {
-		note("deaf: alive and not listening")
+		l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+		if err != nil {
+			note(fmt.Sprintf("deaf: could not hold %d: %v", port, err))
+			fmt.Fprintf(os.Stderr, "fake driver: deaf could not hold port %d: %v\n", port, err)
+			os.Exit(3)
+		}
+		note(fmt.Sprintf("listen %d", port))
+		note("deaf: holding the port and answering nothing")
+		go func() {
+			for {
+				c, err := l.Accept()
+				if err != nil {
+					return
+				}
+				_ = c.Close()
+			}
+		}()
 		time.Sleep(DeafFor)
 		return
 	}
+	// THE PORT IS WRITTEN DOWN BEFORE IT IS SERVED, so an arm can keep asking it
+	// after a failed start: that is the only way to tell a driver that was
+	// cleaned up from one that was abandoned.
+	note(fmt.Sprintf("listen %d", port))
 	srv := &http.Server{
 		Addr:              fmt.Sprintf("127.0.0.1:%d", port),
 		Handler:           mux,

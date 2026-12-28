@@ -261,9 +261,15 @@ func (d *Driver) whyCallEnded(ctx context.Context, method, path string, err erro
 // freePort asks the kernel for a port and gives it back.
 //
 // THE RACE IS NAMED RATHER THAN HIDDEN: between the close here and the driver's
-// own bind, another process could take it. Nothing in this package pretends
-// otherwise -- what makes that safe is that readiness is PROVED below, so a
-// stolen port is a named start error and never a driver we think we have.
+// own bind, another process could take it. READINESS DOES NOT CLOSE IT: waitReady
+// proves that something on the port speaks WebDriver and is ready, not that it is
+// the process Start launched, so a stranger that took the port and answered ready
+// would be accepted as the driver. This line once claimed the opposite. rumor#211
+// is where it was shown false: a fake that never bound left the number free for
+// the whole ReadyTimeout, a parallel package's driver took it, and Start
+// succeeded. For a real driver the window is its own bind time, not ten seconds,
+// and a driver that loses its port usually exits -- the `exited` branch -- but
+// nothing here proves the answerer is ours.
 func freePort() (int, error) {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

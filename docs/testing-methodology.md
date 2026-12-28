@@ -2186,12 +2186,22 @@ asked: one open, one delete, and the capabilities the browser was actually
 handed — which is also the only place `--headed` has an effect, so a line saying
 `headed` over a headless session cannot pass.
 
-**AND ONE MODE EXISTS TO BE UNREACHABLE: `deaf` STAYS ALIVE AND NEVER BINDS**
-(R9.2's deliverable 5). Every other mode answers something; this one answers
-nothing, so the client's readiness wait fails at the TRANSPORT rather than on a
-parsed reply — which is what a stolen port looks like from the caller's side,
-and what a `driver` on PATH that is not a webdriver at all looks like when it
-happens not to exit. It is the only state the other modes cannot reach, and
+**AND ONE MODE EXISTS TO BE UNREACHABLE: `deaf` HOLDS ITS PORT AND ANSWERS
+NOTHING** (R9.2's deliverable 5). Every other mode answers something; this one
+accepts each connection and closes it unanswered, so the client's readiness wait
+fails at the TRANSPORT rather than on a parsed reply — which is what a `driver`
+on PATH that is not a webdriver at all looks like when it happens not to exit.
+
+**IT FIRST NEVER BOUND, AND THAT WAS A RACE THE GATE COULD NOT SEE** (rumor#211).
+A fake that never binds leaves the port Start was handed free for the whole
+readiness bound, and `go test ./...` runs packages in parallel: on main's CI run
+1182 another package's driver took the number and answered ready, and Start
+succeeded against the "deaf" fake — the first time in 113 red runs. A gate run at
+`-p 1` cannot reproduce it by construction, since one freePort consumer is alive
+at a time. So the arm that guards the fix does not wait for a collision: it reads
+the port from the fake's journal and binds a competitor there itself, and
+requires both that the competitor is refused as in use and that Start reports the
+never-answered fault. It is the only state the other modes cannot reach, and
 without it the arm that proves the two readiness faults are distinguished has
 nothing to drive the unreachable half with.
 
