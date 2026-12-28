@@ -3,6 +3,24 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.21 — 2026-12-28
+
+**The latency fixture's premise refused twice is declared NOT RUN; its verdict
+stays a FAIL** -- rumor#203 (fable, coop rumor/2611).
+
+- `TestTheLatencyFixtureDivergesUnderCaptureAlone` refused its premise on
+  clean main at 4 of 56 runs with no tree effect (wren, coop rumor/2605-2609),
+  so a FAIL there reported a defect that was not one. Two refusals in a row are
+  now a declared skip naming both attempts' figures, listed on every green run
+  and in the gate. The declared-skip sites move 4 -> 5.
+- A verdict cannot reach that declaration: a refusal that does not begin with
+  the premise's own heads fails by name. Cells drive the policy on scripted
+  attempts and hold the head list to the refusals that say them; five mutants
+  die by name.
+
+LIMIT: driveFleeting's stale-click refusal comes only from a live race and is
+not driven; its literal carries the premise head.
+
 ## 0.2.20 — 2026-12-27
 
 **A direct observation can be read from the project's own store, and sqlite and
