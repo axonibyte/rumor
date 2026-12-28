@@ -3,6 +3,17 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.22 — 2026-12-28
+
+**toy-store's position pin holds its fourth drift mutant** -- wren (coop
+r13.2/126) and quill (/119).
+
+- The declared [store] block moved out of its anchored position was driven
+  once by hand at R13 d2 and held by no cell, so a run did not re-prove it. It
+  is now a row in the byte-equal arm's mutant table, beside the three that
+  already fired on every run; a pin made blind to line order lets exactly this
+  row through.
+
 ## 0.2.21 — 2026-12-28
 
 **The latency fixture's premise refused twice is declared NOT RUN; its verdict
