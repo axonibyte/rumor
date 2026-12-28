@@ -3,6 +3,19 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.26 — 2026-12-28
+
+**A service that leaves mid-run is named as a departure** -- rumor#213.
+
+- `proof.Watch` records a declared outside service's reachability at a test's
+  start and end. A service reachable at the start and gone at the end is one
+  error beginning `DEPARTURE:`, with the service, its address and both times,
+  so a red caused by a database going away no longer reads as the code's.
+  Both postgres arms in `tests/query` use it.
+- CI's failure view moves a `DEPARTURE:` line to the head of its failure block.
+- A service unreachable at the start still fails as before, and a declared
+  absence is still NOT RUN with no watch reached.
+
 ## 0.2.25 — 2026-12-28
 
 **The deaf fake driver holds its port** -- rumor#211.
