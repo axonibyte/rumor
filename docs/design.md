@@ -2395,7 +2395,18 @@ shipped code, so Ctrl-C on `rumor run` leaked for any user.
 **TWO MECHANISMS, COVERING DIFFERENT SIGNALS.** A termination handler runs the
 real teardown for SIGINT, SIGTERM and SIGHUP and re-raises, so the process still
 dies the way the sender asked; and a startup sweep reclaims what SIGKILL
-stranded, because SIGKILL cannot be caught by anything. The sweep REAPS and does
+stranded, because SIGKILL cannot be caught by anything.
+
+**SIGPIPE IS THE FOURTH SIGNAL, AND THE COMMONEST TRIGGER (rumor#206).** When
+whatever reads a run's output goes away — `rumor run ... | head -1`, or a test
+binary killed at its package bound — the next stdout write raises SIGPIPE, and
+Go's default for a broken fd 1 or 2 is to die on the spot, teardown unrun: the
+CLI exited rc -13 and its chromedriver lived on with ppid 1. So the handler
+takes SIGPIPE too. Once notified, SIGPIPE arrives for a broken pipe on ANY
+descriptor, the driver's own sockets included, so it tears down only when
+stdout or stderr is the broken one, asked with a zero-length write that returns
+EPIPE on a pipe whose reader has closed and nil on an open one. Any other
+SIGPIPE is ignored, as it always was for descriptors other than 1 and 2. The sweep REAPS and does
 not only remove: deleting directories would fix the harmless half twice over
 while a killed run's browsers stayed alive for the next run to inherit.
 

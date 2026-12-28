@@ -1,6 +1,7 @@
 package browser
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -885,23 +886,60 @@ func sweepOnFirstStart() {
 // control and the forge runner all read the outcome they would have read
 // before. An os.Exit here would turn every cancelled CI job into a clean exit
 // and hide the cancellation.
+//
+// SIGPIPE IS THE FOURTH, AND THE COMMON ONE (rumor#206, measured on
+// sll-driver-01 2026-12-28). When whatever reads this process's output goes
+// away -- `rumor run ... | head -1`, or a test binary killed at its package
+// bound -- the next write to stdout raises SIGPIPE, and Go's default for a
+// broken fd 1 or 2 is to die on the spot. Nothing ran: the CLI exited rc -13
+// and its chromedriver, in a group of its own, lived on with ppid 1. That is
+// what quill found fifteen of on matrix.
+//
+// BUT A SIGPIPE IS NOT ALWAYS ABOUT OUR OUTPUT. Once SIGPIPE is notified it is
+// delivered for a broken pipe on ANY descriptor, the webdriver's own sockets
+// included, and the write that caused it just gets EPIPE -- which is what it
+// got before for every descriptor but 1 and 2. So a SIGPIPE tears down only
+// when stdout or stderr is the broken one, asked by stdStreamBroken; any other
+// is ignored and the handler keeps listening, so behaviour there is unchanged.
 func installTerminationHandler() {
-	ch := make(chan os.Signal, 1)
-	signal.Notify(ch, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
+	ch := make(chan os.Signal, 4)
+	signal.Notify(ch, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGPIPE)
 	go func() {
-		s, ok := <-ch
-		if !ok {
+		for s := range ch {
+			if s == syscall.SIGPIPE && !stdStreamBroken() {
+				continue
+			}
+			stopEveryLiveDriver()
+			signal.Stop(ch)
+			sig, ok := s.(syscall.Signal)
+			if !ok {
+				os.Exit(1)
+			}
+			signal.Reset(sig)
+			_ = syscall.Kill(os.Getpid(), sig)
 			return
 		}
-		stopEveryLiveDriver()
-		signal.Stop(ch)
-		sig, ok := s.(syscall.Signal)
-		if !ok {
-			os.Exit(1)
-		}
-		signal.Reset(sig)
-		_ = syscall.Kill(os.Getpid(), sig)
 	}()
+}
+
+// stdStreamBroken reports whether stdout or stderr has lost its reader.
+//
+// A ZERO-LENGTH WRITE IS THE QUESTION, measured rather than assumed (go1.26,
+// FreeBSD, 2026-12-28): with SIGPIPE notified, Write(nil) on a pipe whose
+// reader has closed returns EPIPE and on an open one returns nil, and the
+// process is not killed either way. syscall.Select could not ask it -- a
+// write end whose reader is gone still selects as writable -- and the probe
+// needs no new dependency. A terminal or a file never answers EPIPE, so a run
+// writing to one is never torn down by this. The probe raises one more
+// SIGPIPE when the stream IS broken; by then the handler is tearing down, so
+// that delivery is never read.
+func stdStreamBroken() bool {
+	for _, f := range []*os.File{os.Stdout, os.Stderr} {
+		if _, err := f.Write(nil); errors.Is(err, syscall.EPIPE) {
+			return true
+		}
+	}
+	return false
 }
 
 // stopEveryLiveDriver tears down whatever is still running, taking the list

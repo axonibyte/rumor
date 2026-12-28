@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -29,7 +30,8 @@ const killProofEnv = "RUMOR_BROWSER_KILLPROOF_CHILD"
 // waits to be signalled -- which is the whole point: nothing here removes the
 // tree, so if the tree is gone afterwards it is because the signal handler ran.
 func KillProofChildIfAsked() bool {
-	if os.Getenv(killProofEnv) == "" {
+	mode := os.Getenv(killProofEnv)
+	if mode == "" {
 		return false
 	}
 	// Set by the child and not inherited from the parent, so that the parent's
@@ -72,8 +74,40 @@ func KillProofChildIfAsked() bool {
 	// The browser half needs the real pair, which is CI's arm and not a unit's.
 	fmt.Printf("READY %s %d\n", d.tmpdir, d.cmd.Process.Pid)
 	_ = os.Stdout.Sync()
+	switch mode {
+	case killProofBrokenStdout:
+		// rumor#206's subject: keep writing to stdout, as a run does, until the
+		// reader is gone. The write that finds it gone is the trigger.
+		for {
+			fmt.Println("step")
+			time.Sleep(50 * time.Millisecond)
+		}
+	case killProofOtherPipe:
+		// The wrong-firing case: a broken pipe that is NOT stdout or stderr, as
+		// a webdriver socket can be. Each write gets EPIPE and delivers SIGPIPE;
+		// the handler must ignore it and the driver must live.
+		r, w, err := os.Pipe()
+		if err != nil {
+			os.Exit(3)
+		}
+		_ = r.Close()
+		for {
+			if _, err := w.Write([]byte("x")); errors.Is(err, syscall.EPIPE) {
+				// SAID, so the parent can see the benign SIGPIPE was raised:
+				// "the driver lived" means nothing if it never was.
+				fmt.Println("EPIPE")
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
 	select {} // wait to be killed; the handler is the thing under test
 }
+
+// The kill-proof child's modes beyond the default wait-to-be-signalled one.
+const (
+	killProofBrokenStdout = "broken-stdout"
+	killProofOtherPipe    = "other-pipe"
+)
 
 // TestATerminationSignalStopsTheBrowsersAndKeepsTheTree is the arm the
 // owned TMPDIR shipped without, and the one quill's probe showed was needed
@@ -121,6 +155,7 @@ func TestATerminationSignalStopsTheBrowsersAndKeepsTheTree(t *testing.T) {
 		t.Fatal("the child never reported its tree and driver pid")
 	}
 
+	t.Cleanup(func() { _ = syscall.Kill(-driverPID, syscall.SIGKILL) }) // its own group; see startKillProofChild
 	if _, err := os.Stat(tmpdir); err != nil {
 		t.Fatalf("the child's owned tree should exist before the signal: %v", err)
 	}
@@ -169,6 +204,147 @@ func TestATerminationSignalStopsTheBrowsersAndKeepsTheTree(t *testing.T) {
 		t.Errorf("the driver %d is still running after the child took SIGTERM: "+
 			"the group signal was skipped on the kill path, so a killed run leaves "+
 			"its processes behind and the tree's removal only hid it", driverPID)
+	}
+}
+
+// startKillProofChild starts this test binary as the kill-proof child in the
+// given mode and returns it with its stdout, the owned tree and the driver pid
+// it reported. Its group is killed when the test ends, whatever the arm did.
+func startKillProofChild(t *testing.T, mode string) (*exec.Cmd, io.ReadCloser, *bufio.Reader, string, int) {
+	t.Helper()
+	child := exec.Command(os.Args[0])
+	child.Env = append(withoutVars(os.Environ(), fakedriver.ModeEnv, fakedriver.JournalEnv), killProofEnv+"="+mode)
+	child.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	stdout, err := child.StdoutPipe()
+	if err != nil {
+		t.Fatalf("stdout pipe for the child: %v", err)
+	}
+	if err := child.Start(); err != nil {
+		t.Fatalf("starting the child: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = syscall.Kill(-child.Process.Pid, syscall.SIGKILL)
+		_ = child.Wait()
+	})
+	r := bufio.NewReader(stdout)
+	line := make(chan string, 1)
+	go func() {
+		s, _ := r.ReadString('\n')
+		line <- strings.TrimSpace(s)
+	}()
+	var tmpdir string
+	var driverPID int
+	select {
+	case s := <-line:
+		if _, err := fmt.Sscanf(s, "READY %s %d", &tmpdir, &driverPID); err != nil {
+			t.Fatalf("the child did not report a tree and a driver pid, it said: %q", s)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("the child never reported its tree and driver pid")
+	}
+	// THE DRIVER'S OWN GROUP TOO, whatever the arm finds: it leads a group of
+	// its own (Start sets Setpgid), so killing the child's group cannot reach
+	// it, and an arm run against broken teardown -- a mutant, a regression --
+	// would otherwise leave it orphaned, which is the leak this file is about.
+	// Measured: seven fake drivers stranded by mutant runs before this line.
+	t.Cleanup(func() { _ = syscall.Kill(-driverPID, syscall.SIGKILL) })
+	if !aliveElsewhere(driverPID) {
+		t.Fatalf("PRECONDITION: the driver %d was already gone before the arm acted, so the arm "+
+			"would pass without testing anything", driverPID)
+	}
+	return child, stdout, r, tmpdir, driverPID
+}
+
+// driverGoneWithin polls for the driver pid to disappear, bounded: a reap may
+// be slower than the child's exit.
+func driverGoneWithin(pid int, d time.Duration) bool {
+	for end := time.Now().Add(d); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+		if !aliveElsewhere(pid) {
+			return true
+		}
+	}
+	return false
+}
+
+// THE READER GOING AWAY TEARS THE BROWSERS DOWN (rumor#206). A run whose stdout
+// reader has gone -- `rumor run ... | head -1`, or a test binary killed at its
+// package bound -- takes SIGPIPE on its next write. Measured before this fix:
+// the CLI died rc -13 and its chromedriver lived on with ppid 1. The child here
+// writes to stdout in a loop; the parent closes its end; the child must die BY
+// SIGPIPE, as it did before (the handler re-raises rather than exiting), and
+// its driver must be gone.
+//
+// WHAT IT DOES NOT PROVE: the fake driver spawns no browser, so the GROUP half
+// is the termination arm's to show, not this one's; this proves the handler
+// runs on SIGPIPE and reaches the driver at all.
+func TestTheReaderGoingAwayStopsTheBrowsers(t *testing.T) {
+	child, stdout, _, _, driverPID := startKillProofChild(t, killProofBrokenStdout)
+	_ = stdout.Close()
+
+	done := make(chan error, 1)
+	go func() { done <- child.Wait() }()
+	var err error
+	select {
+	case err = <-done:
+	case <-time.After(StopGrace + 30*time.Second):
+		t.Fatal("the child did not exit after its stdout reader went away")
+	}
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) {
+		t.Fatalf("the child exited %v, want it killed by SIGPIPE", err)
+	}
+	ws, ok := ee.Sys().(syscall.WaitStatus)
+	if !ok || !ws.Signaled() || ws.Signal() != syscall.SIGPIPE {
+		t.Errorf("the child ended %v, want killed by SIGPIPE: the handler must re-raise, "+
+			"not exit, so a pipeline still reads the outcome it always did", ee)
+	}
+	if !driverGoneWithin(driverPID, 5*time.Second) {
+		t.Errorf("the driver %d outlived the child whose stdout reader went away: SIGPIPE "+
+			"skipped the teardown, which is rumor#206's leak", driverPID)
+	}
+}
+
+// A BROKEN PIPE THAT IS NOT OUR OUTPUT TEARS NOTHING DOWN. Once SIGPIPE is
+// notified it arrives for any descriptor, a webdriver socket included, so this
+// is the wrong-firing cell for the arm above: the child writes to a pipe whose
+// reader it closed itself, with stdout still open, and SAYS each EPIPE. After
+// several of those the child must still be running and its driver alive.
+func TestABrokenPipeElsewhereDoesNotStopTheBrowsers(t *testing.T) {
+	child, _, r, _, driverPID := startKillProofChild(t, killProofOtherPipe)
+	seen := 0
+	lines := make(chan string, 16)
+	go func() {
+		for {
+			s, err := r.ReadString('\n')
+			if err != nil {
+				close(lines)
+				return
+			}
+			lines <- strings.TrimSpace(s)
+		}
+	}()
+	timeout := time.After(15 * time.Second)
+	for seen < 5 {
+		select {
+		case s, ok := <-lines:
+			if !ok {
+				t.Fatalf("the child's stdout closed after %d EPIPE(s): it died on a broken pipe "+
+					"that was not its output", seen)
+			}
+			if s == "EPIPE" {
+				seen++
+			}
+		case <-timeout:
+			t.Fatalf("PRECONDITION: only %d EPIPE(s) in 15s, so the benign SIGPIPE this cell "+
+				"is about was not raised", seen)
+		}
+	}
+	if !aliveElsewhere(child.Process.Pid) {
+		t.Fatalf("the child %d is gone after a broken pipe that was not its output", child.Process.Pid)
+	}
+	if !aliveElsewhere(driverPID) {
+		t.Errorf("the driver %d is gone after %d SIGPIPEs from a pipe that was not stdout or "+
+			"stderr: the handler tore down on a benign broken pipe", driverPID, seen)
 	}
 }
 
