@@ -38,12 +38,7 @@ func TestResetLeavesTheNextSessionWithNoCookies(t *testing.T) {
 		page(w, `<p id="jar">`+cookie+`</p>`)
 	}))
 	defer srv.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-	defer cancel()
-	d, err := Start(ctx, driver, browserBin, true)
-	if err != nil {
-		t.Fatal(err)
-	}
+	ctx, d := startReal(t, driver, browserBin, true, 90*time.Second)
 	defer func() { _ = d.Close(context.Background()) }()
 
 	jar := func(session string) string {

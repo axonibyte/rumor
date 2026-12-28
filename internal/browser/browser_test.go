@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"forge.axonibyte.com/axonibyte/rumor/internal/browser/fakedriver"
+	"forge.axonibyte.com/axonibyte/rumor/internal/pair"
 )
 
 // THE FAKE DRIVER IS THIS TEST BINARY RE-EXECUTED, which is os/exec's own
@@ -208,6 +209,62 @@ func linesWith(lines []string, prefix string) []string {
 	}
 	return out
 }
+
+// startReal is how every arm here starts the REAL pair, and the helper the
+// leak audit's comment above has promised since it was written (quill, coop
+// rumor/2650: it existed nowhere). It does two things no arm can forget:
+//
+//	it registers the driver's group (noteGroup), so the audit sees it -- five
+//	arms started a real pair without that and were outside the audit;
+//	it starts the driver under pair.Context, so the arm's calls end before the
+//	test binary's own deadline (rumor#206): a package-bound panic runs no
+//	deferred Close, and this package sat nearest that bound.
+//
+// The context it returns is the one the arm's calls must use; a call on
+// context.Background() is not bounded by it. Close stays on Background in the
+// arms, so teardown still runs after the deadline has passed. max is the arm's
+// own bound; realNoBound is for an arm that had none, so only the binary's
+// deadline applies.
+func startReal(t *testing.T, driver, bin string, headless bool, max time.Duration) (context.Context, *Driver) {
+	t.Helper()
+	ctx, cancel := pair.Context(t, max)
+	t.Cleanup(cancel)
+	d, err := Start(ctx, driver, bin, headless)
+	noteGroup(d)
+	if err != nil {
+		t.Fatalf("starting the real pair: %v", err)
+	}
+	return ctx, d
+}
+
+// startReal's CONTEXT ENDS BEFORE THE TEST BINARY DOES (rumor#206): driven
+// against the fake driver, since the deadline and the registration are
+// startReal's, not the browser's. pair's own cell holds the arithmetic; this
+// one holds that startReal applies it, which a startReal on Background would
+// not.
+func TestStartRealBoundsTheArmByTheBinaryDeadline(t *testing.T) {
+	before := time.Now()
+	path, _ := fakeDriver(t, "ready")
+	ctx, d := startReal(t, path, "/nonexistent/chromium", true, realNoBound)
+	defer func() { _ = d.Close(context.Background()) }()
+	got, has := ctx.Deadline()
+	if !has {
+		t.Fatalf("startReal's context has no deadline, so an arm on it meets the package bound's panic")
+	}
+	// WITH a binary deadline (any -timeout but 0), it must end TeardownGrace
+	// before it; WITHOUT one, it ends by max. Either way it ends.
+	limit := before.Add(realNoBound + time.Minute)
+	if end, ok := t.Deadline(); ok && end.Add(-pair.TeardownGrace).Before(limit) {
+		limit = end.Add(-pair.TeardownGrace)
+	}
+	if got.After(limit) {
+		t.Errorf("startReal's context ends at %v, after %v: it is not bounded by the test binary's deadline", got, limit)
+	}
+}
+
+// realNoBound is startReal's max for an arm that set no bound of its own: long
+// enough that the test binary's deadline, less TeardownGrace, is what ends it.
+const realNoBound = 30 * time.Minute
 
 func startFake(t *testing.T, mode string, headless bool) (*Driver, string) {
 	t.Helper()
@@ -449,6 +506,7 @@ func TestADriverThatNeverReportsReadyIsABoundedStartError(t *testing.T) {
 
 	began := time.Now()
 	d, err := Start(ctx, path, "", true)
+	noteGroup(d)
 	took := time.Since(began)
 	if err == nil {
 		_ = d.Close(context.Background())
@@ -720,7 +778,11 @@ func TestEveryStartRegistersItsProcessGroup(t *testing.T) {
 	// whole. The first draft spelled it as one literal and the scan reported
 	// ITSELF -- twice, since the fix spelled it again -- which is the shape a
 	// grep over its own report always takes.
-	needle := ":= " + "Start(" + "context.Background()"
+	// WIDENED (rumor#206, quill coop rumor/2650): the needle used to require a
+	// Background context as Start's first argument, so it could not see an arm
+	// passing its own ctx -- which is how five real-pair arms and two fake ones
+	// went unregistered. Any context now.
+	needle := ":= " + "Start("
 	unregistered := []string{}
 	for _, name := range sources {
 		raw, rerr := os.ReadFile(name)
@@ -758,6 +820,86 @@ func TestEveryStartRegistersItsProcessGroup(t *testing.T) {
 	}
 }
 
+// fakeStartSites are the arms that call Start directly, each against a FAKE
+// driver because Start itself is their subject -- a path it must refuse, a
+// driver that never readies or exits, the kill-proof children. Named one by
+// one so a new direct call is a deliberate line here rather than a silent
+// bypass of startReal; a real pair goes through startReal, always.
+var fakeStartSites = map[string]string{
+	"TestTheScannedBrowserTravelsIntoTheSession":            "the scanned browser path reaches the session",
+	"TestADriverThatNeverReportsReadyIsABoundedStartError":  "a driver that never readies",
+	"TestAStartThatCannotExecIsAnErrorAndNotAPanic":         "a driver that cannot exec",
+	"TestAStartingDriverIsGivenTimeToComeUp":                "a driver slow to come up",
+	"TestADriverThatExitsIsReportedAtOnceAndNotAtTheBound":  "a driver that exits",
+	"TestTheReadinessBoundSaysWhetherTheDriverEverAnswered": "which readiness fault it was",
+	"TestADriverThatOffersNoBiDiIsRefusedByName":            "a driver with no BiDi",
+	"KillProofChildIfAsked":                                 "the termination arms' child",
+	"TestAnInProcessDeadlineChild":                          "the in-process deadline arm's child",
+}
+
+// EVERY REAL PAIR STARTS THROUGH startReal (rumor#206, fable coop
+// rumor/2651). startReal is what registers the group and bounds the arm's
+// calls by the test binary's deadline; an arm that called Start itself would
+// lose both silently. So every Start in these sources must sit in startReal,
+// startFake, or a named fake site above.
+func TestEveryRealPairStartGoesThroughStartReal(t *testing.T) {
+	sources, err := filepath.Glob("*_test.go")
+	if err != nil || len(sources) == 0 {
+		t.Fatalf("no test sources to read: %v", err)
+	}
+	call := "Start" + "("
+	self := "TestEveryRealPairStartGoesThroughStartReal"
+	allowed := map[string]bool{"startReal": true, "startFake": true}
+	for k := range fakeStartSites {
+		allowed[k] = true
+	}
+	var bypass []string
+	seen := 0
+	for _, name := range sources {
+		raw, rerr := os.ReadFile(name)
+		if rerr != nil {
+			t.Fatalf("reading %s: %v", name, rerr)
+		}
+		fn := ""
+		for i, line := range strings.Split(string(raw), "\n") {
+			if strings.HasPrefix(line, "func ") {
+				head := strings.TrimPrefix(line, "func ")
+				if strings.HasPrefix(head, "(") {
+					head = head[strings.Index(head, ")")+1:]
+				}
+				fn = strings.TrimSpace(strings.SplitN(head, "(", 2)[0])
+				continue
+			}
+			code := strings.TrimSpace(line)
+			if fn == self || strings.HasPrefix(code, "//") || !strings.Contains(line, call) {
+				continue
+			}
+			// A CALL OF THE PACKAGE'S OWN Start, not a method, another
+			// package's, or a needle spelled in a string: the byte before it is
+			// not a letter, digit, dot, underscore or quote.
+			at := strings.Index(line, call)
+			if at > 0 {
+				b := line[at-1]
+				if b == '.' || b == '_' || b == '"' || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') {
+					continue
+				}
+			}
+			seen++
+			if !allowed[fn] {
+				bypass = append(bypass, fmt.Sprintf("%s:%d in %s", name, i+1, fn))
+			}
+		}
+	}
+	if seen < 1+len(fakeStartSites) {
+		t.Fatalf("PRECONDITION: the scan found %d Start call(s), fewer than startReal and the %d named "+
+			"fake sites, so it is not reading what it guards", seen, len(fakeStartSites))
+	}
+	if len(bypass) > 0 {
+		t.Errorf("these arms call Start directly instead of through startReal, so their browser is "+
+			"neither registered nor bounded by the binary's deadline: %s", strings.Join(bypass, ", "))
+	}
+}
+
 // TestABudgetNeverCoversTheSessionOpen is a guard bought by three failures in
 // one day, two of them on the forge and none on this box.
 //
@@ -783,6 +925,12 @@ func TestABudgetNeverCoversTheSessionOpen(t *testing.T) {
 	bound := "context." + "WithTimeout("
 	drives := []string{"d." + "Flow(", "d." + "Read("}
 	pre := "SessionFor(" + "context.Background()"
+	// OR the arm's startReal ctx, opened BEFORE the bound (rumor#206): that ctx
+	// carries only the binary's distant deadline, so a session opened on it
+	// first is outside the short budget exactly as a Background one is. Order
+	// is the whole condition -- the same call AFTER the bound is what this
+	// guard exists to refuse.
+	preCtx := "SessionFor(" + "ctx,"
 
 	var offenders []string
 	for _, name := range sources {
@@ -801,6 +949,9 @@ func TestABudgetNeverCoversTheSessionOpen(t *testing.T) {
 				}
 			}
 			if !drivesAFlow || strings.Contains(chunk, pre) {
+				continue
+			}
+			if i := strings.Index(chunk, preCtx); i >= 0 && i < strings.Index(chunk, bound) {
 				continue
 			}
 			offenders = append(offenders,

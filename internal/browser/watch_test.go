@@ -63,6 +63,7 @@ func TestADriverThatOffersNoBiDiIsRefusedByName(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	d, err := Start(ctx, path, "", true)
+	noteGroup(d)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,12 +94,7 @@ func realWatch(t *testing.T, token string, h http.HandlerFunc) (context.Context,
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
 	// 180s: the rate arm dwells 15s on each of five pages (rate_test.go).
-	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
-	t.Cleanup(cancel)
-	d, err := Start(ctx, driver, browserBin, true)
-	if err != nil {
-		t.Fatal(err)
-	}
+	ctx, d := startReal(t, driver, browserBin, true, 180*time.Second)
 	t.Cleanup(func() { _ = d.Close(context.Background()) })
 	w, err := d.WatchFor(ctx, "alice", token)
 	if err != nil {

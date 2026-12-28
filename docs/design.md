@@ -2409,12 +2409,16 @@ EPIPE on a pipe whose reader has closed and nil on an open one. Any other
 SIGPIPE is ignored, as it always was for descriptors other than 1 and 2.
 
 **A PANIC RUNS NOTHING, SO AN IN-PROCESS ARM MUST END FIRST.** Where a test
-binary starts a browser itself (cmd/toy, internal/report), the package bound
-kills that binary with a panic, which runs no handler and no deferred Close.
-Those arms take `pair.Context`, which ends `TeardownGrace` before the binary's
-own deadline, so they fail on that deadline and close their browsers before the
-bound arrives. An arm blocked in a call that does not honour its context still
-meets the panic; the driver's calls honour it. The sweep REAPS and does
+binary starts a browser itself (cmd/toy, internal/report and internal/browser),
+the package bound kills that binary with a panic, which runs no handler and no
+deferred Close. Those arms take `pair.Context`, which ends `TeardownGrace`
+before the binary's own deadline, so they fail on that deadline and close their
+browsers before the bound arrives. In internal/browser, every arm that starts a
+real pair does it through one helper, `startReal`, which also
+registers the driver's group for the package's leak audit, and a source guard
+refuses any arm that calls `Start` itself outside a named fake site. An arm
+blocked in a call that does not honour its context still meets the panic; the
+driver's calls honour it. The sweep REAPS and does
 not only remove: deleting directories would fix the harmless half twice over
 while a killed run's browsers stayed alive for the next run to inherit.
 

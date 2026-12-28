@@ -75,14 +75,10 @@ func TestARealHeadedSessionCarriesTheDisplayClause(t *testing.T) {
 
 	// HEADED, which is the whole subject: the same pair opens a session headless
 	// in every other arm in this file.
-	d, err := Start(context.Background(), driver, browserBin, false)
-	noteGroup(d)
-	if err != nil {
-		t.Fatalf("the driver itself would not start, which is a different fault: %v", err)
-	}
+	ctx, d := startReal(t, driver, browserBin, false, realNoBound)
 	defer func() { _ = d.Close(context.Background()) }()
 
-	_, serr := d.SessionFor(context.Background(), "alice")
+	_, serr := d.SessionFor(ctx, "alice")
 	if serr == nil {
 		t.Skip("a headed session opened on a box reporting no display, so this box reaches one " +
 			"by a route the clause does not know about -- which is why the clause is a hint and " +

@@ -215,11 +215,7 @@ func TestTheWaitVocabularyIsDrivenBothWays(t *testing.T) {
 		{"a condition the page never meets", "never", wire.StopWait, 2, "#never read absent"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			d, err := Start(context.Background(), driver, browserBin, true)
-			noteGroup(d)
-			if err != nil {
-				t.Fatalf("starting the real pair: %v", err)
-			}
+			ctx, d := startReal(t, driver, browserBin, true, realNoBound)
 			defer func() { _ = d.Close(context.Background()) }()
 
 			// THE SESSION IS OPENED BEFORE THE BUDGET STARTS, and the gate is
@@ -230,7 +226,7 @@ func TestTheWaitVocabularyIsDrivenBothWays(t *testing.T) {
 			// `/session` -- a timing fact about the BOX reported as a verdict
 			// about a wait. Sessions are cached per actor, so the Flow below
 			// reuses this one and the budget now bounds only its subject.
-			if _, serr := d.SessionFor(context.Background(), "alice"); serr != nil {
+			if _, serr := d.SessionFor(ctx, "alice"); serr != nil {
 				t.Fatalf("opening a session for alice: %v", serr)
 			}
 
@@ -260,6 +256,11 @@ func TestTheWaitVocabularyIsDrivenBothWays(t *testing.T) {
 			// way ReadyTimeout was -- a measured figure with room -- and the
 			// PROOF line below prints what the pre-work actually took, so the
 			// next reader has the number rather than my adjective.
+			// STILL Background, deliberately, and the one exception to startReal's
+			// ctx in this package (rumor#206): waitBudget reads a ctx's deadline as
+			// the wait's budget, so a ctx carrying the binary's distant deadline
+			// would change what an unmet wait costs. These pre-wait calls are
+			// seconds long; the wait itself is bounded at 10s below.
 			ctx, from := context.Background(), 0
 			if c.stopped == wire.StopWait {
 				began := time.Now()
@@ -361,14 +362,10 @@ func TestAFlowDrivesARealPage(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	d, err := Start(context.Background(), driver, browserBin, true)
-	noteGroup(d)
-	if err != nil {
-		t.Fatalf("starting the real pair: %v", err)
-	}
+	ctx, d := startReal(t, driver, browserBin, true, realNoBound)
 	defer func() { _ = d.Close(context.Background()) }()
 
-	resp, _, err := d.Flow(context.Background(), "alice", srv.URL, "t",
+	resp, _, err := d.Flow(ctx, "alice", srv.URL, "t",
 		wire.FlowRequest{Action: "join_event_ui", Steps: flowSteps(
 			map[string]any{"step": "navigate", "to": "/ui/events/e1"},
 			map[string]any{"step": "click", "target": "join"},
@@ -417,14 +414,10 @@ func TestAMissingTargetStopsTheFlowRatherThanFailingIt(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	d, err := Start(context.Background(), driver, browserBin, true)
-	noteGroup(d)
-	if err != nil {
-		t.Fatalf("starting the real pair: %v", err)
-	}
+	ctx, d := startReal(t, driver, browserBin, true, realNoBound)
 	defer func() { _ = d.Close(context.Background()) }()
 
-	resp, _, err := d.Flow(context.Background(), "alice", srv.URL, "t",
+	resp, _, err := d.Flow(ctx, "alice", srv.URL, "t",
 		wire.FlowRequest{Action: "join_event_ui", Steps: flowSteps(
 			map[string]any{"step": "navigate", "to": "/ui/events/e1"},
 			map[string]any{"step": "click", "target": "join"},
@@ -500,14 +493,9 @@ func TestTwoActorsSessionsDoNotLeakThroughAFlow(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	d, err := Start(context.Background(), driver, browserBin, true)
-	noteGroup(d)
-	if err != nil {
-		t.Fatalf("starting the real pair: %v", err)
-	}
+	ctx, d := startReal(t, driver, browserBin, true, realNoBound)
 	defer func() { _ = d.Close(context.Background()) }()
 
-	ctx := context.Background()
 	navigate := func(actor, token, to string) {
 		t.Helper()
 		if _, _, ferr := d.Flow(ctx, actor, srv.URL, token, wire.FlowRequest{
@@ -619,11 +607,7 @@ func TestClosingTheDriverLeavesNoBrowserBehind(t *testing.T) {
 		pair.Missing(t, "no chromium on PATH")
 	}
 
-	d, err := Start(context.Background(), driver, browserBin, true)
-	noteGroup(d)
-	if err != nil {
-		t.Fatalf("starting the real pair: %v", err)
-	}
+	ctx, d := startReal(t, driver, browserBin, true, realNoBound)
 	// A SESSION IS NOT ENOUGH: IT MUST HAVE DRIVEN A PAGE. The first version of
 	// this arm opened a session and closed it, and the mutant restoring the
 	// exact code that orphaned six chrome processes SURVIVED -- a blank browser
@@ -638,7 +622,7 @@ func TestClosingTheDriverLeavesNoBrowserBehind(t *testing.T) {
 			r.URL.Path)
 	}))
 	defer srv.Close()
-	if _, _, err := d.Flow(context.Background(), "alice", srv.URL, "t",
+	if _, _, err := d.Flow(ctx, "alice", srv.URL, "t",
 		wire.FlowRequest{Action: "held", Steps: flowSteps(
 			map[string]any{"step": "navigate", "to": "/ui/events/e1"},
 			map[string]any{"step": "click", "target": "join"},
@@ -705,17 +689,13 @@ func TestTheActorsTokenReachesNoOutput(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	d, err := Start(context.Background(), driver, browserBin, true)
-	noteGroup(d)
-	if err != nil {
-		t.Fatalf("starting the real pair: %v", err)
-	}
+	ctx, d := startReal(t, driver, browserBin, true, realNoBound)
 	defer func() { _ = d.Close(context.Background()) }()
 
 	// THE SESSION IS OPENED FIRST, for the reason the wait-vocabulary arm above
 	// states: a budget covering the browser's startup as well as the wait makes
 	// the arm a measurement of how busy the box is.
-	if _, serr := d.SessionFor(context.Background(), "alice"); serr != nil {
+	if _, serr := d.SessionFor(ctx, "alice"); serr != nil {
 		t.Fatalf("opening a session for alice: %v", serr)
 	}
 
@@ -740,7 +720,7 @@ func TestTheActorsTokenReachesNoOutput(t *testing.T) {
 	// SO THE STEPS BEFORE IT RUN UNBOUNDED and the flow resumes into the wait
 	// through `from`, the product's own seam, exactly as the wait-vocabulary arm
 	// does. 1 of 2 at that load, 0 of 6 uncontended, and now 0 by construction.
-	pre, _, perr := d.Flow(context.Background(), "alice", srv.URL, token,
+	pre, _, perr := d.Flow(ctx, "alice", srv.URL, token,
 		wire.FlowRequest{Action: "leaky", Steps: steps[:2]})
 	if perr != nil {
 		t.Fatalf("driving the navigates before the wait: %v", perr)
@@ -750,7 +730,9 @@ func TestTheActorsTokenReachesNoOutput(t *testing.T) {
 			pre.Reached)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	// FROM startReal's ctx, so this budget is also bounded by the test binary's
+	// deadline (rumor#206); 10s is the sooner of the two.
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	_, detail, ferr := d.Flow(ctx, "alice", srv.URL, token,
 		wire.FlowRequest{Action: "leaky", From: 2, Steps: steps})
@@ -927,11 +909,7 @@ func TestAWaitRightAfterTheNavigateStillNavigates(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	d, err := Start(context.Background(), driver, browserBin, true)
-	noteGroup(d)
-	if err != nil {
-		t.Fatalf("starting the real pair: %v", err)
-	}
+	ctx, d := startReal(t, driver, browserBin, true, realNoBound)
 	defer func() { _ = d.Close(context.Background()) }()
 
 	// THE SESSION IS OPENED BEFORE THE BUDGET STARTS, and I had to be told
@@ -939,14 +917,16 @@ func TestAWaitRightAfterTheNavigateStillNavigates(t *testing.T) {
 	// this one with the deadline around the WHOLE flow anyway. The gate caught
 	// it at once -- "opening a session for alice: context deadline exceeded" --
 	// which is a timing fact about the box reported as a verdict about a wait.
-	if _, serr := d.SessionFor(context.Background(), "alice"); serr != nil {
+	if _, serr := d.SessionFor(ctx, "alice"); serr != nil {
 		t.Fatalf("opening a session for alice: %v", serr)
 	}
 
 	// A SHORT BUDGET, because a flow that fails to navigate stops at the wait
 	// and spends it: the cell should cost a second, not the whole bound. It
 	// bounds the WAIT alone now, which is the only thing it is about.
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	// FROM startReal's ctx, so this budget is also bounded by the test binary's
+	// deadline (rumor#206); 3s is the sooner of the two.
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 
 	got, detail, ferr := d.Flow(ctx, "alice", srv.URL, "t",

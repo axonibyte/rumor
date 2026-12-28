@@ -90,12 +90,7 @@ func witnessSession(t *testing.T) (context.Context, *Driver, string, string) {
 		_, _ = w.Write([]byte("<!doctype html>" + body))
 	}))
 	t.Cleanup(srv.Close)
-	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
-	t.Cleanup(cancel)
-	d, err := Start(ctx, driver, bin, true)
-	if err != nil {
-		t.Fatal(err)
-	}
+	ctx, d := startReal(t, driver, bin, true, 120*time.Second)
 	t.Cleanup(func() { _ = d.Close(context.Background()) })
 	s, err := d.SessionFor(ctx, "alice")
 	if err != nil {

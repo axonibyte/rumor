@@ -42,14 +42,10 @@ func TestAReadingComesFromTheLiveDOMAndNotTheServedHTML(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	d, err := Start(context.Background(), driver, browserBin, true)
-	noteGroup(d)
-	if err != nil {
-		t.Fatalf("starting the real pair: %v", err)
-	}
+	ctx, d := startReal(t, driver, browserBin, true, realNoBound)
 	defer func() { _ = d.Close(context.Background()) }()
 
-	text, _, present, rerr := d.Read(context.Background(), "alice", srv.URL, "/event", "count", "tok")
+	text, _, present, rerr := d.Read(ctx, "alice", srv.URL, "/event", "count", "tok")
 	if rerr != nil {
 		t.Fatalf("reading #count: %v", rerr)
 	}
@@ -82,14 +78,10 @@ func TestAnAbsentElementIsAnAnswerAndNotAnError(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	d, err := Start(context.Background(), driver, browserBin, true)
-	noteGroup(d)
-	if err != nil {
-		t.Fatalf("starting the real pair: %v", err)
-	}
+	ctx, d := startReal(t, driver, browserBin, true, realNoBound)
 	defer func() { _ = d.Close(context.Background()) }()
 
-	text, _, present, rerr := d.Read(context.Background(), "alice", srv.URL, "/x", "count", "tok")
+	text, _, present, rerr := d.Read(ctx, "alice", srv.URL, "/x", "count", "tok")
 	if rerr != nil {
 		t.Fatalf("an absent element was reported as an error: %v", rerr)
 	}
@@ -155,14 +147,10 @@ func TestACountIsTheChildrenAndNotTheDescendants(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	d, err := Start(context.Background(), driver, browserBin, true)
-	noteGroup(d)
-	if err != nil {
-		t.Fatalf("starting the real pair: %v", err)
-	}
+	ctx, d := startReal(t, driver, browserBin, true, realNoBound)
 	defer func() { _ = d.Close(context.Background()) }()
 
-	_, kids, present, rerr := d.Read(context.Background(), "alice", srv.URL,
+	_, kids, present, rerr := d.Read(ctx, "alice", srv.URL,
 		"/event", "attendees", "tok")
 	if rerr != nil {
 		t.Fatalf("reading #attendees: %v", rerr)
@@ -179,7 +167,7 @@ func TestACountIsTheChildrenAndNotTheDescendants(t *testing.T) {
 	// non-admin's page legitimately produces: zero attendees SHOWN is the
 	// reading the statute compares against 0, and an absent element would be
 	// `missing` instead -- a different answer about a different page.
-	_, kids, present, rerr = d.Read(context.Background(), "bob", srv.URL,
+	_, kids, present, rerr = d.Read(ctx, "bob", srv.URL,
 		"/empty", "attendees", "tok")
 	if rerr != nil {
 		t.Fatalf("reading an empty #attendees: %v", rerr)

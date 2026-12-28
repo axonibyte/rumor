@@ -58,12 +58,7 @@ func realSession(t *testing.T) (context.Context, *Driver, string, string) {
 		page(w, body)
 	}))
 	t.Cleanup(srv.Close)
-	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
-	t.Cleanup(cancel)
-	d, err := Start(ctx, driver, browserBin, true)
-	if err != nil {
-		t.Fatal(err)
-	}
+	ctx, d := startReal(t, driver, browserBin, true, 120*time.Second)
 	t.Cleanup(func() { _ = d.Close(context.Background()) })
 	session, err := d.SessionFor(ctx, "alice")
 	if err != nil {
