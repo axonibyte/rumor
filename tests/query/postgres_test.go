@@ -4,8 +4,10 @@ import (
 	"database/sql"
 	"fmt"
 	"io/fs"
+	"net"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -85,6 +87,7 @@ func TestSqliteAndPostgresFindTheSameThroughTheStore(t *testing.T) {
 		proof.NotRun(t, notRun)
 		return
 	}
+	pgWatch(t, base)
 
 	admin, err := sql.Open("pgx", base)
 	if err != nil {
@@ -206,6 +209,80 @@ func TestSqliteAndPostgresFindTheSameThroughTheStore(t *testing.T) {
 // TestArm4IsDeclaredAbsentOnlyWhenSaid is arm 4's wrong-firing cell (fable,
 // coop rumor/2520): NotRun must be reachable only by the declaration, so every
 // combination of the two variables is driven through the gate.
+// THE WATCHED ADDRESS IS host:port AND NEVER CARRIES THE CREDENTIAL (rumor#213).
+// proof.Watch prints the address it watches on every run, so what pgAddr hands
+// it is printed: a password surviving into it would be in every record. The
+// rows cover a port given and omitted (postgres's default, 5432), an IPv6
+// literal, and a DSN with no host, which must be refused rather than watch
+// ":5432" on whatever answers locally.
+func TestTheWatchedPostgresAddressIsHostAndPortOnly(t *testing.T) {
+	for _, c := range []struct{ dsn, want string }{
+		{"postgres://rumor:s3cr%40t@192.0.2.1:5433/rumor?sslmode=disable", "192.0.2.1:5433"},
+		{"postgres://rumor:s3cr%40t@192.0.2.1/rumor", "192.0.2.1:5432"},
+		{"postgresql://rumor:s3cr%40t@[2001:db8::1]:5432/rumor", "[2001:db8::1]:5432"},
+	} {
+		got, err := pgAddr(c.dsn)
+		if err != nil {
+			t.Errorf("pgAddr(%s): %v", pgScrubText(c.dsn, c.dsn), err)
+			continue
+		}
+		if got != c.want {
+			t.Errorf("pgAddr gave %q, want %q", got, c.want)
+		}
+		for _, secret := range []string{"s3cr", "rumor:"} {
+			if strings.Contains(got, secret) {
+				t.Errorf("the watched address %q carries %q from the DSN", got, secret)
+			}
+		}
+	}
+	if got, err := pgAddr("postgres:///rumor"); err == nil {
+		t.Errorf("a DSN with no host must be refused, not watched as %q", got)
+	}
+}
+
+// A DECLARED ABSENCE IS STILL A DECLARED ABSENCE, AND NOTHING IS WATCHED
+// (rumor#213, fable's cell at coop rumor/2684). pgWatch sits after the gate's
+// NOT RUN return in both postgres arms, so a run that declares the database
+// absent must read exactly as it did before #213: NOT RUN with its reason, and
+// no SERVICE or DEPARTURE line -- a watch reached on that path would dial a
+// guest nobody configured. The arms are driven in a child of this test binary
+// with the DSN REMOVED and the absence declared, which is the only way to see
+// what a skipped test printed. The NOT RUN line is the presence partner: a
+// child that ran nothing would also print no SERVICE line.
+func TestADeclaredAbsenceIsNotWatched(t *testing.T) {
+	var env []string
+	for _, kv := range os.Environ() {
+		if strings.HasPrefix(kv, pgDSNEnv+"=") || strings.HasPrefix(kv, pgDeclaredEnv+"=") {
+			continue
+		}
+		env = append(env, kv)
+	}
+	env = append(env, pgDeclaredEnv+"=absent: declared by TestADeclaredAbsenceIsNotWatched")
+	cmd := exec.Command(os.Args[0], "-test.v", "-test.count=1",
+		"-test.run=^(TestSqliteAndPostgresFindTheSameThroughTheStore|TestADiagnoseReportOfAStoreBackedRunCarriesNoCredential)$")
+	cmd.Env = env
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("the child run with the database declared absent failed: %v\n%s", err, out)
+	}
+	got := string(out)
+	for _, arm := range []string{"TestSqliteAndPostgresFindTheSameThroughTheStore",
+		"TestADiagnoseReportOfAStoreBackedRunCarriesNoCredential"} {
+		if !strings.Contains(got, "--- SKIP: "+arm) {
+			t.Errorf("%s did not skip with the database declared absent:\n%s", arm, got)
+		}
+	}
+	if n := strings.Count(got, proof.NotRunHead+pgDeclaredEnv+"=absent: declared by TestADeclaredAbsenceIsNotWatched"); n != 2 {
+		t.Errorf("want both arms declared NOT RUN with the reason given; found %d:\n%s", n, got)
+	}
+	for _, head := range []string{proof.ServiceHead, proof.DepartureHead} {
+		if strings.Contains(got, head) {
+			t.Errorf("a run with the database declared absent printed %q, so a watch was reached on "+
+				"the absence path:\n%s", head, got)
+		}
+	}
+}
+
 func TestArm4IsDeclaredAbsentOnlyWhenSaid(t *testing.T) {
 	const dsn = "postgres://u:Cnry-gate-9@127.0.0.1:1/db"
 	for _, c := range []struct {
@@ -286,6 +363,36 @@ func withSearchPath(dsn, schema string) (string, error) {
 	q.Set("search_path", schema)
 	u.RawQuery = q.Encode()
 	return u.String(), nil
+}
+
+// pgAddr is the host:port a postgres DSN dials, for proof.Watch, which takes an
+// address and never a DSN so nothing it prints can carry the password.
+func pgAddr(dsn string) (string, error) {
+	u, err := url.Parse(dsn)
+	if err != nil {
+		return "", err
+	}
+	host := u.Hostname()
+	if host == "" {
+		return "", fmt.Errorf("the DSN names no host, so there is no address to watch")
+	}
+	port := u.Port()
+	if port == "" {
+		port = "5432"
+	}
+	return net.JoinHostPort(host, port), nil
+}
+
+// pgWatch records the guest's reachability at this arm's start and end
+// (rumor#213): if rumor-pg leaves mid-run, the red names the departure instead
+// of reading as the code's failure.
+func pgWatch(t *testing.T, dsn string) {
+	t.Helper()
+	addr, err := pgAddr(dsn)
+	if err != nil {
+		t.Fatalf("finding the guest's address to watch: %v", pgScrub(err, dsn))
+	}
+	proof.Watch(t, "postgres", addr)
 }
 
 // pgScrub returns err's text with the DSN and its password removed.

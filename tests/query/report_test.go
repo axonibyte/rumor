@@ -48,6 +48,7 @@ func TestADiagnoseReportOfAStoreBackedRunCarriesNoCredential(t *testing.T) {
 		proof.NotRun(t, notRun)
 		return
 	}
+	pgWatch(t, base)
 	secrets, err := credentialForms(base)
 	if err != nil {
 		t.Fatalf("reading the DSN's parts: %v", pgScrub(err, base))

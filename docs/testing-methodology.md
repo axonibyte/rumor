@@ -3029,6 +3029,31 @@ refusal in another form is caught there rather than failed live on a slow box.
 The general form: where a skip and a failure share a path, the skip names what
 it may carry, and a cell feeds it what it may not.
 
+### A service that leaves mid-run is a departure, and the record says so
+
+A declared absence covers a service missing when a test starts. It says nothing
+about one that leaves while the test runs. That happened on rumor's main at
+553fea3: the postgres guest went down in a host reboot partway through arm 4,
+and the next postgres test failed with "the diagnosed walk exited 2, want 3".
+Nothing in that red said the database had gone, and showing the change innocent
+took two more runs (rumor#213). So every test that uses an outside service calls
+`proof.Watch(t, name, host:port)`. It records the service's reachability at the
+start and at the end of the test, as `SERVICE:` lines, on every run. A service
+reachable at the start and gone at the end is written as one error beginning
+`DEPARTURE:`, naming the service, its address and both times. It stays a
+failure, since the test's verdict is not one, but it can no longer be read as
+the code's, and it is never a skip. A service unreachable at the start fails
+under its own words, because "it left" said of a service that was never there
+sends a reader looking for an outage that did not happen. The watch takes an
+address and never a DSN, so nothing it prints can carry a credential.
+
+The line lives in the record, not in a view of it (quill, coop rumor/2687). A
+reader who never runs CI's failure view can still find it, whether grepping the
+-json, tailing a log, or running locally. The failure view moves it to the head
+of its block because a Cleanup logs it after the test's own words. That is a
+convenience for skimming, with a cell of its own, and it is not where the
+property lives.
+
 ### A bound that kills a parent is not a bound on its process tree
 
 A package bound, a `timeout`, a closed pipe: each ends ONE process, and what it

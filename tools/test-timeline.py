@@ -39,6 +39,12 @@ import sys
 from datetime import datetime, timedelta, timezone
 
 
+# DEPARTURE matches a line proof.Watch wrote: go's `file.go:N: ` prefix, then
+# internal/proof's DepartureHead. Anchored to that prefix so a test that merely
+# quotes the word mid-sentence is not moved.
+DEPARTURE = re.compile(r"^\s*\S+\.go:\d+: DEPARTURE: ")
+
+
 def parse_time(raw):
     """RFC3339 with up to nanoseconds, which fromisoformat will not take.
 
@@ -386,6 +392,7 @@ def main():
             pkg, test = event.get("Package"), event.get("Test")
             where = f"{pkg} {test}".strip() if test else f"{pkg}"
             print(f"--- FAILED: {where}")
+            lines = []
             for other in events:
                 if other.get("Action") not in ("output", "build-output"):
                     continue
@@ -395,7 +402,19 @@ def main():
                     continue
                 text = other.get("Output") or ""
                 if text:
-                    print("    " + text.rstrip("\n"))
+                    lines.append("    " + text.rstrip("\n"))
+            # A DEPARTURE HEADS ITS BLOCK (rumor#213). proof.Watch logs it from a
+            # t.Cleanup, so in the record it follows the test's own words; moved
+            # here, a reader meets "the service left" before the red it may
+            # explain. MOVED, not copied, and only within its own block: a block
+            # without one keeps its order. The property is the line in the
+            # record; this is the convenience for skimming. The head is
+            # internal/proof's DepartureHead, which tests/hygiene checks against
+            # this spelling.
+            lead = [l for l in lines if DEPARTURE.search(l)]
+            rest = [l for l in lines if not DEPARTURE.search(l)]
+            for line in lead + rest:
+                print(line)
         return 0
 
     if args.reported:

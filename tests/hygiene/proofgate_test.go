@@ -252,7 +252,10 @@ func TestEveryProofLineGoesThroughTheHelper(t *testing.T) {
 	// moved with the arms that added them -- the count did its job.
 	// 268 -> 269: tests/query/postgres_test.go's arm 4 logs its own PROOF line (R13 d2).
 	// 269 -> 270: tests/query/report_test.go's arm 5b logs its own PROOF line (R13 d2).
-	const sitesInTrackedTests = 270
+	// 270 -> 271: tests/hygiene/timeline_test.go's departure-hoist cell logs its
+	// own PROOF line (rumor#213). Found by this arm on the full run, not moved
+	// with the cell -- the count did its job again.
+	const sitesInTrackedTests = 271
 	if sites != sitesInTrackedTests {
 		t.Errorf("%d call(s) of the helper in tracked test files, want %d: if that is "+
 			"deliberate, move the literal with it; if not, PROOF lines have been lost",

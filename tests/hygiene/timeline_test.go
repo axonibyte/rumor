@@ -251,3 +251,87 @@ func TestTheRenderingSurvivesABrokenBuildAndSaysWhereARecordWasCut(t *testing.T)
 		}
 	})
 }
+
+// A DEPARTURE LEADS ITS FAILURE BLOCK IN THE FAILURE VIEW (rumor#213, ratchet's
+// condition at coop main/29). proof.Watch logs a departure from a t.Cleanup, so
+// in the raw record it sits AFTER the test's own words, just before --- FAIL --
+// measured with go 1.26 under -v and -json. A reader of a red run reads this
+// view first (ci.yml prints it ahead of the whole log), so the view moves the
+// departure to the head of its block: the test's words below it are then read
+// as what they may be, a consequence of the service leaving.
+//
+// THE PROPERTY DOES NOT LIVE HERE (quill, coop rumor/2687, ruled at /2693): the
+// departure line is self-identifying in the record itself, token, service,
+// host:port and both times, which internal/proof's own cells pin. This is the
+// skimming convenience, and it is a cell of its own so dropping it is seen.
+//
+// THE TOKEN IS proof.DepartureHead, THE SOURCE, not a copy: the tool spells the
+// head itself, and if the two drift this cell's departure line stops being
+// recognised and the cell fails. A second failed test with no departure is the
+// control: its order must be left alone, or a view that sorted every block
+// would pass the first half.
+func TestTheFailureViewPutsADepartureAtTheHeadOfItsBlock(t *testing.T) {
+	py := pythonOrSkip(t)
+	departure := "    departure.go:60: " + proof.DepartureHead +
+		"postgres at 192.0.2.7:5432 left mid-run: reachable at 2026-12-28T18:30:00.000Z, " +
+		"unreachable at 2026-12-28T18:33:00.000Z (connection refused)\n"
+	out := func(test, text string) string {
+		return `{"Action":"output","Package":"m/q","Test":"` + test + `","Output":` + quote(text) + "}"
+	}
+	record := strings.Join([]string{
+		out("TestLeft", "=== RUN   TestLeft\n"),
+		out("TestLeft", "    postgres_test.go:156: THE TESTS OWN WORDS: the diagnosed walk exited 2, want 3\n"),
+		out("TestLeft", departure),
+		out("TestLeft", "--- FAIL: TestLeft (174.18s)\n"),
+		`{"Action":"fail","Package":"m/q","Test":"TestLeft","Elapsed":174.18}`,
+		out("TestPlain", "=== RUN   TestPlain\n"),
+		out("TestPlain", "    plain_test.go:9: A PLAIN RED WITH NO DEPARTURE\n"),
+		out("TestPlain", "--- FAIL: TestPlain (0.01s)\n"),
+		`{"Action":"fail","Package":"m/q","Test":"TestPlain","Elapsed":0.01}`,
+		"",
+	}, "\n")
+	recPath := filepath.Join(t.TempDir(), "test.json")
+	if err := os.WriteFile(recPath, []byte(record), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := exec.Command(py, filepath.Join("..", "..", "tools", "test-timeline.py"),
+		"--json", recPath, "--failures").Output()
+	if err != nil {
+		t.Fatalf("the failure view does not run: %v", err)
+	}
+	view := string(raw)
+	block := func(test string) []string {
+		var lines []string
+		in := false
+		for _, l := range strings.Split(view, "\n") {
+			if strings.HasPrefix(l, "--- FAILED: ") {
+				in = strings.HasSuffix(l, " "+test)
+				continue
+			}
+			if in && strings.TrimSpace(l) != "" {
+				lines = append(lines, l)
+			}
+		}
+		return lines
+	}
+	left := block("TestLeft")
+	if len(left) == 0 {
+		t.Fatalf("the view has no block for TestLeft:\n%s", view)
+	}
+	if !strings.Contains(left[0], proof.DepartureHead) {
+		t.Errorf("the departure does not head TestLeft's block; its first line is %q. View:\n%s", left[0], view)
+	}
+	if n := strings.Count(view, proof.DepartureHead); n != 1 {
+		t.Errorf("the departure line appears %d time(s) in the view; it is MOVED, so exactly once:\n%s", n, view)
+	}
+	if !strings.Contains(strings.Join(left, "\n"), "THE TESTS OWN WORDS") {
+		t.Errorf("moving the departure lost the test's own words:\n%s", view)
+	}
+	plain := block("TestPlain")
+	if len(plain) == 0 || !strings.Contains(plain[0], "=== RUN   TestPlain") {
+		t.Errorf("a block with no departure must keep its order, starting at its RUN line; got %q", plain)
+	}
+	if !t.Failed() {
+		proof.Logf(t, "PROOF a departure heads its failure block in the view, once, and a block without one keeps its order")
+	}
+}
