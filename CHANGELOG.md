@@ -3,6 +3,21 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.25 — 2026-12-28
+
+**The deaf fake driver holds its port** -- rumor#211.
+
+- The "deaf" mode of `internal/browser/fakedriver` stayed alive without binding,
+  so the port `Start` handed it sat free for the whole readiness bound and a
+  driver from a package running in parallel could take it and answer ready.
+  Main's CI run 1182 went red that way. The mode now binds the port, writes it
+  down only once it is held, and closes every connection unanswered.
+- `TestADeafDriverHoldsItsPortAgainstACompetitor` binds a competitor on the
+  fake's port itself, so the race is reproduced on every run rather than waited
+  for, and requires the competitor refused and the never-answered fault.
+- `freePort`'s comment no longer claims readiness proves the answerer is the
+  driver `Start` launched. It does not, and `Start` still does not check.
+
 ## 0.2.24 — 2026-12-28
 
 **The leak audit's comment names the guards that exist** -- a leftover of
