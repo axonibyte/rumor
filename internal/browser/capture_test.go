@@ -1278,12 +1278,6 @@ func TestTheLatencyFixtureDivergesUnderCaptureAlone(t *testing.T) {
 	halfCaptures := func(on *Recorder) time.Duration {
 		return (*on.Steps[0].Timing.Capture + *on.Steps[1].Timing.Capture) / 2
 	}
-	premise := func(when string, T, uncaptured, between time.Duration) string {
-		return fmt.Sprintf("%s: T=%v needs the uncaptured window, arm to click, at most T/%v (measured %v) and "+
-			"the half-captures around the click at least %vT (measured %v)", when, T, fleetingMargin, uncaptured,
-			fleetingMargin, between)
-	}
-
 	// attempt is one calibration and one run of the fixture. It answers the
 	// premise's refusal, or the figures it held at -- and only when it held
 	// does it judge the VERDICT, which is never retried: a divergence that
@@ -1346,7 +1340,10 @@ func TestTheLatencyFixtureDivergesUnderCaptureAlone(t *testing.T) {
 // PREMISE REFUSED, never a third (fable's assignment at coop main/1392, rook's
 // condition at main/1390, quill's list at main/1419-1420). A premise refusal
 // is a verdict about the BOX, and one noisy sample on a loaded runner reddened
-// CI (runs 974, 1010). Two refusals in a row FAIL t, naming both. A first
+// CI (runs 974, 1010). Two refusals in a row are DECLARED NOT RUN, naming both
+// (rumor#203: the refusal fired at 4 of 56 on clean main with no tree effect,
+// coop rumor/2605-2609, so a FAIL there reported a defect that was not one);
+// a refusal that is not in the premise's own grammar FAILS t by name. A first
 // refusal the retry clears writes a PROOF line carrying BOTH attempts'
 // figures -- the refusal and what the retry held at -- because t.Logf is
 // dropped on a passing run without -v and a PROOF line is what the job log
@@ -1359,31 +1356,68 @@ func TestTheLatencyFixtureDivergesUnderCaptureAlone(t *testing.T) {
 // its text, the helper called on an argument named t: under another name this
 // site is invisible to the pin (measured: 240 against 241).
 //
-// IT FAILS AND PRINTS ITSELF, rather than answering strings for the caller to
-// act on, so the fixture's whole wiring is this one call: drop the call and
+// IT DECLARES AND PRINTS ITSELF, rather than answering strings for the caller
+// to act on, so the fixture's whole wiring is this one call: drop the call and
 // attempt is unused, which does not build. A caller that dropped its own
-// Fatal would have passed two refusals silently, and no committed arm could
-// see it, since the live race cannot be forced (measured: that mutant passed).
+// declaration would have passed two refusals silently, and no committed arm
+// could see it, since the live race cannot be forced (measured: that mutant
+// passed).
 func premiseRetry(t testing.TB, attempt func(n int) (refused, held string)) {
 	t.Helper()
 	first, _ := attempt(1)
 	if first == "" {
 		return
 	}
+	if !isPremiseRefusal(t, first) {
+		return
+	}
 	second, held := attempt(2)
 	if second != "" {
-		t.Fatalf("THIS BOX DID NOT SATISFY THE FIXTURE'S PREMISE TWICE, so no verdict on latency is "+
-			"given -- attempt 1, %s; attempt 2, %s", first, second)
-		// No return is needed for the PROOF line below to stay silent on a TB
-		// whose Fatalf returns: proof.Logf writes nothing once t has failed,
-		// a guard it documents and tests/hygiene arms. That is the reason, not
-		// a mutant: adding a return here is EQUIVALENT -- a real *testing.T
-		// never comes back from Fatalf -- so its survival chooses between
-		// nothing (quill, coop main/1430). proof.go keeps the opposite form for
-		// its own refusal, where no such guard stands behind it.
+		if !isPremiseRefusal(t, second) {
+			return
+		}
+		proof.NotRun(t, "THIS BOX DID NOT SATISFY THE FIXTURE'S PREMISE TWICE, so no verdict on latency is "+
+			"given -- attempt 1, "+first+"; attempt 2, "+second)
+		// NOT DEAD CODE: testing.TB is an interface, and a TB whose Skip
+		// returns (the policy arm's recorder) would otherwise fall through to
+		// the PROOF line below and print a held retry that never happened.
+		return
 	}
 	proof.Logf(t, "PROOF the latency fixture's premise refused once and the retry held it -- "+
 		"attempt 1 refused, %s; attempt 2 held at %s", first, held)
+}
+
+// premise is the fixture's refusal of its own premise at T, with both figures
+// it was held to. It is a function of the file, not a closure in the arm, so
+// TestEveryPremiseRefusalBeginsWithAPremiseHead can drive it.
+func premise(when string, T, uncaptured, between time.Duration) string {
+	return fmt.Sprintf("%s: T=%v needs the uncaptured window, arm to click, at most T/%v (measured %v) and "+
+		"the half-captures around the click at least %vT (measured %v)", when, T, fleetingMargin, uncaptured,
+		fleetingMargin, between)
+}
+
+// premiseHeads are the only ways a refusal of the fixture's PREMISE begins:
+// the calibration finding no T, and the run drifting outside it, said by
+// premise, judgeOff and driveFleeting. A verdict on latency begins with none
+// of them.
+var premiseHeads = []string{"WHEN CALIBRATED", "IN THE RUN"}
+
+// isPremiseRefusal FAILS t unless refused is a premise refusal, so a verdict
+// can never reach the declared skip above (rumor#203): a premise refused twice
+// is a fact about the box and is NOT RUN, while a divergence that did not
+// happen is a defect and stays a FAIL. Without this guard, an attempt that
+// returned its verdict as a refusal would be declared not run, and the run
+// would read green.
+func isPremiseRefusal(t testing.TB, refused string) bool {
+	t.Helper()
+	for _, h := range premiseHeads {
+		if strings.HasPrefix(refused, h) {
+			return true
+		}
+	}
+	t.Fatalf("%q is not a premise refusal (none of %q begins it): a verdict on latency is never declared "+
+		"not run", refused, premiseHeads)
+	return false
 }
 
 // retryRecorder is a testing.TB of this file's own, so the policy's arm can
@@ -1391,35 +1425,43 @@ func premiseRetry(t testing.TB, attempt func(n int) (refused, held string)) {
 // the shape of tests/hygiene's recorder for proof.Logf.
 type retryRecorder struct {
 	testing.TB
-	fatal string
-	logs  []string
+	fatal, skip string
+	logs        []string
 }
 
 func (r *retryRecorder) Helper()                   {}
 func (r *retryRecorder) Failed() bool              { return r.fatal != "" }
 func (r *retryRecorder) Logf(f string, a ...any)   { r.logs = append(r.logs, fmt.Sprintf(f, a...)) }
 func (r *retryRecorder) Fatalf(f string, a ...any) { r.fatal = fmt.Sprintf(f, a...) }
+func (r *retryRecorder) Skip(a ...any)             { r.skip = fmt.Sprint(a...) }
 
 // THE RETRY IS BOUNDED AT ONE, AND BOTH ITS OUTCOMES CARRY BOTH ATTEMPTS
 // (quill's list at coop main/1419-1420), driven on attempts scripted here so
 // the policy is proved on every run and not only when a box happens to be
 // slow: a premise that held is not retried and prints nothing; a refusal the
 // retry clears passes and prints ONE PROOF line with both attempts' figures;
-// two refusals fail naming both and print nothing; and a third attempt that
-// WOULD hold is never made -- a retry that loops until it passes is a wait,
-// and a wait always passes in the end.
+// two refusals are DECLARED NOT RUN naming both, print nothing and do not
+// fail (rumor#203); a third attempt that WOULD hold is never made -- a retry
+// that loops until it passes is a wait, and a wait always passes in the end;
+// and a refusal that is not the premise's -- a verdict handed back as one --
+// FAILS by name on either attempt and is never declared, which is this
+// declared skip's wrong-firing cell for tests/hygiene's NotRun count.
 func TestThePremiseIsRetriedOnceAndSaysSo(t *testing.T) {
-	const r1, r2, h1, h2, h3 = "REFUSAL-ONE", "REFUSAL-TWO", "HELD-ONE", "HELD-TWO", "HELD-THREE"
+	const r1, r2 = "IN THE RUN: REFUSAL-ONE", "WHEN CALIBRATED (no T fits): REFUSAL-TWO"
+	const h1, h2, h3 = "HELD-ONE", "HELD-TWO", "HELD-THREE"
+	const verdict = "with capture on the flow read {Reached:2}, want it stopped at the click"
 	for _, c := range []struct {
-		name            string
-		answers         [][2]string // attempt n answers answers[n-1]
-		calls           int
-		proofHas, fatal []string
+		name                  string
+		answers               [][2]string // attempt n answers answers[n-1]
+		calls                 int
+		proofHas, skip, fatal []string
 	}{
-		{"held at once", [][2]string{{"", h1}}, 1, nil, nil},
-		{"refused, then held", [][2]string{{r1, ""}, {"", h2}}, 2, []string{"PROOF", r1, h2}, nil},
-		{"refused twice", [][2]string{{r1, ""}, {r2, ""}}, 2, nil, []string{r1, r2, "TWICE"}},
-		{"refused twice, a third would hold", [][2]string{{r1, ""}, {r2, ""}, {"", h3}}, 2, nil, []string{r1, r2}},
+		{"held at once", [][2]string{{"", h1}}, 1, nil, nil, nil},
+		{"refused, then held", [][2]string{{r1, ""}, {"", h2}}, 2, []string{"PROOF", r1, h2}, nil, nil},
+		{"refused twice", [][2]string{{r1, ""}, {r2, ""}}, 2, nil, []string{proof.NotRunHead, r1, r2, "TWICE"}, nil},
+		{"refused twice, a third would hold", [][2]string{{r1, ""}, {r2, ""}, {"", h3}}, 2, nil, []string{r1, r2}, nil},
+		{"a verdict handed back first", [][2]string{{verdict, ""}, {"", h2}}, 1, nil, nil, []string{verdict, "not a premise refusal"}},
+		{"a verdict handed back second", [][2]string{{r1, ""}, {verdict, ""}}, 2, nil, nil, []string{verdict, "not a premise refusal"}},
 	} {
 		calls := 0
 		rec := &retryRecorder{}
@@ -1442,15 +1484,58 @@ func TestThePremiseIsRetriedOnceAndSaysSo(t *testing.T) {
 		if (rec.fatal != "") != (c.fatal != nil) {
 			t.Errorf("%s: failed with %q", c.name, rec.fatal)
 		}
+		if (rec.skip != "") != (c.skip != nil) {
+			t.Errorf("%s: declared not run with %q", c.name, rec.skip)
+		}
 		for _, w := range c.proofHas {
 			if len(rec.logs) == 1 && !strings.Contains(rec.logs[0], w) {
 				t.Errorf("%s: the PROOF line %q does not carry %q", c.name, rec.logs[0], w)
+			}
+		}
+		for _, w := range c.skip {
+			if !strings.Contains(rec.skip, w) {
+				t.Errorf("%s: the declaration %q does not carry %q", c.name, rec.skip, w)
 			}
 		}
 		for _, w := range c.fatal {
 			if !strings.Contains(rec.fatal, w) {
 				t.Errorf("%s: the failure %q does not carry %q", c.name, rec.fatal, w)
 			}
+		}
+	}
+}
+
+// EVERY PREMISE REFUSAL THE FIXTURE CAN SAY BEGINS WITH A PREMISE HEAD, read
+// off the functions that say them, so isPremiseRefusal's list cannot drift
+// from its producers: a new refusal written in another form would be FAILED
+// by the guard as a verdict, live and only on a slow box. premise and both of
+// judgeOff's refusals are driven here on figures that make them refuse.
+//
+// WHAT IT DOES NOT PROVE: driveFleeting's stale-click refusal, which only a
+// live race between the click and the page's timer produces. Its literal
+// begins "IN THE RUN:", but nothing here drives it.
+func TestEveryPremiseRefusalBeginsWithAPremiseHead(t *testing.T) {
+	ms := func(f float64) *float64 { return &f }
+	T := 120 * time.Millisecond
+	_, notFit := fleetingT(100*time.Millisecond, 100*time.Millisecond)
+	if notFit {
+		t.Fatal("PRECONDITION: fleetingT found a T for equal windows, so the calibration case below refuses nothing")
+	}
+	slow, _, _ := judgeOff(offRun{page: pageWindow{armed: ms(0), clicked: ms(110)}, reached: 2}, T)
+	timer, _, _ := judgeOff(offRun{page: pageWindow{armed: ms(0), removed: ms(120)}}, T)
+	for name, refused := range map[string]string{
+		"premise, calibrated":   premise("WHEN CALIBRATED (no T fits)", T, 0, 0),
+		"premise, in the run":   premise("IN THE RUN", T, 0, 0),
+		"judgeOff, slow click":  slow,
+		"judgeOff, timer first": timer,
+	} {
+		if refused == "" {
+			t.Errorf("%s: PRECONDITION: refused nothing on figures built to refuse", name)
+			continue
+		}
+		rec := &retryRecorder{}
+		if !isPremiseRefusal(rec, refused) {
+			t.Errorf("%s: %q is a premise refusal the guard would fail as a verdict", name, refused)
 		}
 	}
 }

@@ -66,7 +66,8 @@ func TestEveryDeclaredSkipGoesThroughTheHelperAndIsCounted(t *testing.T) {
 
 	// THE COUNT, NAMED SITE BY SITE so a reader can take it apart and a move
 	// says which arm it priced (fable, coop rumor/2520 and /2532). Two came with
-	// the mechanism; d2's arm 4 made three.
+	// the mechanism; d2's arms 4 and 5b made four;
+	// rumor#203 made five.
 	//   1: tests/run/diagnose_test.go -- a runner fault, on the driver's own
 	//      count, in either of the two diagnoses it compares (rumor/2516, /2529).
 	//   2: tests/run/diagnosereproduce_test.go -- the same comparison of the
@@ -76,18 +77,25 @@ func TestEveryDeclaredSkipGoesThroughTheHelperAndIsCounted(t *testing.T) {
 	//      postgres guest is not held, with the reason (fable, coop r13.2/50).
 	//   4: tests/query/report_test.go -- d2's arm 5b, the --diagnose report of a
 	//      store-backed run, gated by arm 4's own pgGate (fable, r13.2/83, /89).
+	//   5: internal/browser/capture_test.go -- the latency fixture's premise
+	//      refused twice by the box, measured at 4 of 56 on clean main with no
+	//      tree effect; its verdict stays a FAIL (rumor#203, rumor/2605-2611).
 	// Wrong-firing cells: the two diagnosis sites' is
 	// TestEachDiagnosisArmRefusesAFaultItsDriverDidNotReturn, over
 	// TestTwoDiagnosesCompareOnlyWhenNoRunnerFaultLanded's comparator; arm 4's
 	// is TestArm4IsDeclaredAbsentOnlyWhenSaid, which arm 5b shares: both call
 	// the one pgGate, so the one cell drives the gate both sites decide by.
+	// The latency fixture's is TestThePremiseIsRetriedOnceAndSaysSo: a held
+	// premise and a once-cleared one are never declared, and a verdict handed
+	// back as a refusal fails by name instead.
 	want := map[string]int{
 		"tests/run/diagnose_test.go":          1,
 		"tests/run/diagnosereproduce_test.go": 1,
 		"tests/query/postgres_test.go":        1,
 		"tests/query/report_test.go":          1,
+		"internal/browser/capture_test.go":    1,
 	}
-	const notRunSites = 4
+	const notRunSites = 5
 	total := 0
 	for _, n := range sites {
 		total += n

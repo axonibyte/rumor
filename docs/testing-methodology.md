@@ -3005,6 +3005,20 @@ condition is absent. A NOT RUN arm still runs every assertion the condition does
 not invalidate, and declares its skip at the end, so the narrowing covers
 exactly what the condition took away.
 
+### A declared skip needs a guard that a verdict cannot reach
+
+A declared skip turns one condition into "not run". If the code that reaches
+it can also carry a verdict, a regression arrives as a skip and the run reads
+green. rumor#203's latency fixture declares its premise refused twice as NOT
+RUN, and the verdict on latency must stay a FAIL. So the declaration accepts
+only a refusal written in the premise's own grammar -- it begins with one of
+the premise's heads -- and fails by name on anything else. A cell drives the
+policy with a verdict handed back as a refusal, on each attempt, and a second
+cell holds the head list to the functions that write the refusals, so a new
+refusal in another form is caught there rather than failed live on a slow box.
+The general form: where a skip and a failure share a path, the skip names what
+it may carry, and a cell feeds it what it may not.
+
 ### A proxy that means two opposite things cannot be bounded
 
 The first guard against a spurious runner-fault line read the driver's session
