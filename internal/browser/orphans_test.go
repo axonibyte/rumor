@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"forge.axonibyte.com/axonibyte/rumor/internal/browser/fakedriver"
+	"forge.axonibyte.com/axonibyte/rumor/internal/pair"
 )
 
 // killProofEnv asks this test binary to be the SUBJECT of the kill-proof arm
@@ -345,6 +346,107 @@ func TestABrokenPipeElsewhereDoesNotStopTheBrowsers(t *testing.T) {
 	if !aliveElsewhere(driverPID) {
 		t.Errorf("the driver %d is gone after %d SIGPIPEs from a pipe that was not stdout or "+
 			"stderr: the handler tore down on a benign broken pipe", driverPID, seen)
+	}
+}
+
+// inProcessDeadlineEnv makes TestAnInProcessArmEndsBeforeItsPackageBound's
+// child test act; unset, that child returns at once.
+const inProcessDeadlineEnv = "RUMOR_BROWSER_INPROCESS_DEADLINE_CHILD"
+
+// TestAnInProcessDeadlineChild is the CHILD of the arm below, and does nothing
+// in a normal run. It is a TEST rather than a TestMain branch because the
+// thing under test, pair.Context, reads the deadline a real *testing.T gets
+// from -test.timeout, which only a test running under that flag has.
+func TestAnInProcessDeadlineChild(t *testing.T) {
+	if os.Getenv(inProcessDeadlineEnv) == "" {
+		return
+	}
+	journal := filepath.Join(os.TempDir(), fmt.Sprintf("inproc-journal-%d", os.Getpid()))
+	_ = os.Setenv(fakedriver.ModeEnv, "ready")
+	_ = os.Setenv(fakedriver.JournalEnv, journal)
+	_ = os.Unsetenv(inProcessDeadlineEnv)
+	ctx, cancel := pair.Context(t, 10*time.Minute)
+	defer cancel()
+	d, err := Start(ctx, os.Args[0], "/nonexistent/chromium", true)
+	noteGroup(d)
+	if err != nil {
+		t.Fatalf("starting the fake driver: %v", err)
+	}
+	defer func() { _ = d.Close(context.Background()) }()
+	fmt.Printf("READY %s %d\n", d.tmpdir, d.cmd.Process.Pid)
+	_ = os.Stdout.Sync()
+	// A browser call that honours ctx, standing in for a slow page: the arm's
+	// own deadline ends it, and the deferred Close then runs.
+	<-ctx.Done()
+	t.Fatalf("DEADLINE: the arm's context ended (%v) before the package bound", ctx.Err())
+}
+
+// AN IN-PROCESS ARM ENDS BEFORE ITS PACKAGE BOUND, AND CLOSES ITS BROWSERS
+// (rumor#206, half 2). cmd/toy and internal/report start browsers in the test
+// binary itself, and a package-bound panic runs no deferred Close, so their
+// browsers orphaned. The child runs one test under -test.timeout=40s, starts a
+// fake driver under pair.Context, and blocks on it: the context must end first
+// (TeardownGrace before the bound), the child must fail on that deadline and
+// NOT panic, and the driver must be gone.
+//
+// WHAT IT DOES NOT PROVE: the four arms that use pair.Context honour ctx in
+// their own calls; this proves the deadline arrives first and Close then runs.
+func TestAnInProcessArmEndsBeforeItsPackageBound(t *testing.T) {
+	child := exec.Command(os.Args[0], "-test.run=^TestAnInProcessDeadlineChild$", "-test.timeout=40s", "-test.v")
+	child.Env = append(withoutVars(os.Environ(), fakedriver.ModeEnv, fakedriver.JournalEnv), inProcessDeadlineEnv+"=1")
+	child.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	var out strings.Builder
+	pr, pw := io.Pipe()
+	child.Stdout = io.MultiWriter(&out, pw)
+	child.Stderr = &out
+	if err := child.Start(); err != nil {
+		t.Fatalf("starting the child: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = syscall.Kill(-child.Process.Pid, syscall.SIGKILL)
+	})
+	ready := make(chan int, 1)
+	go func() {
+		r := bufio.NewReader(pr)
+		for {
+			s, err := r.ReadString('\n')
+			var tree string
+			var pid int
+			if _, e := fmt.Sscanf(strings.TrimSpace(s), "READY %s %d", &tree, &pid); e == nil {
+				ready <- pid
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+	var driverPID int
+	select {
+	case driverPID = <-ready:
+	case <-time.After(30 * time.Second):
+		t.Fatalf("the child never reported its driver; it said:\n%s", out.String())
+	}
+	t.Cleanup(func() { _ = syscall.Kill(-driverPID, syscall.SIGKILL) }) // its own group; see startKillProofChild
+	if !aliveElsewhere(driverPID) {
+		t.Fatalf("PRECONDITION: the driver %d was gone before the deadline", driverPID)
+	}
+	done := make(chan error, 1)
+	go func() { done <- child.Wait(); _ = pw.Close() }()
+	select {
+	case <-done:
+	case <-time.After(90 * time.Second):
+		t.Fatal("the child did not exit")
+	}
+	if strings.Contains(out.String(), "panic: test timed out") {
+		t.Errorf("the child hit its PACKAGE BOUND before the arm's own deadline: pair.Context did not end "+
+			"first, so a real arm would orphan its browsers:\n%s", out.String())
+	}
+	if !strings.Contains(out.String(), "DEADLINE: the arm's context ended") {
+		t.Errorf("PRECONDITION: the child did not reach its own deadline, so this arm did not test it:\n%s",
+			out.String())
+	}
+	if !driverGoneWithin(driverPID, 5*time.Second) {
+		t.Errorf("the driver %d outlived the child's deadline: the deferred Close did not run", driverPID)
 	}
 }
 

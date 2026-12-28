@@ -3019,6 +3019,22 @@ refusal in another form is caught there rather than failed live on a slow box.
 The general form: where a skip and a failure share a path, the skip names what
 it may carry, and a cell feeds it what it may not.
 
+### A bound that kills a parent is not a bound on its process tree
+
+A package bound, a `timeout`, a closed pipe: each ends ONE process, and what it
+started lives on unless something it ran on the way out stopped it. rumor#206
+measured three shapes of that on one box. A CLI whose reader went away died of
+SIGPIPE before its teardown, and its browser orphaned. A test binary killed at
+its package bound by a panic ran no deferred Close, so a browser it started
+in-process orphaned. And the arms written to catch the first leak stranded
+their own fake drivers when a mutant broke teardown, because their cleanup
+killed the child's group and the driver leads a group of its own. The cures
+differ by shape -- a handler for the catchable signal, a deadline that ends the
+arm before the uncatchable panic, a cleanup that kills every group the subject
+made -- but the question is the same, and it is which process OWNED the
+resource, not which process died. Reasoning from what exited to what leaked
+named the wrong mechanism twice on the way to this one.
+
 ### A proxy that means two opposite things cannot be bounded
 
 The first guard against a spurious runner-fault line read the driver's session

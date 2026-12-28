@@ -47,7 +47,9 @@ func TestTheModelIsBuiltFromALiveCapture(t *testing.T) {
 		_, _ = fmt.Fprint(w, `<!doctype html><title>t</title><p><span id="count">3</span> of 9</p>`)
 	}))
 	defer srv.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	// ENDS BEFORE THE TEST BINARY DOES (rumor#206): a package-bound panic
+	// runs no deferred Close, so this arm must fail on its own deadline first.
+	ctx, cancel := pair.Context(t, 120*time.Second)
 	defer cancel()
 	d, err := browser.Start(ctx, driver, chrome, true)
 	if err != nil {

@@ -23,10 +23,12 @@
 package pair
 
 import (
+	"context"
 	"os"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 // HoldsEnv is what ci.yml exports on the runner that carries the pair.
@@ -92,4 +94,40 @@ func Require(t testing.TB, out, errb string) {
 	if why := FromRun(out, errb); why != "" {
 		Missing(t, why)
 	}
+}
+
+// TeardownGrace is how long before the test binary's own deadline a browser
+// arm's context runs out, so the arm fails on its deadline with time left to
+// close its browsers, rather than the package bound killing the binary first.
+// browser.StopGrace is 3s; this is that ten times over, for a loaded box.
+const TeardownGrace = 30 * time.Second
+
+// Context is the context an IN-PROCESS browser arm starts its driver under
+// (rumor#206, fable's ruling at coop rumor/2644): it ends at the sooner of max
+// from now and TeardownGrace before the test binary's deadline.
+//
+// WHY. When the package bound fires, the Go runtime kills the test binary with
+// a panic, and a panic runs no handler and no deferred Close: a browser the
+// binary started in-process is orphaned, measured on sll-driver-01
+// 2026-12-28. An arm whose context ends first fails on that deadline instead,
+// and its defers run, Close included.
+//
+// WHAT IT DOES NOT COVER: an arm blocked in a call that does not honour ctx
+// still meets the panic. The driver's calls do honour it; anything else an arm
+// waits on is that arm's to bound.
+func Context(t testing.TB, max time.Duration) (context.Context, context.CancelFunc) {
+	t.Helper()
+	return context.WithDeadline(context.Background(), deadlineFor(t, time.Now(), max))
+}
+
+// deadlineFor is Context's arithmetic, apart from the clock so a cell can hold
+// it exactly. A TB with no deadline (go test -timeout 0) gets now+max.
+func deadlineFor(t testing.TB, now time.Time, max time.Duration) time.Time {
+	d := now.Add(max)
+	if td, ok := t.(interface{ Deadline() (time.Time, bool) }); ok {
+		if end, ok := td.Deadline(); ok && end.Add(-TeardownGrace).Before(d) {
+			d = end.Add(-TeardownGrace)
+		}
+	}
+	return d
 }

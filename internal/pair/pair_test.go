@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 // recorder is a testing.TB whose Skip and Fatalf RECORD and RETURN, which is
@@ -74,5 +75,37 @@ func TestThePairsRunnerDeclaresItInTheWorkflow(t *testing.T) {
 	if n := strings.Count(string(raw), want); n != 1 {
 		t.Fatalf("ci.yml exports %q %d time(s), want once: without it every browser arm can skip "+
 			"on the runner that holds the pair", strings.TrimSpace(want), n)
+	}
+}
+
+// deadlineTB is a testing.TB with a deadline this file sets, so Context's
+// arithmetic is held exactly rather than against the run's real -timeout.
+type deadlineTB struct {
+	testing.TB
+	end time.Time
+	has bool
+}
+
+func (d deadlineTB) Helper()                     {}
+func (d deadlineTB) Deadline() (time.Time, bool) { return d.end, d.has }
+
+// A BROWSER ARM'S CONTEXT ENDS BEFORE THE TEST BINARY DOES (rumor#206): at
+// TeardownGrace before the binary's deadline when that is sooner than max, at
+// max otherwise, and at max with no deadline at all.
+func TestABrowserContextEndsBeforeTheBinaryDeadline(t *testing.T) {
+	now := time.Date(2026, 12, 28, 9, 0, 0, 0, time.UTC)
+	max := 120 * time.Second
+	for _, c := range []struct {
+		name string
+		tb   deadlineTB
+		want time.Time
+	}{
+		{"binary ends first", deadlineTB{end: now.Add(60 * time.Second), has: true}, now.Add(60*time.Second - TeardownGrace)},
+		{"max ends first", deadlineTB{end: now.Add(30 * time.Minute), has: true}, now.Add(max)},
+		{"no deadline", deadlineTB{}, now.Add(max)},
+	} {
+		if got := deadlineFor(c.tb, now, max); !got.Equal(c.want) {
+			t.Errorf("%s: deadline %v, want %v", c.name, got.Sub(now), c.want.Sub(now))
+		}
 	}
 }
