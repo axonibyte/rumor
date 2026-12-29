@@ -142,28 +142,6 @@ func TestAPlantedSecretReachesNoCaptureFile(t *testing.T) {
 	if len(r.Steps) != 3 {
 		t.Fatalf("captured %d steps, want 3", len(r.Steps))
 	}
-	// A MISSING SCREENSHOT IS DECIDED BY afterScreenshot HERE TOO (rumor#222,
-	// widened at fable rumor/2758): this cell wrote "6 DOM snapshots and 5
-	// screenshots" in the same second two other binaries failed on the driver's
-	// bound. A frame whose capture names its own screenshot hang is left out of
-	// the count and declared at the end, after every secret assertion, which
-	// still holds for each file that was written; any other missing screenshot
-	// fails by name.
-	var hung []string
-	for i, st := range r.Steps {
-		for _, f := range []Frame{st.Before, st.After} {
-			notRun, fail := afterScreenshot(f)
-			if fail != "" {
-				t.Fatalf("step %d: %s", i+1, fail)
-			}
-			if notRun != "" {
-				hung = append(hung, fmt.Sprintf("step %d: %s", i+1, notRun))
-			}
-		}
-	}
-	if len(hung) > 0 {
-		t.Logf("FAULT FIRST: %s", strings.Join(hung, " || "))
-	}
 	files, _ := os.ReadDir(dir)
 	var pngs, htmls int
 	for _, f := range files {
@@ -187,13 +165,48 @@ func TestAPlantedSecretReachesNoCaptureFile(t *testing.T) {
 			}
 		}
 	}
-	if htmls != 6 || pngs != 6-len(hung) {
-		t.Errorf("wrote %d DOM snapshots and %d screenshots, want 6 and %d (3 steps, before and after, "+
-			"less %d named screenshot hang(s))", htmls, pngs, 6-len(hung), len(hung))
+	// A MISSING SCREENSHOT IS DECIDED BY afterScreenshot HERE TOO (rumor#222,
+	// widened at fable rumor/2758): this cell wrote "6 DOM snapshots and 5
+	// screenshots" in the same second two other binaries failed on the driver's
+	// bound. The secret assertions above have already run on every file that
+	// was written; captureCountVerdict decides the count.
+	hung, fail := captureCountVerdict(r.Steps, htmls, pngs)
+	if len(hung) > 0 {
+		t.Logf("FAULT FIRST: %s", strings.Join(hung, " || "))
+	}
+	if fail != "" {
+		t.Error(fail)
 	}
 	if len(hung) > 0 && !t.Failed() {
 		declareScreenshotHang(t, strings.Join(hung, " || "))
 	}
+}
+
+// captureCountVerdict is the counting cell's plumbing, lifted out so that its
+// own mutants have a cell that can kill them (TestTheCaptureCountLeavesOutOnly
+// ANamedHang). Every frame, Before and After, goes through afterScreenshot:
+// one whose capture names its OWN screenshot hang is returned in hung and left
+// out of the screenshots expected; any other missing screenshot fails by name.
+// Then the files written must match: a DOM snapshot for every frame, and a
+// screenshot for every frame not hung.
+func captureCountVerdict(steps []StepCapture, htmls, pngs int) (hung []string, fail string) {
+	for i, st := range steps {
+		for _, f := range []Frame{st.Before, st.After} {
+			notRun, bad := afterScreenshot(f)
+			if bad != "" {
+				return nil, fmt.Sprintf("step %d: %s", i+1, bad)
+			}
+			if notRun != "" {
+				hung = append(hung, fmt.Sprintf("step %d: %s", i+1, notRun))
+			}
+		}
+	}
+	frames := 2 * len(steps)
+	if htmls != frames || pngs != frames-len(hung) {
+		return hung, fmt.Sprintf("wrote %d DOM snapshots and %d screenshots, want %d and %d (%d steps, before "+
+			"and after, less %d named screenshot hang(s))", htmls, pngs, frames, frames-len(hung), len(steps), len(hung))
+	}
+	return hung, ""
 }
 
 // sentinelCSS is a colour used nowhere on the capture pages but behind a
@@ -1903,6 +1916,55 @@ func TestAMissingScreenshotIsDeclaredOnlyForItsOwnNamedHang(t *testing.T) {
 			}
 			if c.notRun && (!strings.Contains(notRun, c.f.Hang) || !strings.Contains(notRun, "load")) {
 				t.Errorf("the declaration must carry the product's hang words and the load first: %q", notRun)
+			}
+		})
+	}
+}
+
+// THE COUNTING CELL'S PLUMBING, DRIVEN WITHOUT A LIVE HANG (rumor#222, quill at
+// coop rumor/2771): which frames are walked, which are left out of the count,
+// and whether the count is checked at all. Every row is three steps, as the
+// counting cell's flow is, with both frames of each. Rows: every screenshot
+// written; the After frame's own named hang (one fewer expected); the Before
+// frame's (kills a walk that skips Before frames); a missing screenshot with
+// no named hang (kills counting ANY missing screenshot as hung); and the
+// file counts disagreeing with the frames, once short and once over (kills
+// an unreduced count and a dropped check).
+func TestTheCaptureCountLeavesOutOnlyANamedHang(t *testing.T) {
+	shot := Frame{PNG: "x.png"}
+	hang := Frame{Note: "screenshot not taken", Hang: screenshotHangHead + "10s"}
+	bare := Frame{Note: "screenshot not taken"}
+	three := func(at int, before bool, f Frame) []StepCapture {
+		steps := []StepCapture{{Before: shot, After: shot}, {Before: shot, After: shot}, {Before: shot, After: shot}}
+		if before {
+			steps[at].Before = f
+		} else {
+			steps[at].After = f
+		}
+		return steps
+	}
+	for _, c := range []struct {
+		name        string
+		steps       []StepCapture
+		htmls, pngs int
+		hung        int
+		fail        bool
+	}{
+		{"every screenshot written", three(0, false, shot), 6, 6, 0, false},
+		{"an After frame's own hang", three(1, false, hang), 6, 5, 1, false},
+		{"a Before frame's own hang", three(2, true, hang), 6, 5, 1, false},
+		{"a missing screenshot with no named hang", three(1, false, bare), 6, 5, 0, true},
+		{"a hang, yet every screenshot on disk", three(1, false, hang), 6, 6, 1, true},
+		{"no hang, yet a screenshot short", three(0, false, shot), 6, 5, 0, true},
+		{"a DOM snapshot short", three(0, false, shot), 5, 6, 0, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			hung, fail := captureCountVerdict(c.steps, c.htmls, c.pngs)
+			if (fail != "") != c.fail {
+				t.Errorf("captureCountVerdict failed %q, want a failure: %t", fail, c.fail)
+			}
+			if !c.fail && len(hung) != c.hung {
+				t.Errorf("captureCountVerdict left out %d frame(s) as hung, want %d: %q", len(hung), c.hung, hung)
 			}
 		})
 	}
