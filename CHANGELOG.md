@@ -3,6 +3,18 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.30 — 2026-12-29
+
+**The methodology names the reviewer's half of a two-path cell** -- a note,
+no behaviour change.
+
+- "A cell two paths can satisfy passes on whichever one wins" told an author
+  to force each route. It did not tell a reviewer that watching such a cell
+  pass once says which route won and nothing about whether the cell is
+  determined. rumor#214's cell cleared the gate at one run of one and CI met
+  the other route on run 1204, two releases later; the paragraph now carries
+  the question to ask before the count of greens.
+
 ## 0.2.29 — 2026-12-29
 
 **A shrink and validate print a dead adapter's stderr, redacted** -- rumor#218.
