@@ -1,11 +1,14 @@
 package run_test
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"forge.axonibyte.com/axonibyte/rumor/internal/bindings"
+	"forge.axonibyte.com/axonibyte/rumor/internal/decl"
 	"forge.axonibyte.com/axonibyte/rumor/internal/proof"
 )
 
@@ -130,6 +133,129 @@ func TestTheDispatchRunsTheConcurrencyStage(t *testing.T) {
 			proof.Logf(t, "PROOF exit %d\nstdout:\n%s\nstderr:\n%s", code, out, errb)
 		})
 	}
+}
+
+// THE TOYS' FAN-OUT COUNT IS A NUMBER WITH A REASON, AND THE REASON IS CHECKED
+// (#146, fable at coop rumor/2779: "a declared count nobody can check is a
+// number in a costume"). The arm above needs the toy's capacity race FOUND on
+// every run, and the race is intermittent, so the toy declares how many fresh
+// fan-outs an absence rests on. This cell holds the measurement that count
+// answers to and fails when the declared count no longer meets the floor.
+//
+// THE MEASUREMENT, at fan_outs = 1 (one try-3 fan-out per contending cell):
+//   - THE CI RUNNER, attempt 1 of every ci.yml run created 2026-10-30T18:28:15Z
+//     (993102e, the arm's first commit) to 2026-12-25T05:04:08Z (3bc787b, which
+//     added the key): 330 runs reported tests/run; four cells contend the toy
+//     and need its FOUND (this arm's two contending cells, the shrink cell
+//     below, and contending_test's fan-outs verdict, which joined at de50d2c),
+//     so 1305 cell-samples; 3 missed (runs 878, 890 and 930, one cell each).
+//     Attempt 1 and not the run's status: 878 and 890 read `success` today
+//     because they were re-run, and the miss is only in the first attempt.
+//   - SLL-DRIVER-01, 300 runs of the stage alone on the toy at fan_outs = 1,
+//     seed 0, f55d284, 2026-12-29T21:27Z-21:37Z: 300 FOUND, 0 missed.
+//
+// Each bound is the exact one-sided 95% upper limit on the per-fan-out miss
+// rate; the cell takes the larger.
+//
+// THE FLOOR: at most one CI run in 10,000 red on this race. The forge had run
+// 1220 runs in its first three months, so at the floor the arm expects about
+// 0.1 race-reds over the project's whole history to date. A run carries
+// contendingCells cells, each an independent fan-out sequence, so a run is red
+// with probability at most contendingCells * p^fan_outs.
+//
+// WHAT THIS DOES NOT PROVE: that misses are independent. A box degrading for an
+// afternoon, as sll-driver-01 did on 2026-12-29, can cluster them, and nothing
+// here bounds that; and the CI figure is from the runner as it was through
+// 2026-12-25.
+func TestTheToysFanOutCountMeetsItsMeasuredFloor(t *testing.T) {
+	const (
+		ciSamples, ciMisses       = 1305, 3
+		localSamples, localMisses = 300, 0
+		contendingCells           = 4
+		floor                     = 1e-4
+	)
+	// THE BOUND IS CHECKED AGAINST ITS CLOSED FORM before anything rests on it:
+	// with no misses the exact limit is 1 - 0.05^(1/n), which the bisection
+	// must reproduce, so a bound that returned the bare rate (zero here) fails
+	// by name rather than passing every count.
+	if got, want := missRateUpper(0, localSamples), 1-math.Pow(0.05, 1/float64(localSamples)); math.Abs(got-want) > 1e-9 {
+		t.Fatalf("missRateUpper(0, %d) = %.6f, the closed form gives %.6f", localSamples, got, want)
+	}
+	p := math.Max(missRateUpper(ciMisses, ciSamples), missRateUpper(localMisses, localSamples))
+	// AND THE FLOOR'S COMPARISON IS SEEN TO REFUSE before it judges a toy: at
+	// one fan-out the measured rate is over the floor, so a verdict that let
+	// one through -- a dropped or inverted comparison -- fails here, on a good
+	// tree, where the toys' own 5 could never show it.
+	if _, ok := fanOutsMeetFloor(1, p, contendingCells, floor); ok {
+		t.Fatalf("one fan-out at a miss rate of %.5f was read as meeting the floor of %g", p, floor)
+	}
+	// AND EACH OF A RUN'S CELLS COUNTS, on fixed figures the measurement cannot
+	// move: one cell at 0.01 is under a floor of 0.03, four are over it. A
+	// verdict that dropped the cells, or refused everything, fails one row.
+	for _, c := range []struct {
+		cells int
+		ok    bool
+	}{{1, true}, {4, false}} {
+		if _, ok := fanOutsMeetFloor(1, 0.01, c.cells, 0.03); ok != c.ok {
+			t.Fatalf("%d cell(s) at 0.01 against a floor of 0.03: read as meeting it %t, want %t", c.cells, ok, c.ok)
+		}
+	}
+	for _, toy := range []string{"examples/toy", "examples/toy-store"} {
+		t.Run(toy, func(t *testing.T) {
+			rep, err := bindings.Load(filepath.Join("../..", toy, "bindings.toml"), decl.TOML)
+			if err != nil || !rep.OK() {
+				t.Fatalf("%s's bindings: %v %v", toy, err, rep.Refusals)
+			}
+			k := 0
+			for _, a := range rep.Bindings.Actions {
+				if a.Name == "join_event" {
+					k = a.Contended.FanOuts
+				}
+			}
+			if k == 0 {
+				t.Fatalf("%s declares no join_event, so the race this count answers to is gone", toy)
+			}
+			red, ok := fanOutsMeetFloor(k, p, contendingCells, floor)
+			if !ok {
+				t.Errorf("%s declares fan_outs = %d: with a per-fan-out miss rate of at most %.5f a run "+
+					"is red on this race with probability up to %.3g, over the floor of %g", toy, k, p, red, floor)
+			}
+			t.Logf("%s: fan_outs %d, miss rate <= %.5f, a run red <= %.3g against %g", toy, k, p, red, floor)
+		})
+	}
+}
+
+// fanOutsMeetFloor is the chance a run is red on the race, with cells
+// independent fan-out sequences of k each at a per-fan-out miss rate of p, and
+// whether that is at or under the floor.
+func fanOutsMeetFloor(k int, p float64, cells int, floor float64) (float64, bool) {
+	red := float64(cells) * math.Pow(p, float64(k))
+	return red, red <= floor
+}
+
+// missRateUpper is the exact one-sided 95% upper limit on a rate, from misses
+// observed in samples: the p at which seeing that few misses has a 5% chance.
+func missRateUpper(misses, samples int) float64 {
+	cdf := func(p float64) float64 {
+		sum := 0.0
+		for i := 0; i <= misses; i++ {
+			c, _ := math.Lgamma(float64(samples + 1))
+			a, _ := math.Lgamma(float64(i + 1))
+			b, _ := math.Lgamma(float64(samples - i + 1))
+			sum += math.Exp(c - a - b + float64(i)*math.Log(p) + float64(samples-i)*math.Log1p(-p))
+		}
+		return sum
+	}
+	lo, hi := 0.0, 1.0
+	for i := 0; i < 200; i++ {
+		mid := (lo + hi) / 2
+		if cdf(mid) > 0.05 {
+			lo = mid
+		} else {
+			hi = mid
+		}
+	}
+	return hi
 }
 
 // The edits, each one line of intent over the toy's own platform.

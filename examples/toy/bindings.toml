@@ -122,10 +122,19 @@ response = { status = 200 }
 # disagree with it.
 # AND HOW MANY FAN-OUTS AN ABSENCE RESTS ON (#146): the capacity race is
 # INTERMITTENT -- 25ms between the check and the insert -- and one fan-out can
-# miss it (CI 878/890 did, with the two requests overlapping by 28.8ms). Five
-# fresh worlds before "no overfill" is the count this toy declares; the stage
-# stops at the first finding, so a run that finds the race on its first fan-out
-# costs nothing more than before.
+# miss it (CI 878/890 did, with the two requests overlapping by 28.8ms). The
+# stage stops at the first finding, so a run that finds the race on its first
+# fan-out costs nothing more than before.
+#
+# FIVE, AND WHY, MEASURED AT ONE FAN-OUT EACH: the CI runner missed 3 of 1305
+# (attempt 1 of every ci.yml run 2026-10-30..12-25, four cells contending this
+# toy per run); sll-driver-01 missed 0 of 300 (2026-12-29). The larger exact
+# 95% upper limit is 0.00994 per fan-out. THE FLOOR is one CI run in 10,000 red
+# on this race; four cells per run at that rate need at least 3 fan-outs
+# (3.9e-6), and 5 gives 3.9e-10. tests/run's
+# TestTheToysFanOutCountMeetsItsMeasuredFloor holds these figures and fails
+# when the count stops meeting the floor; it assumes misses are independent,
+# which a degraded box can break.
 contended = { limit = "create_event.capacity", held = "store_event_count", fan_outs = 5 }
 
   # THE HANDLE KIND, never a run's handle: the walk picks WHICH event this

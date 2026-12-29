@@ -3175,3 +3175,22 @@ public. Neither showed in any test output. Inspect the resource after every
 mutant run against it, and remove what the mutants made -- the next run, or
 another actor's, otherwise starts from a world nobody declared.
 
+
+### A repeat count for an intermittent race is a measurement, and a cell holds it
+
+A stage that must find an intermittent race repeats its fan-out; the count it
+repeats is only a claim if a figure says why that count and not a smaller one.
+#146: the toy declared five fan-outs with no reason given, so a count of one
+would have passed every cell. The reason is now measured at one fan-out (the
+CI runner's first attempts, 3 misses in 1305 cell-samples; this box, 0 in 300)
+and set against a stated floor (one CI run in 10,000 red on the race): the
+larger exact 95% upper limit on the miss rate, raised to the count and
+multiplied by the cells a run carries, must sit under the floor. A cell holds
+those figures and fails when the count stops meeting it. Two points from
+building it. Read the first attempt, not the run's status: a re-run turns a
+miss into `success`, so a status-based count finds no misses at all. And the
+cell must self-test its own comparison on figures it knows are over the floor:
+the first form passed with the comparison deleted, because the declared count
+clears every rule, and only the self-tests made those mutants die. The figures
+assume independent misses; a box degrading for an afternoon clusters them, and
+the cell says that it does not bound it.
