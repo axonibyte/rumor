@@ -1300,9 +1300,15 @@ func TestAToyThatHangsIsNamedByWhereItHung(t *testing.T) {
 
 // goroutineOne TAKES GOROUTINE 1 AND NOTHING ELSE, from a dump in go 1.26's
 // shape. "goroutine 10" comes first on purpose: a matcher without the trailing
-// space, or without the line-start check, would take it.
+// space would take it -- the space is the whole discriminator, since
+// "goroutine 10 gp=" sits at a line start exactly as goroutine 1 does (quill,
+// coop rumor/2726, correcting this comment's earlier claim of a line-start
+// check). AND A DECOY AHEAD OF THE DUMP: the keep holds the toy's whole stderr,
+// so a toy line mentioning "goroutine 1 " before SIGQUIT must not be quoted in
+// place of the stack -- the search is anchored after the dump's own header.
 func TestGoroutineOneTakesOnlyGoroutineOne(t *testing.T) {
-	dump := "SIGQUIT: quit\n\n" +
+	dump := "toy: goroutine 1 of the pool is warm\n" +
+		"SIGQUIT: quit\n\n" +
 		"goroutine 10 gp=0x2 m=nil [select]:\nmain.other()\n\n" +
 		"goroutine 1 gp=0x1 m=nil [sleep]:\ntime.Sleep(0x1)\nmain.stuckHere()\n\n" +
 		"goroutine 2 gp=0x3 m=nil [force gc (idle)]:\nruntime.forcegchelper()\n"
@@ -1310,7 +1316,7 @@ func TestGoroutineOneTakesOnlyGoroutineOne(t *testing.T) {
 	if !strings.HasPrefix(got, "goroutine 1 gp=0x1") || !strings.Contains(got, "main.stuckHere") {
 		t.Errorf("goroutineOne did not take goroutine 1's block: %q", got)
 	}
-	for _, other := range []string{"goroutine 10", "goroutine 2", "main.other", "forcegchelper"} {
+	for _, other := range []string{"goroutine 10", "goroutine 2", "main.other", "forcegchelper", "pool is warm"} {
 		if strings.Contains(got, other) {
 			t.Errorf("goroutineOne's block carries %q from another goroutine: %q", other, got)
 		}

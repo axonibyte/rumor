@@ -388,11 +388,19 @@ func (a *adapter) dumpHungChild(keep *stderrKeep) string {
 // blank line after it. THE HEADER IS MATCHED AS "goroutine 1 " WITH THE SPACE,
 // and not as "goroutine 1 [": measured on go 1.26, a SIGQUIT dump writes
 // "goroutine 1 gp=0x... m=nil [sleep]:", with fields before the bracket. The
-// space keeps "goroutine 10" from matching, and a dump's other mentions of
-// goroutine 1 -- "created by ... in goroutine 1" -- end at a newline, not a
-// space. A line-start check was tried as well and removed: no dump shape this
-// runtime writes reaches it, and its mutant survived every cell.
+// space is the whole discriminator against "goroutine 10", which sits at a line
+// start exactly as goroutine 1 does -- so a line-start check could never have
+// told them apart (quill, coop rumor/2726); and a dump's other mentions of
+// goroutine 1 -- "created by ... in goroutine 1" -- end at a newline.
+//
+// THE SEARCH STARTS AFTER THE DUMP'S OWN "SIGQUIT:" HEADER (rumor#218, quill's
+// second finding): the text is the toy's whole stderr, and a toy line that
+// mentions "goroutine 1 " ahead of the dump would otherwise be quoted in place
+// of the stack. With no header, the whole text is searched.
 func goroutineOne(dump string) string {
+	if h := strings.LastIndex(dump, "SIGQUIT:"); h >= 0 {
+		dump = dump[h:]
+	}
 	i := strings.Index(dump, "goroutine 1 ")
 	if i < 0 {
 		return ""
