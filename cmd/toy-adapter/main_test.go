@@ -1237,3 +1237,85 @@ func TestAFlowThatAsksNothingReportsNoStatus(t *testing.T) {
 		t.Errorf("a flow with no click reached the toy %d time(s)", len(*log))
 	}
 }
+
+// hangToyEnv makes this test binary a toy that hangs before printing its
+// address, for the cell below: a Go program, so SIGQUIT makes the runtime dump
+// its goroutines, which a shell-script toy cannot do.
+const hangToyEnv = "TOY_ADAPTER_TEST_HANG_TOY"
+
+func TestMain(m *testing.M) {
+	if os.Getenv(hangToyEnv) == "1" {
+		hangBeforePrintingAnAddress()
+	}
+	os.Exit(m.Run())
+}
+
+// hangBeforePrintingAnAddress is the frame the cell expects in the dump. Its
+// name is distinctive on purpose: finding it proves the error quotes where the
+// toy was, not merely that something was printed.
+func hangBeforePrintingAnAddress() {
+	time.Sleep(time.Hour)
+}
+
+// A TOY THAT HANGS IS NAMED BY WHERE IT HUNG (the arm 4 flake, fable at coop
+// rumor/2717). Run 7 of the soak on b972950 died "toy-adapter: toy printed no
+// address in 20s, so the world never opened" with the toy silent and the place
+// unknown. On that bound the adapter now SIGQUITs the toy, and the Go runtime
+// prints every goroutine's stack; the error quotes goroutine 1 alone, because
+// rumor keeps only the last 2048 bytes of an adapter's stderr and goroutine 1
+// comes FIRST in a dump -- the raw dump would push the hung frame out.
+//
+// The toy here is this test binary in hang mode, sleeping in a function whose
+// name the error must carry.
+func TestAToyThatHangsIsNamedByWhereItHung(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv(hangToyEnv, "1")
+	restore := startTimeout
+	startTimeout = 300 * time.Millisecond
+	t.Cleanup(func() { startTimeout = restore })
+
+	start := time.Now()
+	a, err := open(os.Args[0], filepath.Join(dir, "state.json"))
+	elapsed := time.Since(start)
+	if a != nil {
+		t.Fatal("an adapter was returned for a toy that hung")
+	}
+	if err == nil {
+		t.Fatal("a hung toy was accepted")
+	}
+	got := err.Error()
+	for _, want := range []string{"printed no address", "\ngoroutine 1 ", "hangBeforePrintingAnAddress"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the error lacks %q, so it does not say where the toy hung:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "\ngoroutine 2 ") {
+		t.Errorf("the error quotes more than goroutine 1, which can push the hung frame out of "+
+			"the 2048 bytes rumor keeps:\n%s", got)
+	}
+	if elapsed > 10*time.Second {
+		t.Errorf("open took %s: the dump wait is bounded and must not hold the refusal", elapsed)
+	}
+}
+
+// goroutineOne TAKES GOROUTINE 1 AND NOTHING ELSE, from a dump in go 1.26's
+// shape. "goroutine 10" comes first on purpose: a matcher without the trailing
+// space, or without the line-start check, would take it.
+func TestGoroutineOneTakesOnlyGoroutineOne(t *testing.T) {
+	dump := "SIGQUIT: quit\n\n" +
+		"goroutine 10 gp=0x2 m=nil [select]:\nmain.other()\n\n" +
+		"goroutine 1 gp=0x1 m=nil [sleep]:\ntime.Sleep(0x1)\nmain.stuckHere()\n\n" +
+		"goroutine 2 gp=0x3 m=nil [force gc (idle)]:\nruntime.forcegchelper()\n"
+	got := goroutineOne(dump)
+	if !strings.HasPrefix(got, "goroutine 1 gp=0x1") || !strings.Contains(got, "main.stuckHere") {
+		t.Errorf("goroutineOne did not take goroutine 1's block: %q", got)
+	}
+	for _, other := range []string{"goroutine 10", "goroutine 2", "main.other", "forcegchelper"} {
+		if strings.Contains(got, other) {
+			t.Errorf("goroutineOne's block carries %q from another goroutine: %q", other, got)
+		}
+	}
+	if goroutineOne("toy: refusing to start\n") != "" {
+		t.Error("a stderr with no dump must give no block")
+	}
+}

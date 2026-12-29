@@ -37,6 +37,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
+	"syscall"
 	"time"
 
 	"forge.axonibyte.com/axonibyte/rumor/internal/bindings"
@@ -274,7 +276,12 @@ func open(toyBin, state string) (*adapter, error) {
 	if err != nil {
 		return nil, fmt.Errorf("piping %s: %w", toyBin, err)
 	}
-	cmd.Stderr = os.Stderr
+	// THE TOY'S STDERR IS STILL FORWARDED, AND A COPY IS KEPT, so the address
+	// bound below can quote where a hung toy was (the arm 4 flake). WaitDelay
+	// bounds the copy's wait: a pipe, unlike os.Stderr, is waited for.
+	toyErr := &stderrKeep{}
+	cmd.Stderr = io.MultiWriter(os.Stderr, toyErr)
+	cmd.WaitDelay = dumpWait
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("starting %s (set TOY_ADDR to use a running one): %w", toyBin, err)
 	}
@@ -316,8 +323,24 @@ func open(toyBin, state string) (*adapter, error) {
 		}
 		line = r.line
 	case <-time.After(startTimeout):
-		return nil, fmt.Errorf("%s printed no address in %s, so the world never opened",
-			toyBin, startTimeout)
+		// AND IT SAYS WHERE THE TOY HUNG (fable, coop rumor/2717). Run 7 of
+		// the arm 4 soak died here with the toy silent and the place unknown.
+		// SIGQUIT makes a Go toy's runtime print every goroutine's stack;
+		// goroutine 1 is the one in main(), which is where a toy that never
+		// reached its listen line is stuck. The error quotes that block ALONE:
+		// rumor keeps only the last 2048 bytes of this adapter's stderr, and
+		// goroutine 1 comes first in a dump, so the raw dump forwarded above
+		// would push it out of what the record keeps.
+		//
+		// GOROUTINE 1 IS THE RIGHT FRAME FOR THIS TOY (quill, coop rumor/2719):
+		// cmd/toy starts no goroutine of its own, and everything before its
+		// address line runs inline in main(). THE LIMIT, stated: if main blocks
+		// waiting on a goroutine a LIBRARY started -- database/sql's connection
+		// opener, say -- goroutine 1 names the wait and its call site, not the
+		// cause. The full dump is still forwarded above for a reader who needs
+		// the rest.
+		return nil, fmt.Errorf("%s printed no address in %s, so the world never opened; %s",
+			toyBin, startTimeout, a.dumpHungChild(toyErr))
 	}
 	addr := addressOf(line)
 	if addr == "" {
@@ -326,6 +349,85 @@ func open(toyBin, state string) (*adapter, error) {
 	a.base = "http://" + addr
 	opened = true
 	return a, nil
+}
+
+// dumpWait bounds how long a signalled toy may take to print its dump and exit.
+const dumpWait = 2 * time.Second
+
+// dumpHungChild SIGQUITs the child, reaps it within dumpWait (killing it past
+// that), and returns its goroutine 1 stack from what it wrote to stderr. The
+// child is reaped HERE, so it is cleared and close() does not wait on it again.
+func (a *adapter) dumpHungChild(keep *stderrKeep) string {
+	cmd := a.child
+	if cmd == nil || cmd.Process == nil {
+		return "there was no child to signal"
+	}
+	if err := cmd.Process.Signal(syscall.SIGQUIT); err != nil {
+		return fmt.Sprintf("signalling it failed: %v", err)
+	}
+	done := make(chan struct{})
+	go func() {
+		_ = cmd.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(dumpWait):
+		_ = cmd.Process.Kill()
+		<-done
+	}
+	a.child = nil
+	if g := goroutineOne(keep.String()); g != "" {
+		return "signalled with SIGQUIT, its main goroutine was:\n" + g
+	}
+	return "signalled with SIGQUIT, it printed no goroutine dump (a toy that is not a Go program, " +
+		"or one that did not answer the signal)"
+}
+
+// goroutineOne is goroutine 1's block of a Go dump, from its header line to the
+// blank line after it. THE HEADER IS MATCHED AS "goroutine 1 " WITH THE SPACE,
+// and not as "goroutine 1 [": measured on go 1.26, a SIGQUIT dump writes
+// "goroutine 1 gp=0x... m=nil [sleep]:", with fields before the bracket. The
+// space keeps "goroutine 10" from matching, and a dump's other mentions of
+// goroutine 1 -- "created by ... in goroutine 1" -- end at a newline, not a
+// space. A line-start check was tried as well and removed: no dump shape this
+// runtime writes reaches it, and its mutant survived every cell.
+func goroutineOne(dump string) string {
+	i := strings.Index(dump, "goroutine 1 ")
+	if i < 0 {
+		return ""
+	}
+	block := dump[i:]
+	if j := strings.Index(block, "\n\n"); j >= 0 {
+		block = block[:j]
+	}
+	return block
+}
+
+// stderrKeepBytes bounds the copy of the toy's stderr: a dump of a toy's few
+// goroutines is a few kilobytes, so this keeps the whole of one.
+const stderrKeepBytes = 64 << 10
+
+// stderrKeep is the last stderrKeepBytes the toy wrote to stderr.
+type stderrKeep struct {
+	mu sync.Mutex
+	b  []byte
+}
+
+func (k *stderrKeep) Write(p []byte) (int, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.b = append(k.b, p...)
+	if over := len(k.b) - stderrKeepBytes; over > 0 {
+		k.b = append([]byte(nil), k.b[over:]...)
+	}
+	return len(p), nil
+}
+
+func (k *stderrKeep) String() string {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return string(k.b)
 }
 
 // addressOf reads the address out of the toy's first line, which is
