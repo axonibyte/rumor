@@ -14,6 +14,7 @@ import (
 
 	"forge.axonibyte.com/axonibyte/rumor/internal/browser"
 	"forge.axonibyte.com/axonibyte/rumor/internal/pair"
+	"forge.axonibyte.com/axonibyte/rumor/internal/proof"
 )
 
 // THE PRINTED REPORT CARRIES A BOOKMARK PER FINDING, PER ACTOR AND PER POSITION
@@ -76,7 +77,7 @@ func TestThePrintedReportIsBookmarked(t *testing.T) {
 	}
 	pdf, err := d.PrintPDF(ctx, htmlPath)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("%v%s", err, proof.AtRunnerFault(err))
 	}
 	present, roots, err := readOutline(pdf)
 	if err != nil || !present {

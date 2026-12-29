@@ -3,7 +3,6 @@ package run_test
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -62,7 +61,7 @@ func TestADiagnosisIsWrittenFromTheWalkAndChangesNothingItDoes(t *testing.T) {
 		t.Fatal(walk.fail)
 	}
 	if walk.notRun != "" {
-		t.Logf("FAULT FIRST: %s; load %s", walk.notRun, loadNow())
+		t.Logf("FAULT FIRST: %s; %s", walk.notRun, proof.Box())
 	}
 	if !strings.Contains(diagErr, "run: diagnosis written to "+filepath.Join(out, "report.html")) {
 		t.Errorf("stderr does not say where the diagnosis went:\n%s", diagErr)
@@ -230,16 +229,6 @@ func judged(c comparison, plain, shrunk, unequal string) verdict {
 func walkDiagnosisVerdict(plain, diagnosed string) verdict {
 	return judged(compareDiagnoses(plain, diagnosed), plain, diagnosed, fmt.Sprintf(
 		"stdout differs with --diagnose: recording changed the walk\n--- plain\n%s\n--- diagnosed\n%s", plain, diagnosed))
-}
-
-// loadNow is the box's load average as the kernel reports it, printed beside a
-// fault that blames the box.
-func loadNow() string {
-	out, err := exec.Command("sysctl", "-n", "vm.loadavg").Output()
-	if err != nil {
-		return fmt.Sprintf("unread (%v)", err)
-	}
-	return strings.TrimSpace(string(out))
 }
 
 // shrunkReplayVerdict is TestAShrunkDiagnosisIsOfTheShrinksFinalReplay's.

@@ -12,7 +12,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -117,7 +116,7 @@ func TestAPlantedSecretReachesNoCaptureFile(t *testing.T) {
 		map[string]any{"step": "wait", "until": "status"},
 	))
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("%v%s", err, proof.AtRunnerFault(err))
 	}
 	if resp.Reached != 3 {
 		t.Fatalf("the flow reached %d of 3: the arm needs every step driven", resp.Reached)
@@ -248,7 +247,7 @@ func captureOne(t *testing.T, ctx context.Context, d *Driver, base, path string,
 	d.Record(r)
 	defer d.Record(nil)
 	if _, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("look", nav(path))); err != nil {
-		t.Fatal(err)
+		t.Fatalf("%v%s", err, proof.AtRunnerFault(err))
 	}
 	if len(r.Steps) != 1 {
 		t.Fatalf("want one recorded step, got %d: %+v", len(r.Steps), r.Steps)
@@ -297,20 +296,10 @@ func afterScreenshot(f Frame) (notRun, fail string) {
 		return "", ""
 	case strings.HasPrefix(f.Hang, screenshotHangHead):
 		return fmt.Sprintf("SCREENSHOT HUNG: the capture says %q and %q, so this run took no picture and "+
-			"no pixel verdict is possible on it; load %s", f.Note, f.Hang, loadNow()), ""
+			"no pixel verdict is possible on it; %s", f.Note, f.Hang, proof.Box()), ""
 	}
 	return "", fmt.Sprintf("no after-screenshot, and no named screenshot hang: Note %q, Hang %q, Error %q",
 		f.Note, f.Hang, f.Error)
-}
-
-// loadNow is the box's load average as the kernel reports it, for a declared
-// skip that blames the box: the figure travels with the reason.
-func loadNow() string {
-	out, err := exec.Command("sysctl", "-n", "vm.loadavg").Output()
-	if err != nil {
-		return fmt.Sprintf("unread (%v)", err)
-	}
-	return strings.TrimSpace(string(out))
 }
 
 // greenish counts the pixels whose green dominates red and blue -- the
@@ -405,7 +394,7 @@ func TestASelectorThatMatchesNothingIsReportedNotRefused(t *testing.T) {
 	defer d.Record(nil)
 	resp, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("look", nav("/form")))
 	if err != nil || resp.Reached != 1 {
-		t.Fatalf("the flow did not complete: %+v, %v", resp, err)
+		t.Fatalf("the flow did not complete: %+v, %v%s", resp, err, proof.AtRunnerFault(err))
 	}
 	var absent, bad bool
 	for _, m := range r.Steps[0].After.Matches {
