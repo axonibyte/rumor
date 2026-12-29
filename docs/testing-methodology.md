@@ -3070,6 +3070,14 @@ general form: where the subject can take two routes to the same assertion, give
 each route its own fixture that cannot take the other, and run the cell enough
 times to see that it does not flicker.
 
+**AND A SINGLE GREEN IS NOT EVIDENCE THAT IT DOES NOT.** The obligation
+above is the author's; this one is the reviewer's. A gate that watches such
+a cell pass once has learned which route won that once, and nothing about
+whether the cell is determined -- so the question to ask of a cell is which
+routes it can take, before the count of greens. rumor#214's cell cleared
+this project's gate at one run of one, and CI met the other route on run
+1204, two releases later.
+
 ### A bound that kills a parent is not a bound on its process tree
 
 A package bound, a `timeout`, a closed pipe: each ends ONE process, and what it
