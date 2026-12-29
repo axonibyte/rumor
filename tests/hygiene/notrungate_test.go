@@ -67,7 +67,7 @@ func TestEveryDeclaredSkipGoesThroughTheHelperAndIsCounted(t *testing.T) {
 	// THE COUNT, NAMED SITE BY SITE so a reader can take it apart and a move
 	// says which arm it priced (fable, coop rumor/2520 and /2532). Two came with
 	// the mechanism; d2's arms 4 and 5b made four;
-	// rumor#203 made five.
+	// rumor#203 made five; rumor#222 made seven.
 	//   1: tests/run/diagnose_test.go -- a runner fault, on the driver's own
 	//      count, in either of the two diagnoses it compares (rumor/2516, /2529).
 	//   2: tests/run/diagnosereproduce_test.go -- the same comparison of the
@@ -80,6 +80,13 @@ func TestEveryDeclaredSkipGoesThroughTheHelperAndIsCounted(t *testing.T) {
 	//   5: internal/browser/capture_test.go -- the latency fixture's premise
 	//      refused twice by the box, measured at 4 of 56 on clean main with no
 	//      tree effect; its verdict stays a FAIL (rumor#203, rumor/2605-2611).
+	//   6: internal/browser/capture_test.go -- the pixel cell's missing
+	//      screenshot, declared ONLY for the capture's own named hang "taking
+	//      the screenshot did not answer within"; any other missing screenshot
+	//      fails (rumor#222, fable rumor/2755, quill's terms /2754).
+	//   7: tests/run/diagnose_test.go -- the walk arm's byte-compare, through
+	//      the same comparator as site 1: a counted runner fault in either run
+	//      is NOT COMPARABLE, two clean runs that differ still fail (rumor#222).
 	// Wrong-firing cells: the two diagnosis sites' is
 	// TestEachDiagnosisArmRefusesAFaultItsDriverDidNotReturn, over
 	// TestTwoDiagnosesCompareOnlyWhenNoRunnerFaultLanded's comparator; arm 4's
@@ -88,14 +95,17 @@ func TestEveryDeclaredSkipGoesThroughTheHelperAndIsCounted(t *testing.T) {
 	// The latency fixture's is TestThePremiseIsRetriedOnceAndSaysSo: a held
 	// premise and a once-cleared one are never declared, and a verdict handed
 	// back as a refusal fails by name instead.
+	// Site 6's is TestAMissingScreenshotIsDeclaredOnlyForItsOwnNamedHang, held
+	// to the product's words by TestAProvokedScreenshotHangIsTheOneDeclared;
+	// site 7 is a row of TestEachDiagnosisArmRefusesAFaultItsDriverDidNotReturn.
 	want := map[string]int{
-		"tests/run/diagnose_test.go":          1,
+		"tests/run/diagnose_test.go":          2,
 		"tests/run/diagnosereproduce_test.go": 1,
 		"tests/query/postgres_test.go":        1,
 		"tests/query/report_test.go":          1,
-		"internal/browser/capture_test.go":    1,
+		"internal/browser/capture_test.go":    2,
 	}
-	const notRunSites = 5
+	const notRunSites = 7
 	total := 0
 	for _, n := range sites {
 		total += n

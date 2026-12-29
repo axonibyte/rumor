@@ -3,6 +3,7 @@ package run_test
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -48,9 +49,20 @@ func TestADiagnosisIsWrittenFromTheWalkAndChangesNothingItDoes(t *testing.T) {
 		t.Fatalf("the diagnosed run exited %d, the plain one 3%s\nstderr:\n%s", code, diagnosis(diagnosed+"\n"+diagErr), diagErr)
 	}
 	// ORACLE 1, first, so a perturbed walk presents as one and not as a page
-	// that reads oddly.
-	if diagnosed != plain {
-		t.Fatalf("stdout differs with --diagnose: recording changed the walk\n--- plain\n%s\n--- diagnosed\n%s", plain, diagnosed)
+	// that reads oddly. DECIDED BY walkDiagnosisVerdict (rumor#222): a runner
+	// fault the driver counted, in either run, makes the two stdouts not
+	// comparable -- CI-class load once put "POST /session ran out of THE
+	// DRIVER'S OWN REQUEST BOUND of 30s" into the plain run's shrink and not the
+	// diagnosed one's, and the byte-compare read that as "recording changed the
+	// walk". The fault is printed FIRST, the rest of the arm still runs, and the
+	// NOT RUN is declared at the end; two fault-free runs that differ still FAIL
+	// in this arm's words.
+	walk := walkDiagnosisVerdict(plain, diagnosed)
+	if walk.fail != "" {
+		t.Fatal(walk.fail)
+	}
+	if walk.notRun != "" {
+		t.Logf("FAULT FIRST: %s; load %s", walk.notRun, loadNow())
 	}
 	if !strings.Contains(diagErr, "run: diagnosis written to "+filepath.Join(out, "report.html")) {
 		t.Errorf("stderr does not say where the diagnosis went:\n%s", diagErr)
@@ -105,6 +117,15 @@ func TestADiagnosisIsWrittenFromTheWalkAndChangesNothingItDoes(t *testing.T) {
 				t.Errorf("the cover lists %q as not recorded in a run that recorded it", s)
 			}
 		}
+	}
+	// THE DECLARATION COMES LAST, after every assertion the fault does not
+	// invalidate, and never over a failure -- the sibling's shape -- and before
+	// the PROOF line, whose "byte-equal" would not be true of a faulted run.
+	if walk.notRun != "" {
+		if !t.Failed() {
+			proof.NotRun(t, walk.notRun)
+		}
+		return
 	}
 	proof.Logf(t, "PROOF diagnosed seed 7: stdout byte-equal to the plain run (%d bytes), %d frame file(s) all indexed, report %d bytes",
 		len(plain), len(files), len(raw))
@@ -202,6 +223,23 @@ func judged(c comparison, plain, shrunk, unequal string) verdict {
 		return verdict{notRun: "NOT COMPARABLE: the plain and shrunk stdout cannot be compared, a runner fault landed: " + c.why}
 	}
 	return verdict{}
+}
+
+// walkDiagnosisVerdict is TestADiagnosisIsWrittenFromTheWalkAndChangesNothingItDoes's
+// (rumor#222): the plain run against the same run with --diagnose.
+func walkDiagnosisVerdict(plain, diagnosed string) verdict {
+	return judged(compareDiagnoses(plain, diagnosed), plain, diagnosed, fmt.Sprintf(
+		"stdout differs with --diagnose: recording changed the walk\n--- plain\n%s\n--- diagnosed\n%s", plain, diagnosed))
+}
+
+// loadNow is the box's load average as the kernel reports it, printed beside a
+// fault that blames the box.
+func loadNow() string {
+	out, err := exec.Command("sysctl", "-n", "vm.loadavg").Output()
+	if err != nil {
+		return fmt.Sprintf("unread (%v)", err)
+	}
+	return strings.TrimSpace(string(out))
 }
 
 // shrunkReplayVerdict is TestAShrunkDiagnosisIsOfTheShrinksFinalReplay's.
@@ -443,6 +481,7 @@ func TestEachDiagnosisArmRefusesAFaultItsDriverDidNotReturn(t *testing.T) {
 		unequal string // words only this arm's unequal message carries
 	}{
 		{"diagnose_test.go (shrunk replay)", shrunkReplayVerdict, "the report's replay leaked into the stream"},
+		{"diagnose_test.go (the walk, rumor#222)", walkDiagnosisVerdict, "recording changed the walk"},
 		{"diagnosereproduce_test.go (reproduction)", func(p, s string) verdict { return reproduceVerdict(p, s, "", "") }, "the shrunk diagnosis changed stdout"},
 	}
 	for _, a := range arms {

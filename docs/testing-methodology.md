@@ -3029,6 +3029,17 @@ refusal in another form is caught there rather than failed live on a slow box.
 The general form: where a skip and a failure share a path, the skip names what
 it may carry, and a cell feeds it what it may not.
 
+**And the skip's condition needs its own mutant: one that BROADENS it**
+(quill, coop rumor/2754; ruled for rumor#222 at /2755). A guard that keeps a
+verdict out of the skip says nothing about a skip that slowly takes more than
+its fault. rumor#222's two cells failed under load on faults the product had
+already named -- a screenshot whose capture said "taking the screenshot did not
+answer within 10s", and a runner fault in one of two compared runs -- so each
+now declares NOT RUN on that named fault alone, printing it and the box's load
+first. Each carries two mutants that must die by name: one that lets a verdict
+through, and one that widens the condition to every hang or every difference.
+Without the second, a declared skip is a skip waiting to grow.
+
 ### A service that leaves mid-run is a departure, and the record says so
 
 A declared absence covers a service missing when a test starts. It says nothing

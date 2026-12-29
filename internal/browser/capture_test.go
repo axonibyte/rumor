@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -223,10 +224,58 @@ func captureOne(t *testing.T, ctx context.Context, d *Driver, base, path string,
 	if _, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("look", nav(path))); err != nil {
 		t.Fatal(err)
 	}
-	if len(r.Steps) != 1 || r.Steps[0].After.PNG == "" {
-		t.Fatalf("no after-screenshot: %+v", r.Steps)
+	if len(r.Steps) != 1 {
+		t.Fatalf("want one recorded step, got %d: %+v", len(r.Steps), r.Steps)
+	}
+	// THE FAULT FIRST, IN THE PRODUCT'S WORDS (rumor#222). The capture already
+	// says why a screenshot is missing -- After.Note, and After.Hang when a
+	// bounded call ran out -- and this cell used to bury both in a %+v. Now a
+	// missing screenshot is decided by afterScreenshot alone: the screenshot's
+	// own named hang is declared NOT RUN, since no pixel verdict is possible on
+	// a run that took no picture; anything else fails by name. The skip comes
+	// before every pixel assertion, so no verdict can reach it.
+	notRun, fail := afterScreenshot(r.Steps[0].After)
+	if fail != "" {
+		t.Fatal(fail)
+	}
+	if notRun != "" {
+		t.Logf("FAULT FIRST: %s", notRun)
+		proof.NotRun(t, notRun)
 	}
 	return captured{r.Steps[0].After, filepath.Join(dir, r.Steps[0].After.PNG)}
+}
+
+// screenshotHangHead begins the Hang the capture writes when its screenshot
+// call runs out of its bound: capture.go names that call "taking the
+// screenshot" and writes "<call> did not answer within <bound>".
+// TestAProvokedScreenshotHangIsTheOneDeclared holds this head to what the
+// product actually writes.
+const screenshotHangHead = "taking the screenshot did not answer within "
+
+// afterScreenshot decides one step's after-frame (rumor#222): a PNG proceeds;
+// the screenshot's own named hang is declared NOT RUN with the product's words
+// and the box's load; ANY other missing screenshot fails by name. pgGate's form:
+// a skip needs its reason, and anything unnamed is a failure, not a skip.
+func afterScreenshot(f Frame) (notRun, fail string) {
+	switch {
+	case f.PNG != "":
+		return "", ""
+	case strings.HasPrefix(f.Hang, screenshotHangHead):
+		return fmt.Sprintf("SCREENSHOT HUNG: the capture says %q and %q, so this run took no picture and "+
+			"no pixel verdict is possible on it; load %s", f.Note, f.Hang, loadNow()), ""
+	}
+	return "", fmt.Sprintf("no after-screenshot, and no named screenshot hang: Note %q, Hang %q, Error %q",
+		f.Note, f.Hang, f.Error)
+}
+
+// loadNow is the box's load average as the kernel reports it, for a declared
+// skip that blames the box: the figure travels with the reason.
+func loadNow() string {
+	out, err := exec.Command("sysctl", "-n", "vm.loadavg").Output()
+	if err != nil {
+		return fmt.Sprintf("unread (%v)", err)
+	}
+	return strings.TrimSpace(string(out))
 }
 
 // greenish counts the pixels whose green dominates red and blue -- the
@@ -1800,4 +1849,67 @@ func TestAFaultHeardAfterTheWindowClosedIsCalledLateEvenIfTheClosureHadNotReturn
 	}
 	proof.Logf(t, "PROOF lateness is decided against windowAt: a fault in the drain's tail is late, one inside "+
 		"the window is not, and a frame without the stamp says its reading is approximate")
+}
+
+// AFTER-SCREENSHOT DECIDES ONLY ON THE SCREENSHOT'S OWN NAMED HANG (rumor#222,
+// fable at coop rumor/2755, quill's terms at /2754). The wrong-firing cell for
+// afterScreenshot, the one proof.NotRun site the pixel cell reaches: a PNG
+// proceeds; the capture's own "taking the screenshot did not answer within"
+// hang is declared; ANY OTHER hang, and a missing PNG with no hang at all, FAIL
+// by name. The other-hang row is what kills a mutant that BROADENS the skip to
+// every hang; the no-hang row kills one that lets a missing screenshot through
+// as a skip.
+func TestAMissingScreenshotIsDeclaredOnlyForItsOwnNamedHang(t *testing.T) {
+	for _, c := range []struct {
+		name         string
+		f            Frame
+		notRun, fail bool
+	}{
+		{"a screenshot was written", Frame{PNG: "0001-after.png"}, false, false},
+		{"the screenshot's own hang", Frame{Note: "screenshot not taken",
+			Hang: screenshotHangHead + "10s"}, true, false},
+		{"another call's hang", Frame{Note: "screenshot not taken",
+			Hang: "reading the DOM did not answer within 10s"}, false, true},
+		{"no screenshot and no hang", Frame{Note: "screenshot not taken"}, false, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			notRun, fail := afterScreenshot(c.f)
+			if (notRun != "") != c.notRun || (fail != "") != c.fail {
+				t.Errorf("afterScreenshot gave notRun %q, fail %q; want notRun %t, fail %t", notRun, fail, c.notRun, c.fail)
+			}
+			if c.notRun && (!strings.Contains(notRun, c.f.Hang) || !strings.Contains(notRun, "load")) {
+				t.Errorf("the declaration must carry the product's hang words and the load first: %q", notRun)
+			}
+		})
+	}
+}
+
+// THE HEAD IS THE PRODUCT'S, NOT A COPY THAT AGREES WITH ITSELF. A real capture
+// is made to hang on its screenshot -- the recorder's boundFor gives that call
+// a bound it cannot meet -- and afterScreenshot must declare the frame the
+// product wrote. If capture.go renames the call, this fails rather than the
+// skip quietly ceasing to match.
+func TestAProvokedScreenshotHangIsTheOneDeclared(t *testing.T) {
+	ctx, d, base := capSession(t)
+	r := &Recorder{Dir: t.TempDir(), Screenshots: true, boundFor: func(what string) time.Duration {
+		if what == "taking the screenshot" {
+			return time.Nanosecond
+		}
+		return CaptureBound
+	}}
+	d.Record(r)
+	defer d.Record(nil)
+	if _, _, err := d.Flow(ctx, "alice", base, capTok, flowOf("look", nav("/form"))); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Steps) != 1 {
+		t.Fatalf("want one recorded step, got %d", len(r.Steps))
+	}
+	f := r.Steps[0].After
+	if f.PNG != "" || f.Hang == "" {
+		t.Fatalf("the provoked hang did not happen, so this cell drove nothing: PNG %q Hang %q", f.PNG, f.Hang)
+	}
+	if notRun, fail := afterScreenshot(f); notRun == "" || fail != "" {
+		t.Errorf("the product's own screenshot hang %q was not declared: notRun %q fail %q", f.Hang, notRun, fail)
+	}
 }
