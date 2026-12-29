@@ -789,6 +789,7 @@ func walkStage(ctx context.Context, dir string, prep platform.Report, probes []b
 		// reader is told why there is no minimal trace.
 		if st, serr := shrinkFound(ctx, dir, prep, p, probes, br, seed, rec, diag, stdout, stderr); serr != nil {
 			_, _ = fmt.Fprintf(stderr, "run: could not shrink: %v\n", serr)
+			adapterLastWords(stderr, "run", serr, prep)
 			_ = st
 		}
 	}

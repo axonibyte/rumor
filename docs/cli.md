@@ -591,7 +591,10 @@ run: the adapter's stderr before it closed, the store's DSN redacted:
 
 A project with no `[store]` has no DSN to remove, and the second line says so
 instead: `no store is declared, so nothing in it is redacted`. The stderr is
-printed here only, never into a report.
+printed here only, never into a report. **A shrink and `rumor validate` print the
+same tail** (rumor#218): beneath `run: could not shrink:` when the adapter dies
+on a shrink's re-open, and indented beneath validate's could-not-run line,
+through the same redaction.
 
 **A finding that does not stop the walk gets a line of its own, and the
 stopper is named first.** `page_fault` is the first such finding (vocabulary

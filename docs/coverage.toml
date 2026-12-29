@@ -580,6 +580,15 @@ path = "internal/store/*.go"
 docs = ["docs/contract.md"]
 
 [[entry]]
+# rumor#218: the store's DSN redaction over text, moved out of internal/store
+# so internal/validate can use it without a database driver. Mapped to
+# contract.md because its paragraph on adapter stderr is the claim this
+# redaction makes good: a dead adapter's words reach the record only after
+# the DSN [store].dsn_env names is removed.
+path = "internal/redact/*.go"
+docs = ["docs/contract.md"]
+
+[[entry]]
 # The agreement oracle: it reads docs/contract.md's field tables and package
 # wire's schema and requires one answer. contract.md because that is the
 # document it holds the code to, and the testing methodology because what it

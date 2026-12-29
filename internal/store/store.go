@@ -33,7 +33,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -42,6 +41,7 @@ import (
 	_ "modernc.org/sqlite"             // registers "sqlite"
 
 	"forge.axonibyte.com/axonibyte/rumor/internal/bindings"
+	textredact "forge.axonibyte.com/axonibyte/rumor/internal/redact"
 )
 
 // The drivers a platform may declare, and the database/sql name each
@@ -220,42 +220,10 @@ func stringOf(v any) string {
 }
 
 // RedactText is the store's redaction over any text (rumor#214): the DSN, and
-// its password as written and decoded, removed. cmd/rumor runs an adapter's
-// stderr through it before that text reaches the record, because an adapter
-// that is passed the store's variable can quote it on the way down.
-func RedactText(text, dsn string) string { return redact(errors.New(text), dsn).Error() }
+// its password as written and decoded, removed. It is internal/redact's, which
+// holds the logic without a driver so internal/validate can use it too.
+func RedactText(text, dsn string) string { return textredact.DSN(text, dsn) }
 
 // redact removes the DSN, and its password if one is visible, from a driver
 // error before it is wrapped: drivers are free to quote what they were given.
-func redact(err error, dsn string) error {
-	msg := err.Error()
-	if dsn != "" {
-		msg = strings.ReplaceAll(msg, dsn, "<dsn>")
-	}
-	if pw := password(dsn); pw != "" {
-		msg = strings.ReplaceAll(msg, pw, "<redacted>")
-		// AND ITS DECODED FORM: password() reads the userinfo as written, so a
-		// password with percent-encoded specials comes back encoded, while a
-		// driver that parsed the URL prints it decoded -- and a literal replace
-		// of the encoded form misses that (quill's positional worry at coop
-		// r13.2/45, sharpened; TestRedactRemovesAPercentEncodedPasswordInEitherForm).
-		if dec, derr := url.PathUnescape(pw); derr == nil && dec != pw && dec != "" {
-			msg = strings.ReplaceAll(msg, dec, "<redacted>")
-		}
-	}
-	return errors.New(msg)
-}
-
-// password is the userinfo password of a URL-form DSN, or "".
-func password(dsn string) string {
-	at := strings.LastIndex(dsn, "@")
-	scheme := strings.Index(dsn, "://")
-	if at < 0 || scheme < 0 || at < scheme {
-		return ""
-	}
-	userinfo := dsn[scheme+3 : at]
-	if i := strings.Index(userinfo, ":"); i >= 0 {
-		return userinfo[i+1:]
-	}
-	return ""
-}
+func redact(err error, dsn string) error { return errors.New(textredact.DSN(err.Error(), dsn)) }

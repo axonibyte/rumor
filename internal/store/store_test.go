@@ -212,9 +212,8 @@ func TestRedactRemovesAQuotedDSNAndItsPassword(t *testing.T) {
 	if !strings.Contains(got, "password authentication failed") {
 		t.Fatalf("redact took the sentence with the secret: %q", got)
 	}
-	if password("sqlite-file.db") != "" || password("postgres://u@h/db") != "" {
-		t.Fatal("a DSN with no password yielded one")
-	}
+	// The no-password check moved with password() to internal/redact
+	// (TestADSNWithNoPasswordYieldsNone), where that function now lives.
 }
 
 // A PERCENT-ENCODED PASSWORD IS REDACTED IN EITHER FORM (quill's positional

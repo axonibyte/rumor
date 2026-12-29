@@ -2,11 +2,14 @@ package validate
 
 import (
 	"context"
+	"errors"
+	"os"
 	"sort"
 	"strings"
 
 	"forge.axonibyte.com/axonibyte/rumor/internal/bindings"
 	"forge.axonibyte.com/axonibyte/rumor/internal/platform"
+	"forge.axonibyte.com/axonibyte/rumor/internal/redact"
 	"forge.axonibyte.com/axonibyte/rumor/internal/wire"
 )
 
@@ -28,7 +31,7 @@ func live(rep *Report, dir string, p platform.Platform) (wire.DescribeResponse, 
 		Env:     p.Adapter.Env,
 	}, 0)
 	if err != nil {
-		rep.cannot("asking the adapter to describe itself: %v", err)
+		rep.cannot("asking the adapter to describe itself: %v%s", err, lastWords(err, p))
 		// THE FIVE LIVE ARMS ARE SKIPPED AND NOT PASSED. The run is
 		// could-not-run either way, but a report claiming eighteen of eighteen
 		// when five never ran would be the vacuity this accounting exists for.
@@ -160,4 +163,28 @@ func arm21(rep *Report, b bindings.Bindings, d wire.DescribeResponse) {
 		rep.refuse("21", "context(s) the adapter does not describe: %s -- its describe offers %s",
 			strings.Join(bad, "; "), offered)
 	}
+}
+
+// lastWords is a dead adapter's stderr, as continuation lines under the
+// could-not-run entry, after the store's redaction (rumor#218). #214 gave the
+// walk this and left validate the exit and the time only, because validate had
+// no store in reach to redact with; internal/redact holds the redaction without
+// a driver, and the DSN comes from the variable [store].dsn_env names, as the
+// walk reads it. With no store declared there is no DSN to remove, and the
+// header says so rather than implying a scrub that did not happen.
+func lastWords(err error, p platform.Platform) string {
+	var gone *wire.AdapterGone
+	if !errors.As(err, &gone) || strings.TrimSpace(gone.Stderr) == "" {
+		return ""
+	}
+	text, how := gone.Stderr, "no store is declared, so nothing in it is redacted"
+	if p.Store != nil {
+		text, how = redact.DSN(text, os.Getenv(p.Store.DSNEnv)), "the store's DSN redacted"
+	}
+	var b strings.Builder
+	b.WriteString("\n    the adapter's stderr before it closed, " + how + ":")
+	for _, line := range strings.Split(strings.TrimRight(text, "\n"), "\n") {
+		b.WriteString("\n        " + line)
+	}
+	return b.String()
 }
