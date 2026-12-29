@@ -143,6 +143,28 @@ func TestAPlantedSecretReachesNoCaptureFile(t *testing.T) {
 	if len(r.Steps) != 3 {
 		t.Fatalf("captured %d steps, want 3", len(r.Steps))
 	}
+	// A MISSING SCREENSHOT IS DECIDED BY afterScreenshot HERE TOO (rumor#222,
+	// widened at fable rumor/2758): this cell wrote "6 DOM snapshots and 5
+	// screenshots" in the same second two other binaries failed on the driver's
+	// bound. A frame whose capture names its own screenshot hang is left out of
+	// the count and declared at the end, after every secret assertion, which
+	// still holds for each file that was written; any other missing screenshot
+	// fails by name.
+	var hung []string
+	for i, st := range r.Steps {
+		for _, f := range []Frame{st.Before, st.After} {
+			notRun, fail := afterScreenshot(f)
+			if fail != "" {
+				t.Fatalf("step %d: %s", i+1, fail)
+			}
+			if notRun != "" {
+				hung = append(hung, fmt.Sprintf("step %d: %s", i+1, notRun))
+			}
+		}
+	}
+	if len(hung) > 0 {
+		t.Logf("FAULT FIRST: %s", strings.Join(hung, " || "))
+	}
 	files, _ := os.ReadDir(dir)
 	var pngs, htmls int
 	for _, f := range files {
@@ -166,8 +188,12 @@ func TestAPlantedSecretReachesNoCaptureFile(t *testing.T) {
 			}
 		}
 	}
-	if htmls != 6 || pngs != 6 {
-		t.Errorf("wrote %d DOM snapshots and %d screenshots, want 6 of each (3 steps, before and after)", htmls, pngs)
+	if htmls != 6 || pngs != 6-len(hung) {
+		t.Errorf("wrote %d DOM snapshots and %d screenshots, want 6 and %d (3 steps, before and after, "+
+			"less %d named screenshot hang(s))", htmls, pngs, 6-len(hung), len(hung))
+	}
+	if len(hung) > 0 && !t.Failed() {
+		declareScreenshotHang(t, strings.Join(hung, " || "))
 	}
 }
 
@@ -240,9 +266,18 @@ func captureOne(t *testing.T, ctx context.Context, d *Driver, base, path string,
 	}
 	if notRun != "" {
 		t.Logf("FAULT FIRST: %s", notRun)
-		proof.NotRun(t, notRun)
+		declareScreenshotHang(t, notRun)
 	}
 	return captured{r.Steps[0].After, filepath.Join(dir, r.Steps[0].After.PNG)}
+}
+
+// declareScreenshotHang is the ONE proof.NotRun site for a missing screenshot
+// (rumor#222): both the pixel cell, through captureOne, and the counting cell
+// reach it, and only ever with a reason afterScreenshot gave -- so the one
+// decision function and its wrong-firing cell cover every route in.
+func declareScreenshotHang(t *testing.T, notRun string) {
+	t.Helper()
+	proof.NotRun(t, notRun)
 }
 
 // screenshotHangHead begins the Hang the capture writes when its screenshot
