@@ -3,6 +3,26 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.27 — 2026-12-29
+
+**A dead adapter names its exit and its last words, redacted** -- rumor#214.
+
+- An adapter that closes before it answers is could-not-run with the exit status
+  in the detail, as docs/contract.md:46-47 has always said. Until now the detail
+  carried no status: the error names the process's own ending (`exit status N`
+  or the signal) and how long after launch it closed, on the run and on
+  `validate`'s describe alike.
+- The adapter's stderr was discarded: the client never set it, and an unset one
+  is the null device. The last 2048 bytes are now kept and printed beneath the
+  could-not-run line, after the store's redaction has removed its DSN. No
+  report carries them.
+- docs/contract.md's claim that stderr was captured into the report, and read by
+  a diagnosis, was false; the paragraph now says what is true.
+- rumor#213's gap, closed (ratchet): its cells proved a declared absence reaches
+  no watch, but nothing proved the run path reaches one, so deleting a postgres
+  arm's watch survived. A cell now drives both arms at an unreachable guest and
+  requires each to fail at its watch.
+
 ## 0.2.26 — 2026-12-28
 
 **A service that leaves mid-run is named as a departure** -- rumor#213.
