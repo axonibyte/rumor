@@ -3,6 +3,23 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.32 — 2026-12-29
+
+**The toys' fan-out count carries its measured reason, and a cell checks it**
+-- rumor#146 (fable, coop rumor/2779).
+
+- **WHAT WAS WRONG.** `examples/toy` declared `contended.fan_outs = 5` with no
+  figure saying why 5, so a count of 1 would have passed every cell.
+- **WHAT HOLDS NOW.** The count is measured at one fan-out: the CI runner's first
+  attempts from 2026-10-30 to 12-25 missed 3 of 1305 cell-samples, and
+  sll-driver-01 missed 0 of 300. Against a stated floor of one CI run in 10,000
+  red on the race, 3 is the least count that meets it and 5 gives 3.9e-10.
+  Both toys' comments carry the figures beside the 5.
+- **WHAT HOLDS IT.** `TestTheToysFanOutCountMeetsItsMeasuredFloor` loads both
+  toys' bindings and fails when either count stops meeting the floor, after
+  self-testing its bound and its comparison. Nine mutants, each dying by name,
+  with the count at 3 passing as the boundary.
+
 ## 0.2.31 — 2026-12-29
 
 **An under-load flake names the product's fault first, and declares only that**
