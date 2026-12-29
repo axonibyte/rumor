@@ -283,6 +283,43 @@ func TestADeclaredAbsenceIsNotWatched(t *testing.T) {
 	}
 }
 
+// THE RUN PATH WATCHES, TOO (ratchet, coop main/36). TestADeclaredAbsenceIsNotWatched
+// holds the absence path only, so a mutant DELETING pgWatch from an arm survived
+// every cell -- measured on the report arm. This is the presence partner: a child
+// runs both postgres arms with a DSN whose guest cannot be reached, 127.0.0.1
+// port 1, and each must fail with proof.Watch's own start words and never reach
+// the connection that follows it ("did not accept a connection" in arm 4, the
+// DSN parse and the open in 5b). No guest is needed, so it runs on every box.
+func TestBothPostgresArmsWatchTheirGuestOnTheRunPath(t *testing.T) {
+	var env []string
+	for _, kv := range os.Environ() {
+		if strings.HasPrefix(kv, pgDSNEnv+"=") || strings.HasPrefix(kv, pgDeclaredEnv+"=") {
+			continue
+		}
+		env = append(env, kv)
+	}
+	env = append(env, pgDSNEnv+"=postgres://rumor:unreachable@127.0.0.1:1/rumor?sslmode=disable")
+	for _, arm := range []string{"TestSqliteAndPostgresFindTheSameThroughTheStore",
+		"TestADiagnoseReportOfAStoreBackedRunCarriesNoCredential"} {
+		cmd := exec.Command(os.Args[0], "-test.v", "-test.count=1", "-test.run=^"+arm+"$")
+		cmd.Env = env
+		out, _ := cmd.CombinedOutput()
+		got := string(out)
+		if !strings.Contains(got, "--- FAIL: "+arm) {
+			t.Errorf("%s did not fail against an unreachable guest:\n%s", arm, got)
+		}
+		if !strings.Contains(got, "postgres at 127.0.0.1:1 is not reachable at the start") {
+			t.Errorf("%s did not fail at its watch, so the run path does not reach proof.Watch:\n%s", arm, got)
+		}
+		if strings.Contains(got, "did not accept a connection") {
+			t.Errorf("%s reached the connection before its watch:\n%s", arm, got)
+		}
+		if strings.Contains(got, "unreachable@") {
+			t.Errorf("%s printed the DSN's credential:\n%s", arm, got)
+		}
+	}
+}
+
 func TestArm4IsDeclaredAbsentOnlyWhenSaid(t *testing.T) {
 	const dsn = "postgres://u:Cnry-gate-9@127.0.0.1:1/db"
 	for _, c := range []struct {
