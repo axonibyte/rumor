@@ -3,6 +3,22 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.29 — 2026-12-29
+
+**A shrink and validate print a dead adapter's stderr, redacted** -- rumor#218.
+
+- v0.2.27 gave the walk a dead adapter's last stderr through the store's
+  redaction; a shrink whose adapter dies on re-open, and `rumor validate`, now
+  print it too, through the same redaction.
+- The redaction's text logic moved to a driver-free internal/redact, so
+  validate gains no database driver to use it.
+- toy-adapter's goroutine 1 matcher (v0.2.28) now starts after the dump's own
+  header, so a toy line mentioning goroutine 1 ahead of a dump is not quoted in
+  place of the stack (quill's finding).
+- v0.2.27's dead-adapter cell forces the path it asserts on: it raced rumor's
+  describe write and failed on CI's faster box (run 1204) while the behaviour
+  it tests was correct on both paths.
+
 ## 0.2.28 — 2026-12-29
 
 **A toy that hangs before its address is named by where it hung** -- rumor#217.
