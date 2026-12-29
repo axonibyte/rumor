@@ -3,6 +3,16 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.28 — 2026-12-29
+
+**A toy that hangs before its address is named by where it hung** -- rumor#217.
+
+- When the toy prints no address inside toy-adapter's bound, the adapter
+  SIGQUITs it and quotes its goroutine 1 stack in the error, so a hang names
+  its frame. Goroutine 1 alone, because rumor keeps only the last 2048 bytes of
+  an adapter's stderr and the full dump would push that frame out; the full
+  dump is still forwarded.
+
 ## 0.2.27 — 2026-12-29
 
 **A dead adapter names its exit and its last words, redacted** -- rumor#214.
