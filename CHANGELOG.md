@@ -3,6 +3,22 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.31 — 2026-12-29
+
+**An under-load flake names the product's fault first, and declares only that**
+-- rumor#222.
+
+- The screenshot-pixel cell and the walk-diagnosis cell failed under load on
+  faults the product had already named: a screenshot whose capture said it did
+  not answer within its bound, and a runner fault in one of two compared runs.
+  Each now prints that fault and the box's state first, and declares NOT RUN on
+  that named fault alone; anything else still fails by name.
+- The capture-counting cell decides a missing screenshot the same way.
+- A cell that fails on a runner fault prints the box at that second: the
+  time, the load and the jail's process count.
+- Each declared skip carries a mutant that broadens its condition and one that
+  lets a verdict through, both dying by name.
+
 ## 0.2.30 — 2026-12-29
 
 **The methodology names the reviewer's half of a two-path cell** -- a note,
