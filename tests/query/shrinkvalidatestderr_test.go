@@ -17,6 +17,8 @@ import (
 // store DSN and exits 3, so the shrink's re-open is the launch that dies.
 // Required: the finding still stands, the shrink's could-not line is printed,
 // the adapter's words follow with <dsn>, and the DSN itself appears nowhere.
+// EVERY ASSERTION HERE HOLDS ON BOTH PATHS a dying adapter can take -- EOF or a
+// broken-pipe write (CI run 1204) -- so the dying launch need not be forced.
 func TestAShrinkWhoseAdapterDiesSaysWhyRedacted(t *testing.T) {
 	dir := t.TempDir()
 	count := filepath.Join(dir, "launches")
@@ -57,6 +59,8 @@ func TestAShrinkWhoseAdapterDiesSaysWhyRedacted(t *testing.T) {
 // VALIDATE SAYS WHY A DEAD ADAPTER DIED, REDACTED (rumor#218). validate had the
 // exit and the time from #214 and no tail, because it had no store in reach to
 // redact with; internal/redact gives it the store's redaction without a driver.
+// Path-independent like the cell above: the exit and the tail appear whether
+// the describe write or the read meets the dead adapter first.
 func TestValidateSaysWhyADeadAdapterDiedRedacted(t *testing.T) {
 	project := toyStoreWithAdapter(t,
 		`["/bin/sh", "-c", "echo \"toy-adapter: cannot open the store at $TOY_STORE\" >&2; exit 3"]`)

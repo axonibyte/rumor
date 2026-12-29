@@ -33,8 +33,16 @@ import (
 // THE STORE IS SQLITE, so no server is needed: its DSN is a file path, and the
 // store's redaction replaces the whole DSN with <dsn> whatever its form.
 func TestAnAdapterThatDiesSaysWhyThroughTheStoresRedaction(t *testing.T) {
+	// THE ADAPTER READS A LINE BEFORE IT DIES, which forces the EOF path this
+	// cell asserts on. It first died at once, racing rumor's describe write: CI
+	// run 1204 (8 cpu) took the WRITE path -- "writing describe to the adapter
+	// failed ... broken pipe" -- and failed this cell's "answered nothing"
+	// check, while 30 of 30 local runs here took the EOF path. The exit, the
+	// tail and the redaction were right on both paths; the cell was reporting
+	// on timing. This is the race docs/testing-methodology.md's "A cell two
+	// paths can satisfy" names, and the sibling #214 left unforced.
 	project := toyStoreWithAdapter(t,
-		`["/bin/sh", "-c", "echo \"toy-adapter: cannot open the store at $TOY_STORE\" >&2; exit 3"]`)
+		`["/bin/sh", "-c", "read x; echo \"toy-adapter: cannot open the store at $TOY_STORE\" >&2; exit 3"]`)
 	store := filepath.Join(t.TempDir(), "mirror.db")
 	report := t.TempDir()
 
