@@ -84,7 +84,7 @@ func TestEveryDeclaredSkipGoesThroughTheHelperAndIsCounted(t *testing.T) {
 	//      screenshot, declared ONLY for the capture's own named hang "taking
 	//      the screenshot did not answer within"; any other missing screenshot
 	//      fails (rumor#222, fable rumor/2755, quill's terms /2754).
-	//   7: tests/run/diagnose_test.go -- the walk arm's byte-compare, through
+	//   7: tests/rundiag/diagnose_test.go -- the walk arm's byte-compare, through
 	//      the same comparator as site 1: a counted runner fault in either run
 	//      is NOT COMPARABLE, two clean runs that differ still fail (rumor#222).
 	// Wrong-firing cells: the two diagnosis sites' is
@@ -99,11 +99,11 @@ func TestEveryDeclaredSkipGoesThroughTheHelperAndIsCounted(t *testing.T) {
 	// to the product's words by TestAProvokedScreenshotHangIsTheOneDeclared;
 	// site 7 is a row of TestEachDiagnosisArmRefusesAFaultItsDriverDidNotReturn.
 	want := map[string]int{
-		"tests/run/diagnose_test.go":          2,
-		"tests/run/diagnosereproduce_test.go": 1,
-		"tests/query/postgres_test.go":        1,
-		"tests/query/report_test.go":          1,
-		"internal/browser/capture_test.go":    2,
+		"tests/rundiag/diagnose_test.go":          2,
+		"tests/rundiag/diagnosereproduce_test.go": 1,
+		"tests/query/postgres_test.go":            1,
+		"tests/query/report_test.go":              1,
+		"internal/browser/capture_test.go":        2,
 	}
 	const notRunSites = 7
 	total := 0

@@ -1,4 +1,4 @@
-package run_test
+package rundiag_test
 
 import (
 	"fmt"

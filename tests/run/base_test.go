@@ -94,7 +94,7 @@ func TestTheAdapterReportsTheWorldsAddress(t *testing.T) {
 // fake-adapter` sets no base, and a run against it must still describe, which
 // is the state every adapter in the wild is in today.
 func TestAnAdapterReportingNoBaseIsStillAValidDescribe(t *testing.T) {
-	if _, err := os.Stat("fixtures/walkable"); err != nil {
+	if _, err := os.Stat(fixture); err != nil {
 		t.Skipf("the walkable fixture is not here: %v", err)
 	}
 	sess, err := wire.Open(context.Background(),

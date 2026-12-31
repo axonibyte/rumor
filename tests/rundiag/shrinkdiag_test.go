@@ -1,52 +1,12 @@
-package run_test
+package rundiag_test
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 	"testing"
 
 	"forge.axonibyte.com/axonibyte/rumor/internal/pair"
 )
-
-// theCause is the line the product prints when the run or its shrink could not
-// finish -- the cause the old message left in stderr.
-var theCause = regexp.MustCompile(`(?m)^run: could not (?:shrink|run): .*$`)
-
-// The two bounds every recorded failure hit (coop r11/77). A driver request
-// names its method and path and THE bound; the adapter names its request kind
-// and the bound's length.
-var (
-	driverBound  = regexp.MustCompile(`(POST|GET|DELETE) (/\S*) ran out of (THE [A-Z' ]+?) of (\S+?) `)
-	adapterBound = regexp.MustCompile(`the adapter did not answer the (\w+) request \d+ within (\S+?):`)
-	aSessionID   = regexp.MustCompile(`/session/[0-9a-f]{16,}`)
-)
-
-// boundSite names where a bound was hit, in words a reader recognises as a
-// bound under load rather than as flakiness, or "" when the text names none.
-func boundSite(text string) string {
-	if m := driverBound.FindStringSubmatch(text); m != nil {
-		path := aSessionID.ReplaceAllString(m[2], "/session/{id}")
-		return fmt.Sprintf("A BOUND HIT UNDER LOAD: %s %s ran out of %s of %s", m[1], path, m[3], m[4])
-	}
-	if m := adapterBound.FindStringSubmatch(text); m != nil {
-		return fmt.Sprintf("A BOUND HIT UNDER LOAD: the adapter's %s request ran past its %s bound", m[1], m[2])
-	}
-	return ""
-}
-
-// diagnosis is what leads a failure message: the bound's site and the cause
-// line, each when the run printed one.
-func diagnosis(text string) string {
-	var b strings.Builder
-	if site := boundSite(text); site != "" {
-		b.WriteString(" -- " + site)
-	}
-	if c := theCause.FindString(text); c != "" {
-		b.WriteString("\nCAUSE: " + c)
-	}
-	return b.String()
-}
 
 // shrinkOutcome is the shrink arm's verdict before it reads the reduction, once
 // internal/pair has ruled out a box without a pair: a failure when the run did

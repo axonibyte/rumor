@@ -1,5 +1,5 @@
 // 111's REPORT, AS RULED: A VERB THAT ASKS, NOT A STREAM THAT TELLS.
-package run_test
+package runreport_test
 
 import (
 	"os"
@@ -13,6 +13,7 @@ import (
 	"forge.axonibyte.com/axonibyte/rumor/internal/decl"
 	"forge.axonibyte.com/axonibyte/rumor/internal/platform"
 	"forge.axonibyte.com/axonibyte/rumor/internal/proof"
+	"forge.axonibyte.com/axonibyte/rumor/tests/runkit"
 )
 
 // `rumor report` IS WHERE A READER SEES THE STAGE FACTS, and this file replaces
@@ -603,7 +604,7 @@ func TestTheDocumentedReportsAreTheBinarysReports(t *testing.T) {
 			t.Fatalf("the block after %q holds no output lines", c.marker)
 		}
 
-		cmd := exec.Command(rumorBin, c.args...)
+		cmd := exec.Command(runkit.RumorBin, c.args...)
 		cmd.Dir = filepath.Join("..", "..")
 		out, rerr := cmd.Output()
 		if rerr != nil {
@@ -711,7 +712,7 @@ func TestAPromotedRowsZoneComesFromTheProjectAndNotTheEnvironment(t *testing.T) 
 		{what: "the declared zone", value: "America/Chicago", set: true},
 		{what: "a WRONG zone", value: "UTC", set: true},
 	} {
-		cmd := exec.Command(rumorBin, args...)
+		cmd := exec.Command(runkit.RumorBin, args...)
 		cmd.Env = withoutZone(os.Environ())
 		if env.set {
 			cmd.Env = append(cmd.Env, "TOY_ZONE="+env.value)

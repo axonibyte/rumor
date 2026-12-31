@@ -1,4 +1,4 @@
-package run_test
+package runreport_test
 
 import (
 	"os"
@@ -9,6 +9,7 @@ import (
 
 	"forge.axonibyte.com/axonibyte/rumor/internal/pair"
 	"forge.axonibyte.com/axonibyte/rumor/internal/proof"
+	"forge.axonibyte.com/axonibyte/rumor/tests/runkit"
 )
 
 // plantedTitle is the redaction fixture's secret (R12 d7b, rumor#142): the
@@ -34,7 +35,7 @@ var rawToken = regexp.MustCompile(`token=t[0-9]+|"token":\s*"t[0-9]+"`)
 // every frame. One shrink candidate, as the other diagnosis arms run.
 func redactionToy(t *testing.T) string {
 	t.Helper()
-	dir, err := os.MkdirTemp(suiteDir, "toy-redaction-")
+	dir, err := os.MkdirTemp(runkit.SuiteDir, "toy-redaction-")
 	if err != nil {
 		t.Fatal(err)
 	}

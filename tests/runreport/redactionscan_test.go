@@ -1,4 +1,4 @@
-package run_test
+package runreport_test
 
 import (
 	"bytes"
@@ -13,6 +13,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"forge.axonibyte.com/axonibyte/rumor/tests/runkit"
 )
 
 // inlinePNG is a PNG the report inlines into its page as a data URI
@@ -114,7 +116,7 @@ func scanReport(t *testing.T, dir string, secrets []string) (leaks []string, fil
 // fixture's and is still checked by name.
 func fixturePNG(t *testing.T, name string) []byte {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("fixtures", "redaction", name+".png"))
+	b, err := os.ReadFile(filepath.Join(runkit.FixtureDir, "redaction", name+".png"))
 	if err != nil {
 		t.Fatalf("reading the pinned %s fixture: %v", name, err)
 	}

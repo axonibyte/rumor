@@ -1,4 +1,4 @@
-package run_test
+package runreport_test
 
 import (
 	"os"
@@ -8,6 +8,7 @@ import (
 
 	"forge.axonibyte.com/axonibyte/rumor/internal/pair"
 	"forge.axonibyte.com/axonibyte/rumor/internal/proof"
+	"forge.axonibyte.com/axonibyte/rumor/tests/runkit"
 )
 
 // witnessToy is examples/toy with its browser shrink budget at ONE candidate,
@@ -18,7 +19,7 @@ import (
 // the real budget, which is why this is a copy.
 func witnessToy(t *testing.T) string {
 	t.Helper()
-	dir, err := os.MkdirTemp(suiteDir, "toy-witness-")
+	dir, err := os.MkdirTemp(runkit.SuiteDir, "toy-witness-")
 	if err != nil {
 		t.Fatal(err)
 	}

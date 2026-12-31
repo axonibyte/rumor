@@ -1,7 +1,6 @@
-package run_test
+package runheard_test
 
 import (
-	"os"
 	"reflect"
 	"regexp"
 	"runtime"
@@ -32,49 +31,6 @@ func heardWitnessArmName() string {
 		return full[i+1:]
 	}
 	return full
-}
-
-// promotedRow is one line of a seeds.lock, as the product's own parser reads it.
-type promotedRow struct {
-	seed, profile string
-	steps         int
-	// witness is the row's `witness=` word, EMPTY for a row that promotes a
-	// defect -- which is every row written before the token existed.
-	witness string
-}
-
-// promotedRows reads the toy's seeds.lock through platform.ParseSeedLine.
-//
-// IT IS ONE FUNCTION BECAUSE THE GRAMMAR MUST BE READ ONCE. The replay arm's
-// own comment records that its inline reading was "the fourth copy in the tree"
-// and that a `profile=` token broke it -- loudly there, and quietly in
-// internal/shrink, which read the same line as "that seed is not here". A
-// second arm keying on `witness=` is exactly how a fifth copy arrives, so both
-// callers take their rows from here and the parse stays the product's.
-func promotedRows(t *testing.T, lock string) []promotedRow {
-	t.Helper()
-	raw, err := os.ReadFile(lock)
-	if err != nil {
-		t.Fatalf("reading %s: %v", lock, err)
-	}
-	var rows []promotedRow
-	for _, line := range strings.Split(string(raw), "\n") {
-		parsed, isSeed, perr := platform.ParseSeedLine(line)
-		if !isSeed {
-			continue
-		}
-		if perr != nil {
-			t.Fatalf("%s: %q is not a promoted seed in the format docs/contract.md declares: %v",
-				lock, strings.TrimSpace(line), perr)
-		}
-		if _, cerr := strconv.ParseUint(parsed.Seed, 10, 64); cerr != nil {
-			t.Fatalf("%s: %q is not one non-negative integer per line, which is the format "+
-				"docs/contract.md declares: %v", lock, parsed.Seed, cerr)
-		}
-		rows = append(rows, promotedRow{seed: parsed.Seed, profile: parsed.Profile,
-			steps: parsed.Steps, witness: parsed.Witness})
-	}
-	return rows
 }
 
 // theHeardLine reads a non-stopping finding's own line: the kind, the step it is
@@ -111,7 +67,7 @@ func TestEveryHeardRowIsHeardThroughARealBrowser(t *testing.T) {
 	const lock = "../../examples/toy/seeds.lock"
 	var heard []promotedRow
 	for _, r := range promotedRows(t, lock) {
-		if r.witness == platform.WitnessHeard {
+		if r.Witness == platform.WitnessHeard {
 			heard = append(heard, r)
 		}
 	}
@@ -126,14 +82,14 @@ func TestEveryHeardRowIsHeardThroughARealBrowser(t *testing.T) {
 
 	for _, r := range heard {
 		row := r
-		t.Run("seed"+row.seed, func(t *testing.T) {
+		t.Run("seed"+row.Seed, func(t *testing.T) {
 			steps := 10
-			if row.steps != 0 {
-				steps = row.steps
+			if row.Steps != 0 {
+				steps = row.Steps
 			}
-			args := []string{"run", "../../examples/toy", "--seed", row.seed}
-			if row.profile != "" {
-				args = append(args, "--profile", row.profile)
+			args := []string{"run", "../../examples/toy", "--seed", row.Seed}
+			if row.Profile != "" {
+				args = append(args, "--profile", row.Profile)
 			}
 			args = append(args, "--steps", strconv.Itoa(steps), "--browser-check")
 			out, errb, code := run(t, args...)
@@ -155,7 +111,7 @@ func TestEveryHeardRowIsHeardThroughARealBrowser(t *testing.T) {
 			if len(found) == 0 {
 				t.Fatalf("seed %s is promoted as `witness=%s` and the run reports no page_fault "+
 					"line at all, so the row witnesses nothing through this arm either\n"+
-					"stdout:\n%s", row.seed, platform.WitnessHeard, out)
+					"stdout:\n%s", row.Seed, platform.WitnessHeard, out)
 			}
 			for _, m := range found {
 				kind, step, actor, words := m[1], m[2], m[3], m[4]
@@ -203,7 +159,7 @@ func TestEveryHeardRowIsHeardThroughARealBrowser(t *testing.T) {
 			// printed beside the failure that refutes it is a claim the run just
 			// disproved (ratchet, coop r8/184).
 			proof.Logf(t, "PROOF seed %s heard %d page_fault line(s) through a real browser",
-				row.seed, len(found))
+				row.Seed, len(found))
 		})
 	}
 }

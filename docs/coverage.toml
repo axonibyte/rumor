@@ -473,6 +473,34 @@ path = "tests/run/*.go"
 docs = ["docs/cli.md", "docs/design.md"]
 
 [[entry]]
+# `rumor run`, continued: issue 224 split that package into four test binaries
+# because `go test` gives EACH binary the whole -timeout, and one cell in it
+# took 628.5s of a measured 1355.4s. The SUBJECT did not split -- these are the
+# same arms over the same verb -- so they answer to the same two documents, and
+# a reader looking for the run's coverage reads all four entries as one.
+# runheard is the browser witness for a `witness=heard` promotion; rundiag is
+# the diagnose and shrink family; runreport is the report and redaction family.
+path = "tests/runheard/*.go"
+docs = ["docs/cli.md", "docs/design.md"]
+
+[[entry]]
+path = "tests/rundiag/*.go"
+docs = ["docs/cli.md", "docs/design.md"]
+
+[[entry]]
+path = "tests/runreport/*.go"
+docs = ["docs/cli.md", "docs/design.md"]
+
+[[entry]]
+# What those four suites share: the built binaries, the one fixture path and the
+# fourteen helpers whose callers now sit on both sides of a package boundary. It
+# asserts nothing itself; it answers to the same documents as the arms that take
+# it, because a helper that drifted from them would take every one of them with
+# it.
+path = "tests/runkit/*.go"
+docs = ["docs/cli.md", "docs/design.md"]
+
+[[entry]]
 # The live end-to-end arms of R13's drivers (rook's ruling, coop r13/19):
 # every arm that drives through `rumor drive http`, and each later driver's.
 # cli.md owns the subcommand; contract.md owns the forms it executes.

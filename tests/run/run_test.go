@@ -17,93 +17,8 @@ import (
 
 	"forge.axonibyte.com/axonibyte/rumor/internal/platform"
 	"forge.axonibyte.com/axonibyte/rumor/internal/proof"
+	"forge.axonibyte.com/axonibyte/rumor/tests/runkit"
 )
-
-var rumorBin string
-
-// suiteDir is TestMain's own directory, removed on every exit path.
-var suiteDir string
-
-// TestMain builds rumor once and puts it on PATH, because the FIXTURE's
-// [adapter].command is `rumor fake-adapter` -- what a real project writes. A
-// failed build fails the suite rather than skipping it.
-func TestMain(m *testing.M) {
-	dir, err := os.MkdirTemp("", "rumor-run-bin")
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "TestMain: %v\n", err)
-		os.Exit(1)
-	}
-	// EVERY EXIT PATH CLEANS UP, not just the last one. The `defer` that stood
-	// here never ran: a deferred call does not execute when the goroutine
-	// leaves through os.Exit, so this package left its built binary in /tmp on
-	// every run (issue 88, measured at the R5 gate and again on two boxes).
-	//
-	// AND THE OBVIOUS FIX COVERS ONE EXIT OF THREE. Issue 88 proposes
-	// `code := m.Run(); RemoveAll(dir); os.Exit(code)`, which leaves the two
-	// failure paths below still leaking -- a build that does not compile and a
-	// PATH that cannot be set both exit without cleaning. One closure covers
-	// every exit, including whichever one is added next.
-	die := func(code int) {
-		_ = os.RemoveAll(dir)
-		os.Exit(code)
-	}
-	// AND ANYTHING ELSE THE SUITE MAKES ONCE GOES IN HERE, so the closure above
-	// removes it on every exit too (issue 88's lesson): the gate-only toy copy.
-	suiteDir = dir
-
-	rumorBin = filepath.Join(dir, "rumor")
-	// THE TOY PAIR IS BUILT TOO, because `examples/toy` against
-	// `cmd/toy-adapter` "is the pairing that exercises the toy"
-	// (tests/wire/walk_test.go) and the promoted-seed arm below runs exactly
-	// that pairing through this verb. toy-adapter spawns `toy` itself when
-	// TOY_ADDR is unset, so both have to be on the PATH this TestMain sets --
-	// one missing is a could-not-run that looks like a walk finding nothing.
-	for _, pkg := range []struct{ out, path string }{
-		{"rumor", "./cmd/rumor"},
-		{"toy", "./cmd/toy"},
-		{"toy-adapter", "./cmd/toy-adapter"},
-	} {
-		build := exec.Command("go", "build", "-o", filepath.Join(dir, pkg.out), pkg.path)
-		build.Dir = filepath.Join("..", "..")
-		build.Env = append(os.Environ(), "GOTOOLCHAIN=local")
-		if out, berr := build.CombinedOutput(); berr != nil {
-			fmt.Fprintf(os.Stderr, "TestMain: building %s: %v\n%s\n", pkg.path, berr, out)
-			die(1)
-		}
-	}
-	// THE SUITE DOES NOT CONFIGURE THE SYSTEM'S ZONE, and it did for one
-	// commit. TestMain set TOY_ZONE here so a promoted `dst-*` row would
-	// replay against a toy reading the zone its project declares; fable ruled
-	// at coop rumor/1780 that the zone rides the PROFILE instead -- the engine
-	// sets `[adapter].zone_env` from `[clock].zone` when it opens the adapter,
-	// so a row naming only `profile=` and `steps=` replays the world its own
-	// declarations describe. An operator's environment is no longer part of
-	// whether a promotion reproduces, which is what makes seeds.lock readable
-	// on its own.
-	if err := os.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH")); err != nil {
-		fmt.Fprintf(os.Stderr, "TestMain: %v\n", err)
-		die(1)
-	}
-	die(m.Run())
-}
-
-const fixture = "fixtures/walkable"
-
-func run(t *testing.T, args ...string) (string, string, int) {
-	t.Helper()
-	cmd := exec.Command(rumorBin, args...)
-	var out, errb strings.Builder
-	cmd.Stdout = &out
-	cmd.Stderr = &errb
-	err := cmd.Run()
-	code := 0
-	if ee, ok := err.(*exec.ExitError); ok {
-		code = ee.ExitCode()
-	} else if err != nil {
-		t.Fatalf("running %v: %v", args, err)
-	}
-	return out.String(), errb.String(), code
-}
 
 // THE SEED IS THE FIRST LINE, which is issue 72's first bullet: one integer,
 // printed first on every run, accepted back by --seed.
@@ -311,7 +226,7 @@ func TestTheDocumentedRunIsTheBinarysRun(t *testing.T) {
 	}
 	want := strings.TrimRight(rest[:end], "\n")
 
-	cmd := exec.Command(rumorBin, "run", fixture, "--seed", "42", "--steps", "5")
+	cmd := exec.Command(runkit.RumorBin, "run", fixture, "--seed", "42", "--steps", "5")
 	cmd.Dir = "."
 	out, rerr := cmd.Output()
 	if rerr != nil {
@@ -562,7 +477,7 @@ func TestEveryPromotedToySeedStillFindsItsBug(t *testing.T) {
 	}
 
 	for _, p := range seeds {
-		seed := p.seed
+		seed := p.Seed
 		t.Run("seed"+seed, func(t *testing.T) {
 			// ONE CONSTANT FOR THE LENGTH, because the exit-0 message below
 			// quotes it: two literals saying 10, one inside a sentence about
@@ -579,12 +494,12 @@ func TestEveryPromotedToySeedStillFindsItsBug(t *testing.T) {
 			// document's: a line that says nothing replays at the control's
 			// own invocation, which is what seeds 2 and 40 have always meant.
 			steps := 10
-			if p.steps != 0 {
-				steps = p.steps
+			if p.Steps != 0 {
+				steps = p.Steps
 			}
 			args := []string{"run", "../../examples/toy", "--seed", seed}
-			if p.profile != "" {
-				args = append(args, "--profile", p.profile)
+			if p.Profile != "" {
+				args = append(args, "--profile", p.Profile)
 			}
 			args = append(args, "--steps", strconv.Itoa(steps))
 			first, errb, code := run(t, args...)
@@ -616,13 +531,13 @@ func TestEveryPromotedToySeedStillFindsItsBug(t *testing.T) {
 			// matters: exit 3 is still required of them, their defect comment
 			// still means what it meant, and no committed seed changes meaning
 			// by this arriving.
-			if p.witness == platform.WitnessCleared {
+			if p.Witness == platform.WitnessCleared {
 				if code != 0 {
 					t.Fatalf("exit %d: seed %s is promoted as `witness=%s`, so it must walk "+
 						"CLEAN -- a pending held and then found consistent finds no defect. "+
 						"A non-zero status here means the row no longer witnesses what it "+
 						"says\nstdout:\n%s\nstderr:\n%s",
-						code, seed, p.witness, first, errb)
+						code, seed, p.Witness, first, errb)
 				}
 				// AND THE WITNESS ITSELF, not merely the status. rc 0 alone is
 				// also what a seed that never held a pending prints, so an arm
@@ -633,7 +548,7 @@ func TestEveryPromotedToySeedStillFindsItsBug(t *testing.T) {
 					!strings.Contains(first, "consistent") {
 					t.Fatalf("seed %s exits 0 but its output carries no pending that was "+
 						"re-checked and found consistent, so `witness=%s` is not what this "+
-						"run shows\nstdout:\n%s", seed, p.witness, first)
+						"run shows\nstdout:\n%s", seed, p.Witness, first)
 				}
 				var held int
 				for _, line := range strings.Split(first, "\n") {
@@ -645,7 +560,7 @@ func TestEveryPromotedToySeedStillFindsItsBug(t *testing.T) {
 				if held == 0 {
 					t.Fatalf("seed %s prints no `pending --` line that cleared:\n%s", seed, first)
 				}
-				t.Logf("seed %s witnesses %s: %d pending(s) held and cleared", seed, p.witness, held)
+				t.Logf("seed %s witnesses %s: %d pending(s) held and cleared", seed, p.Witness, held)
 				return
 			}
 
@@ -667,12 +582,12 @@ func TestEveryPromotedToySeedStillFindsItsBug(t *testing.T) {
 			// heardWitnessArmName derives it from the function value, so
 			// deleting or renaming that arm breaks the build rather than
 			// leaving this sentence pointing at nothing.
-			if p.witness == platform.WitnessHeard {
+			if p.Witness == platform.WitnessHeard {
 				t.Logf("seed %s is promoted as `witness=%s`: its finding is a page_fault heard "+
 					"beneath a step through a real browser, and %s is the arm that witnesses "+
 					"it. THIS arm drives no browser, so what it asserts of this row is exit 3 "+
 					"and an honest finding, and no more",
-					seed, p.witness, heardWitnessArmName())
+					seed, p.Witness, runkit.HeardWitnessArm)
 			}
 
 			switch code {
@@ -751,7 +666,7 @@ func TestEveryPromotedToySeedStillFindsItsBug(t *testing.T) {
 			// THE POSITIVE LINE CARRIES THE DENOMINATOR, which is ratchet's own
 			// note in its own words: name it where the check PASSED, not only
 			// in the refusal.
-			profile := p.profile
+			profile := p.Profile
 			if profile == "" {
 				profile = "default"
 			}
