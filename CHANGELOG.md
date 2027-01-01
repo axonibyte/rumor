@@ -3,6 +3,31 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.35 — 2027-01-01
+
+**The carrier of rumor#229, held as captured** -- rumor#229 (rook, coop
+rumor/2983).
+
+- **WHAT #229 IS.** The determinism cell found its two renders of seed 7
+  different twice in 1302 runs beside the full suite (iteration 614 of 651 at
+  5b34db0, coop rumor/2922; iteration 51 of 651 at 845e4bc, rumor/2933). Both
+  times, at try 3 with identical inputs, one run's race fired and the other's
+  did not, so the second needed a try 4 before it FOUND; the requests overlapped
+  both times. That is rumor#146's miss, in a comparison whose render names the
+  finding try (coop rumor/2974).
+- **WHAT HOLDS NOW.** tests/run/fixtures/229 keeps the four renders byte for
+  byte as captured, with each source log's sha256, head and iteration in its
+  README, and tests/run/carrier229_test.go holds them to that shape: each pair
+  differs, and only in try lines before their shared FOUND line. The capture's
+  8-space indent is go test's, stripped exactly and then required to leave
+  `concurrency:`. Each check has its own refusal and an arm that requires it;
+  eight mutants were killed by name.
+- **WHAT IT DOES NOT DO.** It narrows nothing. The cell is unchanged and will
+  still fail on a #146 miss at about the rate it did. Whether to exempt the run
+  of non-firing tries or to take scheduling off the render is cal's word
+  (rumor/2982); this is the positive control either choice is measured against.
+  The fixtures are historical and are not to be refreshed.
+
 ## 0.2.34 — 2027-01-01
 
 **A fan-out that never overlapped is retried, bounded, and nothing else is**
