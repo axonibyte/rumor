@@ -151,15 +151,43 @@ func TestTheRateArmAgainstTheMeasuredPages(t *testing.T) {
 			began := time.Now()
 			var heard []Fault
 			heard = append(heard, step(t, ctx, d, w, session, base, c.page, "")...)
+			// THE LISTENING WINDOW IS NOT THE ELAPSED TIME, and until these two
+			// numbers were printed apart nobody could tell them apart. `began`
+			// is taken BEFORE step, which makes three driver round trips, so
+			// the deadline below is the dwell MINUS whatever step spent: spend
+			// the dwell there and this loop never runs once.
+			//
+			// WHAT THAT COSTS, from rook's suite229 at c806a49 (coop
+			// rumor/3002): //fetchloop read "rate fired=false over a 15s dwell,
+			// want true; heard []" at 29.6s. An empty `heard` after a zero-poll
+			// window is not a rate that failed to fire; it is a case that never
+			// listened. The old log line said 29.6s and could not say which.
+			listenBegan := time.Now()
+			polls := 0
 			for end := began.Add(dwell); time.Now().Before(end) && !hasRate(heard); {
 				time.Sleep(250 * time.Millisecond)
+				polls++
 				more, err := w.Since(ctx)
 				if err != nil {
 					t.Fatal(err)
 				}
 				heard = append(heard, more...)
 			}
-			t.Logf("%s: rate fired=%v after %s", c.page, hasRate(heard), time.Since(began).Round(100*time.Millisecond))
+			listened := time.Since(listenBegan)
+			t.Logf("%s: rate fired=%v after %s, listening %s of a %s dwell over %d poll(s)",
+				c.page, hasRate(heard), time.Since(began).Round(100*time.Millisecond),
+				listened.Round(100*time.Millisecond), dwell, polls)
+			// A CASE THAT NEVER POLLED IS NOT A MEASUREMENT, in either
+			// direction, and this fails before the verdict below reads one off
+			// it. For a page that must fire it would say "did not fire" having
+			// never listened; for a page that must NOT fire it would PASS, on
+			// the same zero window, which is the half nobody would have gone
+			// looking for.
+			if polls == 0 {
+				t.Fatalf("%s: the listening loop never ran -- step spent the whole %s dwell, so "+
+					"`heard` is step's own return and this case measured nothing. Total %s.",
+					c.page, dwell, time.Since(began).Round(100*time.Millisecond))
+			}
 			if hasRate(heard) != c.fires {
 				t.Fatalf("%s: rate fired=%v over a %s dwell, want %v; heard %v", c.page, hasRate(heard), dwell, c.fires, heard)
 			}
