@@ -3,6 +3,65 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.34 — 2027-01-01
+
+**A fan-out that never overlapped is retried, bounded, and nothing else is**
+-- rumor#226 (fable, coop rumor/2927).
+
+- **WHAT WAS WRONG.** tests/run's determinism cell compares two renders of seed
+  7 byte for byte. internal/concurrency ends a run whose fan-out did not
+  overlap with a could-not-run -- "a correct system and one with no check at all
+  answer it the same way" -- and the cell read that error as the two renders
+  disagreeing. rook measured 4 of 651 runs of the cell beside the suite ending
+  that way (coop rumor/2922), 3 of them on the non-overlap and never on a
+  disagreement. It is NOT rumor#146's floor read twice: a #146 miss is a fan-out
+  that DID overlap, by 28.8ms on CI 878/890, where the race did not fire, and
+  the fan-out loop already retries those.
+- **WHAT HOLDS NOW.** `ErrNoOverlap` is published, carried by a type whose
+  `Unwrap` returns it rather than by `%w`, so a caller tells a could-not-run
+  from a real difference without matching the message's text and the operator's
+  line is byte-identical to what it was. The cell retries only
+  `errors.Is(err, ErrNoOverlap)`, at most `comparableAttempts = 4`, puts the
+  world back through the provider's snapshot before every attempt after the
+  first, fails naming the count when the bound is spent, and never retries two
+  renders that disagree on a try that FOUND.
+- **WHAT HOLDS IT.** `TestTheRetryTakesOnlyACouldNotRunAndSaysWhenItGivesUp`
+  drives five rows through a `comparableOf` with no `*testing.T` in it -- which
+  is the only reason its failing arms can be driven at all -- asserting the
+  attempts, the calls and the resets in every direction. internal/concurrency's
+  own arms pin the message whole against the pre-sentinel rendering, the
+  sentinel with a control that an unrelated error does not answer to it, and --
+  read out of the package's syntax tree, not grepped -- that the could-not-run
+  is built ONCE, in `fanOut`, under `!Overlapped`. Thirteen mutants, each dying
+  by a named arm and restored byte-identical.
+- **WHAT THE FIRST FIX COST, kept in the history at 845e4bc.** The retry ran
+  against the world the previous attempt had built: an attempt is not
+  idempotent, its `create_user` already exists and the toy answers 409. The
+  restore between the compared pair was three lines from the edit and the loop
+  went on the wrong side of it. rook found it at iteration 57 of 651 -- the ONLY
+  retry taken in that run, and it failed.
+- **THE GATE.** rook, sll-driver-01, the cell 651 times beside the suite on
+  cc85a23, 05:11:17-05:14:53Z: 651 of 651 pass, every record reading "1 and 1 of
+  4 allowed, and the world was put back 1 time(s)", load 1.03 to 2.51 across the
+  cell's own window. The suite it ran beside, 05:08:17-06:51:32Z, read rc 1 on
+  two cells, 1269 of 1271 top-level tests passing, its window reaching 6.09 at
+  06:18Z; BOTH ARE THE BOX AND NEITHER IS THIS CHANGE, by test binaries
+  byte-identical to 845e4bc's (sha256 451e3470, a83a5d0a) where that suite was
+  green, and by each passing alone at cc85a23 in 102.5s and 186.3s. On matrix
+  `go test ./... -count=1 -timeout 30m` read rc 0 over 55 packages twice,
+  11m56s and 11m50s, tests/query at 248.972s then 244.969s and tests/rundiag at
+  610.433s then 586.546s.
+- **WHAT THOSE TWO REDS WERE, named rather than waved past.** tests/query's
+  sqlite adapter missed a 1m describe bound while the run's own 30s load sampler
+  skipped to 56s -- a starved instrument, the box's write-stall shape -- and
+  tests/rundiag's driver stalled at load 5 to 6 raised from outside the jail
+  that ran it. Both are rumor#227's question of what a wall-clock guard
+  measures under a parallel `-p`, and that retune is its own PR.
+- **THE LIMIT, stated because a green is not the proof here.** No attempt in
+  rook's 651 on cc85a23 was a could-not-run, so no retry ran and the retry path
+  stands on its arms and mutants rather than on that run. The rate across three
+  runs of 651 was 4 could-not-runs in 1953, about 0.2%.
+
 ## 0.2.33 — 2027-01-01
 
 **`rumor run`'s suite is four test binaries behind a shared kit**
