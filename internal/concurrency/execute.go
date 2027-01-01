@@ -1,6 +1,7 @@
 package concurrency
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -10,6 +11,47 @@ import (
 	"forge.axonibyte.com/axonibyte/rumor/internal/shrink"
 	"forge.axonibyte.com/axonibyte/rumor/internal/wire"
 )
+
+// ErrNoOverlap marks the could-not-run below: a fan-out whose requests did not
+// overlap, so the run took the sequential path and reached no check-then-act
+// defect.
+//
+// IT IS A SENTINEL BECAUSE A CALLER HAS TO TELL IT FROM A REAL DIFFERENCE, and
+// the only other way is matching the message's text -- which is a second copy
+// of one fact, and the copy that goes stale first. tests/run's determinism cell
+// needs exactly this distinction: a could-not-run in one of its two attempts is
+// not the two renders disagreeing, and rumor#226 is what conflating them cost.
+//
+// WHAT IT DOES NOT CHANGE: the message, the error's place, or that a run ending
+// this way is over. A caller that does not ask still sees what it saw before.
+var ErrNoOverlap = errors.New("the fan-out did not overlap")
+
+// noOverlap carries ErrNoOverlap beside a message rather than inside it.
+//
+// WHY NOT fmt.Errorf("%w: ...", ErrNoOverlap, ...): %w writes the sentinel's
+// own words into the rendered text, and the sentence in noOverlapError already
+// says "did not overlap" -- so the operator reads the clause twice, under two
+// colons, and every #226 record logged under the old wording stops matching
+// itself verbatim. Unwrap puts the sentinel where errors.Is looks and nowhere
+// else, which is the whole of what the caller needs.
+type noOverlap struct{ error }
+
+// Unwrap is what makes errors.Is(err, ErrNoOverlap) hold. The embedded error
+// comes from a bare fmt.Errorf and has no Unwrap of its own, so this is the
+// only link in the chain and the sentinel is the only thing found through it.
+func (noOverlap) Unwrap() error { return ErrNoOverlap }
+
+// noOverlapError is the could-not-run the non-overlap branch returns.
+//
+// IT IS A FUNCTION SO THE ARM AND THE BRANCH SHARE BYTES. A test that pins this
+// message would otherwise pin a retyped copy, which agrees on the day it is
+// written and drifts from the branch silently after.
+func noOverlapError(parties int, action string) error {
+	return noOverlap{fmt.Errorf("the %d requests of %s did not overlap, so this run "+
+		"exercised the sequential path and a check-then-act defect could not be reached by "+
+		"it: a correct system and one with no check at all answer it the same way",
+		parties, action)}
+}
 
 // world is the sessions, the tokens and the declarations one contention runs
 // against: the host that builds the world and one party per contender.
@@ -320,10 +362,7 @@ func (w *world) fanOut(s schedule.Step) (Try, string, error) {
 	// answer identically. A replay that read it as "did not reproduce" would
 	// mark a real race unstable on the strength of a run that tested nothing.
 	if !Overlapped(atts) {
-		return Try{}, "", fmt.Errorf("the %d requests of %s did not overlap, so this run "+
-			"exercised the sequential path and a check-then-act defect could not be reached by "+
-			"it: a correct system and one with no check at all answer it the same way",
-			len(w.parties), w.sub.Action.Name)
+		return Try{}, "", noOverlapError(len(w.parties), w.sub.Action.Name)
 	}
 	accepted := 0
 	for _, att := range atts {

@@ -259,7 +259,17 @@ func TestEveryProofLineGoesThroughTheHelper(t *testing.T) {
 	// own PROOF line (rumor#214).
 	// 272 -> 274: tests/query/shrinkvalidatestderr_test.go's shrink and validate
 	// cells each log their own PROOF line (rumor#218).
-	const sitesInTrackedTests = 274
+	// 274 -> 278: rumor#226's fix, four PROOF lines in two files.
+	// tests/run/stage_test.go's determinism cell logs the attempts it spent
+	// reaching a comparable pair, and its retry table logs the directions the
+	// retry refuses. internal/concurrency/execute_test.go logs the
+	// could-not-run's rendering and the single place it is built (quill, coop
+	// rumor/2929).
+	// WHY +4 AND NOT +2, which is what the first full run reported: `ls-files`
+	// lists the INDEX, and execute_test.go was untracked when that run read it,
+	// so two of the four were invisible until `git add`. A bump taken from that
+	// first reading would have been red for everyone at the commit.
+	const sitesInTrackedTests = 278
 	if sites != sitesInTrackedTests {
 		t.Errorf("%d call(s) of the helper in tracked test files, want %d: if that is "+
 			"deliberate, move the literal with it; if not, PROOF lines have been lost",

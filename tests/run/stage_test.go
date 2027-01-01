@@ -2,6 +2,8 @@ package run_test
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -235,7 +237,7 @@ func TestTwoRunsOfOneSeedRenderIdentically(t *testing.T) {
 	// port: sessions opened against the first address would be talking to a
 	// world that no longer exists, which is the same reason cmd/rumor's shrink
 	// re-opens its adapter per candidate.
-	attempt := func() string {
+	attempt := func() (string, error) {
 		t.Helper()
 		t.Setenv("TOY_ADDR", at.Addr())
 		open := func() (*wire.Session, error) {
@@ -256,23 +258,180 @@ func TestTwoRunsOfOneSeedRenderIdentically(t *testing.T) {
 		}
 		rep, rerr := concurrency.Run(brep.Bindings, host, open, actors, 7)
 		if rerr != nil {
-			t.Fatalf("Run: %v\n%s", rerr, rep.Render())
+			// THE ERROR IS RETURNED AND NOT FATAL, because one of its kinds is
+			// a could-not-run the caller retries. Judging it here would make
+			// every kind the same thing, which is rumor#226.
+			return rep.Render(), rerr
 		}
 		if len(rep.Findings()) == 0 {
 			t.Fatalf("the attempt found nothing, so an identical pair of renderings would be "+
 				"two copies of a run that tested nothing:\n%s", rep.Render())
 		}
-		return rep.Render()
+		return rep.Render(), nil
 	}
 
-	first := attempt()
+	first, firstTries := comparableAttempt(t, attempt)
 	if err := prov.Restore(ctx, cp); err != nil {
 		t.Fatalf("putting the world back between attempts: %v", err)
 	}
-	second := attempt()
+	second, secondTries := comparableAttempt(t, attempt)
+	// THE RETRIES TAKEN ARE IN THE RECORD, so a green run that needed a second
+	// attempt is told from one that needed none (fable, coop rumor/2927).
+	proof.Logf(t, "PROOF attempts spent reaching a comparable pair: %d and %d of %d allowed",
+		firstTries, secondTries, comparableAttempts)
 	if first != second {
 		t.Errorf("two attempts of seed 7 rendered differently:\n--- first\n%s--- second\n%s",
 			first, second)
 	}
 	proof.Logf(t, "PROOF two attempts of seed 7, byte-identical:\n%s", first)
+}
+
+// comparableAttempts is how many times the determinism cell asks for an
+// attempt before it gives up, and it is a BOUND and not a retry policy.
+//
+// WHY A BOUND EXISTS AT ALL (rumor#226). The contention probe's two requests
+// have to overlap for the run to reach a check-then-act defect at all, and
+// internal/concurrency calls a fan-out that did not overlap a could-not-run:
+// "a correct system and one with no check at all answer it the same way". Two
+// attempts are compared here, so a could-not-run in either one leaves nothing
+// to compare -- which is not the two renders disagreeing. Measured by rook at
+// coop rumor/2922: 4 of 651 runs of this cell beside the suite ended that way,
+// 3 of them on the non-overlap and never on a disagreement.
+//
+// WHY IT IS FOUR AND NOT UNBOUNDED, which is the half that keeps this from
+// being a weakening: a probe that cannot overlap at all is a real defect, and
+// an unbounded retry would wait for it forever and call the wait green. Four
+// attempts of a thing that missed 3 times in 651 is a bound a working probe
+// never reaches and a broken one spends at once. A spent bound FAILS, with the
+// count in the message.
+//
+// WHAT IS NEVER RETRIED: two renders that disagree on a try that FOUND. That
+// is the defect this cell exists to catch and it fails on its first instance
+// (fable, coop rumor/2927).
+const comparableAttempts = 4
+
+// comparableAttempt asks for an attempt until one comes back comparable,
+// retrying ONLY the could-not-run internal/concurrency marks with
+// ErrNoOverlap, and returns the render with the number of attempts it took.
+//
+// ANY OTHER ERROR FAILS HERE AND IS NOT RETRIED: a faulted session, a refused
+// project and a bad address are not "ask again" conditions, and a retry over
+// them would turn a broken world into a slow green.
+func comparableAttempt(t *testing.T, attempt func() (string, error)) (string, int) {
+	t.Helper()
+	render, tries, err := comparableOf(attempt, comparableAttempts)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, render)
+	}
+	return render, tries
+}
+
+// comparableOf is that decision with no *testing.T in it, which is the only
+// reason its failing arms can be tested at all: a helper that calls t.Fatalf
+// can be driven once, in the direction that passes. The bound is a parameter
+// so a test can spend it without spending comparableAttempts.
+func comparableOf(attempt func() (string, error), bound int) (string, int, error) {
+	for n := 1; n <= bound; n++ {
+		render, err := attempt()
+		switch {
+		case err == nil:
+			return render, n, nil
+		case errors.Is(err, concurrency.ErrNoOverlap):
+			continue
+		default:
+			return render, n, fmt.Errorf("attempt %d of %d did not run and is not a "+
+				"could-not-run: %w", n, bound, err)
+		}
+	}
+	return "", bound, fmt.Errorf("all %d attempts ended in a fan-out that never overlapped, so "+
+		"the probe did not contend once: that is the probe failing to reach the race, not the "+
+		"race being absent", bound)
+}
+
+// TestTheRetryTakesOnlyACouldNotRunAndSaysWhenItGivesUp drives every arm of
+// comparableOf, including the two that only fire when something is wrong.
+//
+// THE POINT OF THE TABLE IS THE DIRECTIONS THAT FAIL. A retry is a thing that
+// turns red into green, so the arms worth having are the ones proving which
+// reds it will NOT turn: a faulted session is not retried, and a bound spent
+// on non-overlap is a failure and not a pass. An arm proving only that a good
+// attempt succeeds would pass against a helper that retried everything for
+// ever, which is the defect rumor#226's fix could most easily become.
+func TestTheRetryTakesOnlyACouldNotRunAndSaysWhenItGivesUp(t *testing.T) {
+	// THE FIXTURE CARRIES THE SENTINEL, NOT PRODUCTION'S WORDING. What this
+	// cell's helper asks is errors.Is(err, concurrency.ErrNoOverlap) and
+	// nothing else, so the fixture only has to answer that question; the
+	// branch that really builds the could-not-run renders different text (no
+	// %w prefix) and is pinned where it lives, by
+	// TestTheNonOverlapBranchIsTheOnlyPlaceTheCouldNotRunIsBuilt and
+	// TestTheCouldNotRunCarriesTheSentinelAndNotItsWords in
+	// internal/concurrency. Those two are what stop this fixture from being a
+	// copy of production that agrees today and drifts after.
+	noOverlap := fmt.Errorf("%w: the 2 requests of join_event did not overlap", concurrency.ErrNoOverlap)
+	faulted := errors.New("session 1 faulted, so the fan-out never reached the system")
+
+	for _, c := range []struct {
+		name      string
+		outcomes  []error
+		bound     int
+		wantTries int
+		wantErr   string
+	}{
+		{
+			name:      "a first attempt that runs is the only attempt",
+			outcomes:  []error{nil},
+			bound:     4,
+			wantTries: 1,
+		},
+		{
+			name:      "a could-not-run is retried and the attempt count says so",
+			outcomes:  []error{noOverlap, noOverlap, nil},
+			bound:     4,
+			wantTries: 3,
+		},
+		{
+			name:      "a bound spent on non-overlap FAILS and counts the attempts",
+			outcomes:  []error{noOverlap, noOverlap},
+			bound:     2,
+			wantTries: 2,
+			wantErr:   "all 2 attempts ended in a fan-out that never overlapped",
+		},
+		{
+			name:      "any other error is NOT retried",
+			outcomes:  []error{faulted, nil},
+			bound:     4,
+			wantTries: 1,
+			wantErr:   "attempt 1 of 4 did not run and is not a could-not-run",
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			calls := 0
+			attempt := func() (string, error) {
+				defer func() { calls++ }()
+				if calls < len(c.outcomes) {
+					return "render", c.outcomes[calls]
+				}
+				return "render", errors.New("the helper asked for more attempts than the case offers")
+			}
+			_, tries, err := comparableOf(attempt, c.bound)
+			if tries != c.wantTries {
+				t.Errorf("took %d attempt(s), want %d; the helper asked %d time(s)",
+					tries, c.wantTries, calls)
+			}
+			if calls != c.wantTries {
+				t.Errorf("the helper called attempt %d time(s) for %d counted: a count that is "+
+					"not the number of calls is not a record of anything", calls, tries)
+			}
+			switch {
+			case c.wantErr == "" && err != nil:
+				t.Fatalf("wanted a comparable attempt, got: %v", err)
+			case c.wantErr != "" && err == nil:
+				t.Fatalf("wanted a failure naming %q, got none", c.wantErr)
+			case c.wantErr != "" && !strings.Contains(err.Error(), c.wantErr):
+				t.Fatalf("failure does not name %q: %v", c.wantErr, err)
+			}
+		})
+	}
+	proof.Logf(t, "PROOF the retry takes a could-not-run, refuses every other error, and fails "+
+		"with its count when the bound is spent")
 }
