@@ -269,7 +269,11 @@ func TestEveryProofLineGoesThroughTheHelper(t *testing.T) {
 	// lists the INDEX, and execute_test.go was untracked when that run read it,
 	// so two of the four were invisible until `git add`. A bump taken from that
 	// first reading would have been red for everyone at the commit.
-	const sitesInTrackedTests = 278
+	// 278 -> 281: rumor#229's fixture arms, three PROOF lines in one new file,
+	// tests/run/carrier229_test.go: the captured pairs' shape, and the capture
+	// guard's and the confinement's refusals each logging what they refused.
+	// Found by this arm on the full run, not moved with the file -- again.
+	const sitesInTrackedTests = 281
 	if sites != sitesInTrackedTests {
 		t.Errorf("%d call(s) of the helper in tracked test files, want %d: if that is "+
 			"deliberate, move the literal with it; if not, PROOF lines have been lost",

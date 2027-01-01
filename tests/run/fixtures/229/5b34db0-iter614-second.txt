@@ -1,0 +1,7 @@
+        concurrency: join_event -- setup create_user (per actor), create_event; fan-out of 2, issued 1 then 0
+        concurrency:   try 1 -- create_event.capacity=1 create_event.visible_to=[admin]; room for 1 of 2 request(s), 0 accepted over 0 held, the system holds 0 against a limit of 1
+        concurrency:     NOT CONTENDED -- join_event accepted none of 2 request(s): the system was never asked to choose between them, so its limit was not exercised
+        concurrency:   try 2 -- create_event.capacity=1 create_event.visible_to=[admin member]; room for 1 of 2 request(s), 0 accepted over 0 held, the system holds 0 against a limit of 1
+        concurrency:     NOT CONTENDED -- join_event accepted none of 2 request(s): the system was never asked to choose between them, so its limit was not exercised
+        concurrency:   try 3 -- create_event.capacity=1 create_event.visible_to=[admin member guest]; room for 1 of 2 request(s), 2 accepted over 0 held, the system holds 2 against a limit of 1
+        concurrency:   FOUND join_event left the system holding 2 against its own limit of 1: 1 more than it allows, after 2 request(s) were answered acceptance over 0 already held. The check it makes and the insert it does are not one step
