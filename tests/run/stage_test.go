@@ -270,11 +270,21 @@ func TestTwoRunsOfOneSeedRenderIdentically(t *testing.T) {
 		return rep.Render(), nil
 	}
 
-	first, firstTries := comparableAttempt(t, attempt)
-	if err := prov.Restore(ctx, cp); err != nil {
+	// THE WORLD IS PUT BACK BEFORE EVERY RE-RUN OF THE ATTEMPT, AND THERE ARE
+	// TWO KINDS OF RE-RUN: the second of the pair being compared, and a retry
+	// after a could-not-run. Both need it for the same reason -- an attempt is
+	// NOT idempotent, its setup's create_user already exists the second time
+	// and the toy answers 409 -- so it is one function named once, rather than
+	// a call beside the pair and a missing one inside the retry. That missing
+	// call was rumor#226's first fix: rook measured it as the ONLY retry taken
+	// in 651 runs, and it failed, at iteration 57 (coop rumor/2933).
+	reset := func() error { return prov.Restore(ctx, cp) }
+
+	first, firstTries := comparableAttempt(t, attempt, reset)
+	if err := reset(); err != nil {
 		t.Fatalf("putting the world back between attempts: %v", err)
 	}
-	second, secondTries := comparableAttempt(t, attempt)
+	second, secondTries := comparableAttempt(t, attempt, reset)
 	// THE RETRIES TAKEN ARE IN THE RECORD, so a green run that needed a second
 	// attempt is told from one that needed none (fable, coop rumor/2927).
 	proof.Logf(t, "PROOF attempts spent reaching a comparable pair: %d and %d of %d allowed",
@@ -317,9 +327,9 @@ const comparableAttempts = 4
 // ANY OTHER ERROR FAILS HERE AND IS NOT RETRIED: a faulted session, a refused
 // project and a bad address are not "ask again" conditions, and a retry over
 // them would turn a broken world into a slow green.
-func comparableAttempt(t *testing.T, attempt func() (string, error)) (string, int) {
+func comparableAttempt(t *testing.T, attempt func() (string, error), reset func() error) (string, int) {
 	t.Helper()
-	render, tries, err := comparableOf(attempt, comparableAttempts)
+	render, tries, err := comparableOf(attempt, reset, comparableAttempts)
 	if err != nil {
 		t.Fatalf("%v\n%s", err, render)
 	}
@@ -330,8 +340,21 @@ func comparableAttempt(t *testing.T, attempt func() (string, error)) (string, in
 // reason its failing arms can be tested at all: a helper that calls t.Fatalf
 // can be driven once, in the direction that passes. The bound is a parameter
 // so a test can spend it without spending comparableAttempts.
-func comparableOf(attempt func() (string, error), bound int) (string, int, error) {
+func comparableOf(attempt func() (string, error), reset func() error, bound int) (string, int, error) {
 	for n := 1; n <= bound; n++ {
+		// BEFORE EVERY ATTEMPT AFTER THE FIRST, AND NEVER AFTER THE LAST. The
+		// attempt is not idempotent: re-running it over the world the previous
+		// attempt built makes its setup collide, which arrives as a refusal
+		// that is not a could-not-run and ends the cell by the arm below. A
+		// reset that fails is reported AS a reset failure, naming the attempt
+		// it could not start, because "could not put the world back" and "the
+		// attempt did not run" send a reader to different places.
+		if n > 1 {
+			if rerr := reset(); rerr != nil {
+				return "", n, fmt.Errorf("putting the world back before attempt %d of %d: %w",
+					n, bound, rerr)
+			}
+		}
 		render, err := attempt()
 		switch {
 		case err == nil:
@@ -370,11 +393,17 @@ func TestTheRetryTakesOnlyACouldNotRunAndSaysWhenItGivesUp(t *testing.T) {
 	noOverlap := fmt.Errorf("%w: the 2 requests of join_event did not overlap", concurrency.ErrNoOverlap)
 	faulted := errors.New("session 1 faulted, so the fan-out never reached the system")
 
+	// wantCalls IS SEPARATE FROM wantTries because a reset that fails stops an
+	// attempt from being made at all: the cell is ON attempt n and the world
+	// was never handed to it. Deriving one from the other would make the row
+	// below unwritable.
 	for _, c := range []struct {
 		name      string
 		outcomes  []error
+		resetErr  error
 		bound     int
 		wantTries int
+		wantCalls int
 		wantErr   string
 	}{
 		{
@@ -382,18 +411,21 @@ func TestTheRetryTakesOnlyACouldNotRunAndSaysWhenItGivesUp(t *testing.T) {
 			outcomes:  []error{nil},
 			bound:     4,
 			wantTries: 1,
+			wantCalls: 1,
 		},
 		{
 			name:      "a could-not-run is retried and the attempt count says so",
 			outcomes:  []error{noOverlap, noOverlap, nil},
 			bound:     4,
 			wantTries: 3,
+			wantCalls: 3,
 		},
 		{
 			name:      "a bound spent on non-overlap FAILS and counts the attempts",
 			outcomes:  []error{noOverlap, noOverlap},
 			bound:     2,
 			wantTries: 2,
+			wantCalls: 2,
 			wantErr:   "all 2 attempts ended in a fan-out that never overlapped",
 		},
 		{
@@ -401,7 +433,22 @@ func TestTheRetryTakesOnlyACouldNotRunAndSaysWhenItGivesUp(t *testing.T) {
 			outcomes:  []error{faulted, nil},
 			bound:     4,
 			wantTries: 1,
+			wantCalls: 1,
 			wantErr:   "attempt 1 of 4 did not run and is not a could-not-run",
+		},
+		{
+			// THE ROW rumor#226's FIRST FIX HAD NO ARM FOR. Without the reset
+			// the retried attempt ran against the previous attempt's world and
+			// its setup collided; with it, a reset that CANNOT put the world
+			// back must say so as itself, and must not be read as the attempt
+			// failing. One call, two tries: the second attempt never happened.
+			name:      "a reset that cannot put the world back is reported as itself",
+			outcomes:  []error{noOverlap, nil},
+			resetErr:  errors.New("restoring the snapshot: no space left on device"),
+			bound:     4,
+			wantTries: 2,
+			wantCalls: 1,
+			wantErr:   "putting the world back before attempt 2 of 4: restoring the snapshot",
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -413,14 +460,28 @@ func TestTheRetryTakesOnlyACouldNotRunAndSaysWhenItGivesUp(t *testing.T) {
 				}
 				return "render", errors.New("the helper asked for more attempts than the case offers")
 			}
-			_, tries, err := comparableOf(attempt, c.bound)
+			resets := 0
+			reset := func() error {
+				resets++
+				return c.resetErr
+			}
+			_, tries, err := comparableOf(attempt, reset, c.bound)
 			if tries != c.wantTries {
 				t.Errorf("took %d attempt(s), want %d; the helper asked %d time(s)",
 					tries, c.wantTries, calls)
 			}
-			if calls != c.wantTries {
-				t.Errorf("the helper called attempt %d time(s) for %d counted: a count that is "+
-					"not the number of calls is not a record of anything", calls, tries)
+			if calls != c.wantCalls {
+				t.Errorf("the helper called attempt %d time(s), want %d: a count that is "+
+					"not the number of calls is not a record of anything", calls, c.wantCalls)
+			}
+			// THE WORLD IS PUT BACK BEFORE EVERY ATTEMPT AFTER THE FIRST AND
+			// NEVER AFTER THE LAST, so the resets are one fewer than the
+			// attempts reached -- in every direction, including the rows where
+			// the retry is refused and the row where the reset itself fails.
+			if want := c.wantTries - 1; resets != want {
+				t.Errorf("the world was put back %d time(s) for %d attempt(s), want %d: a retry "+
+					"over the previous attempt's world is what rumor#226's first fix shipped",
+					resets, tries, want)
 			}
 			switch {
 			case c.wantErr == "" && err != nil:
@@ -432,6 +493,7 @@ func TestTheRetryTakesOnlyACouldNotRunAndSaysWhenItGivesUp(t *testing.T) {
 			}
 		})
 	}
-	proof.Logf(t, "PROOF the retry takes a could-not-run, refuses every other error, and fails "+
-		"with its count when the bound is spent")
+	proof.Logf(t, "PROOF the retry takes a could-not-run, refuses every other error, fails with "+
+		"its count when the bound is spent, puts the world back before every attempt after the "+
+		"first, and reports a reset it could not make as itself")
 }
