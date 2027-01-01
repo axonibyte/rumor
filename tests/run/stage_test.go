@@ -278,7 +278,17 @@ func TestTwoRunsOfOneSeedRenderIdentically(t *testing.T) {
 	// a call beside the pair and a missing one inside the retry. That missing
 	// call was rumor#226's first fix: rook measured it as the ONLY retry taken
 	// in 651 runs, and it failed, at iteration 57 (coop rumor/2933).
-	reset := func() error { return prov.Restore(ctx, cp) }
+	// AND IT COUNTS ITSELF, so the record carries the resets as a MEASURED
+	// number rather than one a reader derives. fable asked rook to read "the
+	// retry counts and resets" off the record (coop rumor/2937); resets happen
+	// to be one fewer than the attempts of each half plus the one between them,
+	// but a derived figure read as a measured one is the mistake this project
+	// keeps finding, so the counter sits on the calls themselves.
+	resets := 0
+	reset := func() error {
+		resets++
+		return prov.Restore(ctx, cp)
+	}
 
 	first, firstTries := comparableAttempt(t, attempt, reset)
 	if err := reset(); err != nil {
@@ -287,8 +297,9 @@ func TestTwoRunsOfOneSeedRenderIdentically(t *testing.T) {
 	second, secondTries := comparableAttempt(t, attempt, reset)
 	// THE RETRIES TAKEN ARE IN THE RECORD, so a green run that needed a second
 	// attempt is told from one that needed none (fable, coop rumor/2927).
-	proof.Logf(t, "PROOF attempts spent reaching a comparable pair: %d and %d of %d allowed",
-		firstTries, secondTries, comparableAttempts)
+	proof.Logf(t, "PROOF attempts spent reaching a comparable pair: %d and %d of %d allowed, "+
+		"and the world was put back %d time(s)", firstTries, secondTries, comparableAttempts,
+		resets)
 	if first != second {
 		t.Errorf("two attempts of seed 7 rendered differently:\n--- first\n%s--- second\n%s",
 			first, second)
