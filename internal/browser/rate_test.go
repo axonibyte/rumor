@@ -151,20 +151,21 @@ func TestTheRateArmAgainstTheMeasuredPages(t *testing.T) {
 			began := time.Now()
 			var heard []Fault
 			heard = append(heard, step(t, ctx, d, w, session, base, c.page, "")...)
-			// THE LISTENING WINDOW IS NOT THE ELAPSED TIME, and until these two
-			// numbers were printed apart nobody could tell them apart. `began`
-			// is taken BEFORE step, which makes three driver round trips, so
-			// the deadline below is the dwell MINUS whatever step spent: spend
-			// the dwell there and this loop never runs once.
+			// THE DWELL IS THE LISTENING WINDOW, AND IT STARTS HERE, after
+			// step. It used to start at `began`, before step's three driver
+			// round trips, which made the deadline the dwell MINUS whatever
+			// step spent -- so a slow step shortened the listening, and a step
+			// past the dwell removed it entirely.
 			//
-			// WHAT THAT COSTS, from rook's suite229 at c806a49 (coop
-			// rumor/3002): //fetchloop read "rate fired=false over a 15s dwell,
-			// want true; heard []" at 29.6s. An empty `heard` after a zero-poll
-			// window is not a rate that failed to fire; it is a case that never
-			// listened. The old log line said 29.6s and could not say which.
+			// MEASURED, NOT ARGUED (rook, coop rumor/3017): beside a -p 1 suite
+			// on a 4-CPU box, three of five runs read "listening 0s of a 15s
+			// dwell over 0 poll(s)" on //burst. //burst wants fires=false, and a
+			// window of no length answers false, so all three PASSED before the
+			// arm below existed. The elapsed total could not tell that from a
+			// page that was watched and stayed quiet.
 			listenBegan := time.Now()
 			polls := 0
-			for end := began.Add(dwell); time.Now().Before(end) && !hasRate(heard); {
+			for end := listenBegan.Add(dwell); time.Now().Before(end) && !hasRate(heard); {
 				time.Sleep(250 * time.Millisecond)
 				polls++
 				more, err := w.Since(ctx)
@@ -183,9 +184,16 @@ func TestTheRateArmAgainstTheMeasuredPages(t *testing.T) {
 			// never listened; for a page that must NOT fire it would PASS, on
 			// the same zero window, which is the half nobody would have gone
 			// looking for.
+			//
+			// THE CLOCK ABOVE NOW MAKES THIS UNREACHABLE, and it stays: the
+			// deadline is computed from listenBegan, so the loop cannot be past
+			// it on entry. That is the point -- the arm is what fails if the
+			// deadline is ever put back on `began`, and a guard whose condition
+			// the code no longer produces is exactly the guard worth keeping.
 			if polls == 0 {
-				t.Fatalf("%s: the listening loop never ran -- step spent the whole %s dwell, so "+
-					"`heard` is step's own return and this case measured nothing. Total %s.",
+				t.Fatalf("%s: the listening loop never ran over a %s dwell measured from after "+
+					"step, which should be impossible: the deadline is computed from the same "+
+					"instant the loop begins. Total %s.",
 					c.page, dwell, time.Since(began).Round(100*time.Millisecond))
 			}
 			if hasRate(heard) != c.fires {
