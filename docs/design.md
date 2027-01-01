@@ -2853,6 +2853,32 @@ that removed a step the setup needed is supposed to fail that way. Returning an
 error for both aborted the whole reduction on its first kind-removal probe; the
 refusal travels separately now and the reason is kept either way.
 
+**AND A FAN-OUT THAT NEVER OVERLAPPED IS A THIRD READING OF THE SAME KIND OF
+ERROR.** A contention whose requests did not overlap took the sequential path,
+where a correct system and one with no check at all answer identically, so the
+stage calls it a could-not-run and the run ends there. To `rumor run` that is
+the whole story. To a caller that runs the stage TWICE and compares the two
+renderings — tests/run's determinism cell — it is not: a could-not-run in one
+attempt leaves nothing to compare, which is not the two renderings disagreeing,
+and reading one as the other reported a run that tested nothing as a
+determinism defect (rumor#226). So that error carries
+`concurrency.ErrNoOverlap`, found through `errors.Is` rather than by matching
+the message's text, and the sentinel is carried by a type whose `Unwrap`
+returns it so the operator's line is byte-identical to what it was. The cell
+retries only that error, at most four times, putting the world back through the
+provider's snapshot before every re-run; a spent bound FAILS with its count,
+and two renderings that disagree on a try that found are never retried at all.
+
+**RETRYING IT LOWER, INSIDE THE STAGE, IS NOT AVAILABLE**, for the same reason
+the refusal above travels separately rather than looping. A fan-out that went
+sequential may already have had its first request ACCEPTED, so the world is
+mutated by the attempt that failed to contend, and an attempt is not
+idempotent: its setup re-creates what exists and the system answers 409. Only a
+caller holding a checkpoint can put the world back, which is why the bound and
+the retry sit in the cell and not in `fanOut`. The first fix shipped that
+retry without the restore and rook found it at iteration 57 of 651 -- the only
+retry the run took, and it failed.
+
 **AND THE THRESHOLD IS A MAJORITY OF MORE THAN ONE PROBE, chosen from the two
 ways the gate can be wrong rather than from a measured rate.** A reproduction
 rate measured at one load is not a rate: the same fan-out's overlap read
