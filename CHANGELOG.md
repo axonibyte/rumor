@@ -3,6 +3,34 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.33 — 2027-01-01
+
+**`rumor run`'s suite is four test binaries behind a shared kit**
+-- rumor#224 (quill, coop rumor/2803).
+
+- **WHAT WAS WRONG.** tests/run was ONE external test package of 31 files and
+  102 tests, and `go test` gives EACH binary the whole `-timeout 30m`. One cell,
+  TestEveryHeardRowIsHeardThroughARealBrowser, took 628.5s of the package's
+  measured 1355.4s on matrix and 754.6s of rook's worst 4-CPU run, so the
+  package spent one budget on everything and a slow box turned the whole suite
+  into a single timeout panic -- naming whichever cell was RUNNING, never the
+  one that spent the budget.
+- **WHAT HOLDS NOW.** Four packages take four budgets and run in parallel under
+  `-p`: tests/run (15 files, the verb), tests/rundiag (9, diagnose and shrink),
+  tests/runheard (1, the browser witness for a `witness=heard` row) and
+  tests/runreport (5, report and redaction). tests/runkit holds the fourteen
+  members whose callers sit on both sides of a boundary, named by the compiler
+  one cut at a time; each suite aliases them to the names its cells already
+  used, so no assertion changed.
+- **WHAT HOLDS IT.** `runkit.Main` refuses any suite spending more than
+  `runkit.HalfTheBudget`, half of CI's per-binary `-timeout 30m`, so a package
+  outgrowing its budget is a named failure at 15m rather than a panic at 30m.
+  What that reads is wall clock, which under a parallel `-p` includes waiting
+  for a sibling's browsers; rumor#227 carries that and a retune is its own PR.
+- **THE GATE.** Three runheard-alone runs on 4 CPUs, sll-driver-01, nice 15, at
+  9309804: 733.951s, 647.097s and 640.793s, the worst 166s inside 900. CI run
+  1224 read 619.187s as a fourth figure on a fourth box.
+
 ## 0.2.32 — 2026-12-29
 
 **The toys' fan-out count carries its measured reason, and a cell checks it**
