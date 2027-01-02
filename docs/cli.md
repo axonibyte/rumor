@@ -767,20 +767,39 @@ the project wrote. A project that declares no `[refusal].message` is told so and
 the stage does not run, because the clauses that read a refusal's text would
 otherwise be grounded in a key nobody declared.
 
+On stdout, the verdict and nothing that varies between two runs of one seed:
+
+```
+concurrency: join_event -- setup create_user (per actor), create_event; fan-out of 2, issued 1 then 0
+concurrency:   FOUND join_event left the system holding 2 against its own limit of 1: 1 more than it allows, after 2 request(s) were answered acceptance over 0 already held. The check it makes and the insert it does are not one step
+```
+
+And on stderr, beside it, every try under the same header:
+
 ```
 concurrency: join_event -- setup create_user (per actor), create_event; fan-out of 2, issued 1 then 0
 concurrency:   try 1 -- create_event.capacity=1 create_event.visible_to=[admin]; room for 1 of 2 request(s), 0 accepted over 0 held, the system holds 0 against a limit of 1
 concurrency:     NOT CONTENDED -- join_event accepted none of 2 request(s): the system was never asked to choose between them, so its limit was not exercised
 concurrency:   try 3 -- create_event.capacity=1 create_event.visible_to=[admin member guest]; room for 1 of 2 request(s), 2 accepted over 0 held, the system holds 2 against a limit of 1
-concurrency:   FOUND join_event left the system holding 2 against its own limit of 1: 1 more than it allows, after 2 request(s) were answered acceptance over 0 already held. The check it makes and the insert it does are not one step
 ```
 
 The try lines are the worlds the stage BUILT, in the order it built them: a
 drawn setup argument is swept one declared value at a time until the overfill
 clause can be answered, because a world where nothing can be accepted reports
 "no overfill" exactly as a correct system does. A try the clause cannot judge
-says so in those words rather than passing. The prefixes above are held by an
-arm in `tests/run`; the figures are one run's own.
+says so in those words rather than passing. The prefixes above are held by arms
+in `tests/run`; the figures are one run's own.
+
+**The tries are beside the verdict and not on it** (#229). Which try an
+intermittent race fires at is luck — one overlapping fan-out does not always
+fire it, which is why the count below exists — so two runs of one seed can
+find the same overfill at try 3 and at try 4. stdout is what every recorded
+digest hashes, and a try number there made that comparison measure the race's
+luck; it failed twice in 1302 runs on exactly that. The surface keeps the
+header, a disagreement if there is one, and one verdict line: `FOUND`,
+`no overfill in N answerable fan-out(s)`, or, when no fan-out could be judged,
+`NO ANSWER in N try(s)`, so that "could not ask" is never read as "asked and
+found nothing".
 
 **A finding ends the sweep and an absence does not.** One overfill is a witness
 and needs no second; "no overfill" is an absence, so the stage contends every

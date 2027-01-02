@@ -2717,6 +2717,19 @@ be a test hook standing in for the production path, which cmd/toy refuses by
 its own standing decision, and the count is a fact about the system the project
 knows and the stage cannot derive. examples/toy declares 5.
 
+**MORE LOOKS MEAN THE TRY THAT FINDS IT IS LUCK, SO NO TRY IS ON THE SURFACE**
+(#229). Once an answerable world is contended again, which fan-out the race
+fires in differs between two runs of one seed: twice in 1302 runs beside the
+suite one run found the overfill at try 3 and the other at try 4, every other
+byte equal, and D1 compared the two as a defect. It was #146's miss at #146's
+rate. So the stdout every digest hashes carries what two runs of one seed agree
+on, the header, a disagreement, and one verdict line (`FOUND`, the absence
+with its count, or `NO ANSWER` when nothing could be judged), and every try
+with its NOT CONTENDED reason goes to stderr beside it, whole. The count stays
+on the surface: it is the number of fan-outs an absence rests on, fixed by the
+declaration for a system that never fires, and it is what separates a weak
+absence from a strong one.
+
 **WHAT WAS ALREADY TAKEN IS READ BACK, NOT ASSUMED.** The stage builds each
 try's world itself, so it could have passed zero; instead it reads the held
 quantity through the declared query BEFORE releasing the barrier and again

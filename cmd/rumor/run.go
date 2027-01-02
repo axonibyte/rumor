@@ -1424,6 +1424,11 @@ func concurrencyStage(ctx context.Context, dir string, prep platform.Report,
 		_, _ = fmt.Fprintf(stderr, "run: writing the contention: %v\n", werr)
 		return 2
 	}
+	// THE TRIES ON STDERR, BESIDE THE VERDICT (#229). Which try an intermittent
+	// race fires at differs between two runs of one seed, so a try count on
+	// stdout made D1 compare the race's luck; every try and every NOT
+	// CONTENDED reason is still printed, whole, here.
+	_, _ = io.WriteString(stderr, rep.Detail())
 	// AND THE MEASURED HALF ON STDERR, NEVER BESIDE THE VERDICT. An overlap is
 	// a duration, and two attempts of one seed gave 360.257µs and 34.835828ms
 	// for the same fan-out; D1 requires those two attempts to be

@@ -364,3 +364,97 @@ func TestAnAbsenceIsContendedAgainUpToTheDeclaredCount(t *testing.T) {
 	}
 	proof.Logf(t, "PROOF fan_outs=1 misses a third-pair race; fan_outs=3 finds it; vacuous worlds are not repeated")
 }
+
+// THE SURFACE IS THE VERDICT, AND EVERY TRY IS BESIDE IT (#229). Render is the
+// stream D1 hashes, so it must hold only what two runs of one seed agree on:
+// the header, a disagreement, and exactly ONE verdict line -- FOUND, "no
+// overfill in N answerable fan-out(s)", or NO ANSWER when nothing could be
+// judged. Which try the race fired at is #146's intermittency and differs
+// between two runs of one seed, so every try's line, and every NOT CONTENDED
+// reason, is in Detail and in no line of Render.
+//
+// NO ANSWER IS ITS OWN LINE, which is quill's point at coop rumor/3055: a
+// surface that printed only the header when no fan-out was answerable would
+// make an ABSENCE carry the verdict, and neither a reader nor D1's hash could
+// tell "asked and found nothing" from "could not ask". It carries how many
+// tries it rests on, as the clean line carries its sample.
+func TestTheSurfaceIsTheVerdictAndEveryTryIsBesideIt(t *testing.T) {
+	cell := func(accepted, observed int) Try {
+		return Try{Choices: []string{"open.shown_to=all"}, Contention: Contention{Action: "join_event",
+			Limit: 1, Before: 0, Accepted: accepted, Observed: observed, Width: 2}}
+	}
+	vacuous, clean, found, lying := cell(0, 0), cell(1, 1), cell(2, 2), cell(2, 1)
+	if lying.Contention.Disagreement() == "" || found.Contention.Finding() == "" {
+		t.Fatal("the cells do not read as a disagreement and a finding, so this arm proves nothing")
+	}
+	for _, c := range []struct {
+		name    string
+		tries   []Try
+		verdict string
+	}{
+		{"found after a vacuous world", []Try{vacuous, clean, found}, "   FOUND join_event left the system holding 2 "},
+		{"clean over two answerable", []Try{clean, vacuous, clean}, "   no overfill in 2 answerable fan-out(s)"},
+		{"nothing answerable", []Try{vacuous, vacuous}, "   NO ANSWER in 2 try(s): "},
+		{"nothing tried", nil, "   NO ANSWER in 0 try(s): "},
+		{"the answers and the world disagree", []Try{vacuous, lying}, "   no overfill in 1 answerable fan-out(s)"},
+	} {
+		v := Verdict{Subject: "join_event", Setup: []string{"open"}, Plan: Plan{Issue: []int{1, 0}}, Tries: c.tries}
+		surface, detail := v.Render(), v.Detail()
+		lines := strings.Split(strings.TrimSuffix(surface, "\n"), "\n")
+
+		// ABSENT FROM THE SURFACE: no try and no per-try reason.
+		for _, l := range lines {
+			if strings.Contains(l, "   try ") || strings.Contains(l, "NOT CONTENDED") {
+				t.Errorf("%s: a per-try line is on the surface D1 hashes: %q", c.name, l)
+			}
+		}
+		// PRESENT BESIDE IT: every try, and every vacuous try's reason, so the
+		// absence above is a move and not a deletion.
+		if n := strings.Count(detail, "concurrency:   try "); n != len(c.tries) {
+			t.Errorf("%s: %d try line(s) beside the surface, want %d:\n%s", c.name, n, len(c.tries), detail)
+		}
+		vac := 0
+		for _, tr := range c.tries {
+			if tr.Contention.Vacuous() != "" {
+				vac++
+			}
+		}
+		if n := strings.Count(detail, "NOT CONTENDED -- "); n != vac {
+			t.Errorf("%s: %d NOT CONTENDED reason(s) beside the surface, want %d:\n%s", c.name, n, vac, detail)
+		}
+		// EXACTLY ONE VERDICT LINE, and the right one.
+		verdicts := 0
+		for _, l := range lines {
+			for _, kind := range []string{"   FOUND ", "   no overfill in ", "   NO ANSWER in "} {
+				if strings.HasPrefix(l, "concurrency:"+kind) {
+					verdicts++
+				}
+			}
+		}
+		if verdicts != 1 || !strings.Contains(surface, "concurrency:"+c.verdict) {
+			t.Errorf("%s: %d verdict line(s), want exactly one beginning %q:\n%s", c.name, verdicts, c.verdict, surface)
+		}
+		if (strings.Contains(surface, "   DISAGREEMENT ")) != (v.Disagreement() != "") {
+			t.Errorf("%s: the surface and the verdict disagree about a disagreement:\n%s", c.name, surface)
+		}
+		if !strings.HasPrefix(surface, "concurrency: join_event -- setup open; fan-out of 2, issued 1 then 0\n") {
+			t.Errorf("%s: the surface does not open on its header:\n%s", c.name, surface)
+		}
+	}
+
+	// THE REPORT PRINTS EACH SUBJECT's TRIES UNDER ITS OWN HEADER, because on
+	// stderr there is no verdict beside them to say whose they are.
+	rep := Report{Verdicts: []Verdict{
+		{Subject: "join_event", Plan: Plan{Issue: []int{0, 1}}, Tries: []Try{found}},
+		{Subject: "book_seat", Plan: Plan{Issue: []int{1, 0}}, Tries: []Try{vacuous, clean}},
+	}}
+	d := rep.Detail()
+	j, b := strings.Index(d, "concurrency: join_event -- "), strings.Index(d, "concurrency: book_seat -- ")
+	if j != 0 || b < 0 || strings.Count(d[j:b], "   try ") != 1 || strings.Count(d[b:], "   try ") != 2 {
+		t.Errorf("the report's tries are not grouped under their subjects' headers:\n%s", d)
+	}
+	if strings.Contains(rep.Render(), "   try ") {
+		t.Errorf("the report's surface carries a try:\n%s", rep.Render())
+	}
+	proof.Logf(t, "PROOF surface:\n%sbeside it:\n%s", rep.Render(), d)
+}

@@ -115,27 +115,34 @@ func (v Verdict) Disagreement() string {
 	return t.Contention.Disagreement()
 }
 
-// Render is the verdict's lines for the stream the control hashes.
+// header is the verdict's first line, on the surface and at the head of its
+// tries beside it.
+func (v Verdict) header() string {
+	return fmt.Sprintf("concurrency: %s -- setup %s; %s\n",
+		v.Subject, strings.Join(v.Setup, ", "), v.Plan.Render())
+}
+
+// Render is the verdict's lines for the stream the control hashes: the
+// header, a disagreement if there is one, and exactly one verdict line --
+// FOUND, "no overfill in N answerable fan-out(s)", or NO ANSWER.
 //
 // CLOCK-FREE, like every other line D1 compares: the plan prints session
-// indices, the tries print the project's own choices and the system's own
+// indices, the verdict prints the project's own choices and the system's own
 // quantities, and the one number that comes from a clock is in Measured where
 // the adapter's timings already go. A duration here would move a digest every
 // run, and D6 would then be satisfied by the change that breaks D1.
+//
+// AND FREE OF THE TRIES, which is #229. Clock-free is not enough: which try an
+// intermittent race fires at differs between two runs of one seed -- #146's
+// count exists because one overlapping fan-out does not always fire it -- so a
+// surface that numbered the tries made D1 compare the race's luck. It failed
+// twice in 1302 runs beside the suite on exactly that, one run FOUND at try 3
+// and the other at try 4 with every other byte equal (tests/run/fixtures/229).
+// Every try's line is in Detail, printed beside this and not hashed; what stays
+// is what two runs of one seed agree on.
 func (v Verdict) Render() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "concurrency: %s -- setup %s; %s\n",
-		v.Subject, strings.Join(v.Setup, ", "), v.Plan.Render())
-	for i, t := range v.Tries {
-		c := t.Contention
-		fmt.Fprintf(&b, "concurrency:   try %d -- %s; room for %d of %d request(s), %d accepted "+
-			"over %d held, the system holds %d against a limit of %d\n",
-			i+1, strings.Join(t.Choices, " "), c.Room(), c.Width, c.Accepted, c.Before,
-			c.Observed, c.Limit)
-		if why := c.Vacuous(); why != "" {
-			fmt.Fprintf(&b, "concurrency:     NOT CONTENDED -- %s\n", why)
-		}
-	}
+	b.WriteString(v.header())
 	if d := v.Disagreement(); d != "" {
 		fmt.Fprintf(&b, "concurrency:   DISAGREEMENT %s\n", d)
 	}
@@ -150,6 +157,39 @@ func (v Verdict) Render() string {
 		fmt.Fprintf(&b, "concurrency:   no overfill in %d answerable fan-out(s): %s held its own "+
 			"limit under %d overlapping request(s) each time\n",
 			v.Answerable(), v.Subject, t.Contention.Width)
+	} else {
+		// NO ANSWER IS SAID, NOT LEFT OUT. Before #229 the tries' NOT CONTENDED
+		// reasons stood on this stream and said it; with them beside it, a
+		// surface that printed nothing here would make an absence carry the
+		// verdict, and neither a reader nor D1 could tell "asked and found
+		// nothing" from "could not ask" (quill, coop rumor/3055). The count is
+		// on the line for the clean line's reason.
+		fmt.Fprintf(&b, "concurrency:   NO ANSWER in %d try(s): no fan-out of %s could be judged "+
+			"against its limit, so there is no verdict; each try's reason is beside this\n",
+			len(v.Tries), v.Subject)
+	}
+	return b.String()
+}
+
+// Detail is every try's line, and every NOT CONTENDED reason, exactly as they
+// were printed on the surface before #229: beside the verdict, never hashed.
+//
+// KEPT WHOLE AND NOT SUMMARIZED. Which try answered, and why each earlier one
+// could not, is what tells a project's author which precondition failed and
+// whether their first declared world contends at all -- the reason Verdict
+// keeps every try. It moved off the surface because it varies between two runs
+// of one seed, not because it stopped mattering.
+func (v Verdict) Detail() string {
+	var b strings.Builder
+	for i, t := range v.Tries {
+		c := t.Contention
+		fmt.Fprintf(&b, "concurrency:   try %d -- %s; room for %d of %d request(s), %d accepted "+
+			"over %d held, the system holds %d against a limit of %d\n",
+			i+1, strings.Join(t.Choices, " "), c.Room(), c.Width, c.Accepted, c.Before,
+			c.Observed, c.Limit)
+		if why := c.Vacuous(); why != "" {
+			fmt.Fprintf(&b, "concurrency:     NOT CONTENDED -- %s\n", why)
+		}
 	}
 	return b.String()
 }
@@ -159,6 +199,17 @@ func (r Report) Render() string {
 	var b strings.Builder
 	for _, v := range r.Verdicts {
 		b.WriteString(v.Render())
+	}
+	return b.String()
+}
+
+// Detail is every verdict's tries, each subject's under its own header: on
+// stderr there is no verdict line beside them to say whose they are.
+func (r Report) Detail() string {
+	var b strings.Builder
+	for _, v := range r.Verdicts {
+		b.WriteString(v.header())
+		b.WriteString(v.Detail())
 	}
 	return b.String()
 }

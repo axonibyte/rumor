@@ -273,7 +273,11 @@ func TestEveryProofLineGoesThroughTheHelper(t *testing.T) {
 	// tests/run/carrier229_test.go: the captured pairs' shape, and the capture
 	// guard's and the confinement's refusals each logging what they refused.
 	// Found by this arm on the full run, not moved with the file -- again.
-	const sitesInTrackedTests = 281
+	// 281 -> 283: rumor#229's route (2), two PROOF lines: the two captured pairs
+	// rendering one surface (tests/run/surface229_test.go), and the surface and
+	// the tries beside it for every verdict kind (internal/concurrency/run_test.go).
+	// Found by this arm before the full run this time, with both files in the index.
+	const sitesInTrackedTests = 283
 	if sites != sitesInTrackedTests {
 		t.Errorf("%d call(s) of the helper in tracked test files, want %d: if that is "+
 			"deliberate, move the literal with it; if not, PROOF lines have been lost",

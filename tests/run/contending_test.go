@@ -259,10 +259,20 @@ func TestTheFanOutsVerdictTracksTheWorldAndRefusesTooSmallAOne(t *testing.T) {
 	}
 	// AND THE WORLDS THAT COULD NOT EXERCISE IT SAID SO rather than reading
 	// clean. Two of the three `visible_to` subsets exclude a contender, and the
-	// stage names the reason per try.
-	if n := strings.Count(out, "NOT CONTENDED"); n == 0 {
-		t.Errorf("no try reported NOT CONTENDED, so every world here exercised the limit "+
-			"and the comparison has only one reading in it:\n%s", out)
+	// stage names the reason per try -- BESIDE the verdict, on stderr, since
+	// #229 took every per-try line off the stdout D1 hashes. Both sides are
+	// asserted: the reasons are on stderr, and no try line is on stdout, so a
+	// reason that moved back onto the hashed stream fails here as well as in
+	// internal/concurrency.
+	if n := strings.Count(errb, "NOT CONTENDED"); n == 0 {
+		t.Errorf("no try reported NOT CONTENDED on stderr, so every world here exercised the "+
+			"limit and the comparison has only one reading in it:\n%s", errb)
+	}
+	if strings.Contains(out, "concurrency:   try ") || strings.Contains(out, "concurrency:     NOT CONTENDED") {
+		t.Errorf("a per-try line is on stdout, the stream D1 hashes:\n%s", out)
+	}
+	if !strings.Contains(errb, "concurrency:   try 1 -- ") {
+		t.Errorf("the tries are not beside the verdict on stderr:\n%s", errb)
 	}
 
 	// A WORLD TOO SMALL TO CONTEND, which the shipped toy cannot express: limit 3
