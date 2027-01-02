@@ -3,6 +3,53 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.36 — 2027-01-02
+
+**The rate arm says how long it listened, and the dwell is that window**
+-- rumor#222 (fable, coop rumor/3012 and /3045).
+
+- **WHAT WAS WRONG.** The dwell was measured from an instant taken BEFORE
+  `step()`, which makes three driver round trips including a navigate, so the
+  deadline was the dwell MINUS whatever step spent. A slow step shortened the
+  listening; a step past the dwell removed it, and the loop never ran once.
+  `heard` then held only step's own return, and the verdict read a rate off a
+  window of no length.
+- **AND FOUR OF THE FIVE ROWS WOULD HAVE PASSED ON IT.** `/clean`, `/burst`,
+  `/poll1s` and `/poll100` all want `fires=false`, and a zero-length window
+  answers false. rook measured three such rows beside a `-p 1` suite on a
+  4-CPU box (coop rumor/3017): "/burst: rate fired=false after 18.5s, listening
+  0s of a 15s dwell over 0 poll(s)". Before this change that was a green.
+- **WHAT HOLDS NOW.** The dwell is measured from the instant the loop begins, so
+  it is the listening window and nothing else. The cell prints that window and
+  the poll count beside the elapsed total, and fails by name when the count is
+  zero. `polls == 0` is exactly "everything before the loop consumed the dwell",
+  because the loop tests its deadline before its first sleep.
+- **THE ARM IS NOW UNREACHABLE AND STAYS.** The deadline is computed from the
+  same instant the loop begins, so the arm is what fails if that is ever put
+  back. A zero window is reachable whenever step is slow for ANY reason, which
+  is why it is not removed with the condition that produced it.
+- **MUTANTS, BOTH DIRECTIONS, each restored byte-identical.** The deadline back
+  on the old instant with a step made to spend the dwell: dies at
+  `rate_test.go:195`. That same regression with the arm removed: `/burst`
+  PASSES, printing "listening 0s of a 15s dwell over 0 poll(s)" as it goes --
+  rook's shape reproduced on matrix, and the arm's whole reason.
+- **THE CONFOUND, NAMED BECAUSE THE FIGURES LOOK LIKE A PROOF AND ARE NOT.**
+  rook's red run used the instrument ALONE at 810c9c8, before a disk move; the
+  green 50 of 50 used this fix at 0ff991d, after it. Two variables changed, and
+  for the zero window the clock alone is sufficient. The disk was a DRAM-less
+  SSD reading 84-737 ms at 96-101% busy under another tenant's clone loop
+  (fable, coop reaper-pool/177); on the new disk step costs a median 0.10 s and
+  at most 0.60 s, against the dwell it had swallowed whole.
+- **WHAT THIS DOES NOT FIX, and #222 stays open for it.** Two shapes the clock
+  cannot touch: a FULL window, 14.9 s over 56 polls, that heard no rate from
+  `/fetchloop`; and a navigate past the driver's own 30 s bound. Both went from
+  2 of 5 and 1 of 5 to 0 of 50, which points at the disk and does not settle it
+  -- and at 810c9c8 a short window presents as poll thinning rather than as a
+  full window, so the classes themselves are in question. rook runs 810c9c8
+  once more on the new disk to read them against one variable.
+- **THE BAR.** gofmt silent, `go vet` rc 0 over the workspace, internal/browser
+  and tests/hygiene green. Test-only; no shipped behavior changes.
+
 ## 0.2.35 — 2027-01-01
 
 **The carrier of rumor#229, held as captured** -- rumor#229 (rook, coop
