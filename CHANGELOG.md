@@ -3,6 +3,35 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.37 — 2027-01-02
+
+**The concurrency surface is the verdict, and every try is beside it**
+-- rumor#229 (cal's route (2), fable coop rumor/3031; unit accepted at /3056).
+
+- **WHAT WAS WRONG.** `TestTwoRunsOfOneSeedRenderIdentically` failed twice in
+  1302 runs beside the full suite, and both times the two renders differed in
+  one fact: one run FOUND at try 3 and the other at try 4, every other byte
+  equal (tests/run/fixtures/229). Since #146 contends an answerable world
+  again, which try the race fires at is luck, and a stdout that numbered the
+  tries made D1 compare it.
+- **WHAT HOLDS NOW.** stdout carries the header, a disagreement if there is
+  one, and exactly one verdict line: `FOUND`, `no overfill in N answerable
+  fan-out(s)` (unchanged), or the new `NO ANSWER in N try(s)`. Every try and
+  every NOT CONTENDED reason is printed whole on stderr, under its subject's
+  header, before the measured half.
+- **NO ANSWER IS quill's (rumor/3055).** With the reasons off the surface, a
+  run that could judge no fan-out would have printed only its header, and an
+  absence would have carried the verdict.
+- **THE POSITIVE CONTROL IS THE CARRIER.** Both captured pairs are parsed back
+  into verdicts, held to the bytes they came from, and must now render one
+  surface per pair while their difference survives beside it. The fixtures are
+  not refreshed.
+- **MUTANTS**: six, each killed: tries back on the surface, NO ANSWER removed,
+  `rumor run` not printing the tries, the report's tries without headers, the
+  reasons dropped, NO ANSWER's count a constant.
+- **NOT PROVEN**: that no other surface line varies between two runs. FOUND's
+  counts are fixed at the toy's width of 2; a wider fan-out could differ there.
+
 ## 0.2.36 — 2027-01-02
 
 **The rate arm says how long it listened, and the dwell is that window**
