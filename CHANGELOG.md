@@ -3,6 +3,23 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.38 — 2027-01-02
+
+**A resume's fault is held to the step that stopped** -- N3 (plumb's mutant,
+coop r9/327; ibis's ruling at r9/328), landed from the branch sweep (rook,
+coop rumor/3064; fable /3066).
+
+- **WHAT WAS UNGUARDED.** A resume draws nothing and takes no step slot: it
+  updates the stopped step's record, so a fault heard under it belongs to that
+  step. Stamping it at the draw `n` instead kept the flow order, so the
+  existing arm passed, and no other arm saw it.
+- **WHAT HOLDS NOW.** `TestAResumesFaultIsStampedAtTheStepThatStopped` finds
+  the stopped step from the record, finds the resume's fault by its words,
+  and pins its step and actor. It is test-only; no product code moves.
+- **MEASURED ON MAIN BEFORE LANDING:** with the drain mutated to
+  `TakeHeard(n)`, every other arm in internal/schedule, tests/wire and
+  tests/run's resume arms stays green, and this cell alone dies.
+
 ## 0.2.37 — 2027-01-02
 
 **The concurrency surface is the verdict, and every try is beside it**
