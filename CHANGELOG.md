@@ -3,6 +3,24 @@
 Every tag has one section. A section is written in the bump commit for its
 tag and is never edited once that tag exists.
 
+## 0.2.39 — 2027-01-02
+
+**An observation the project declares an instant prints in the run's time**
+-- wren's note at coop r11/112, landed from the branch sweep (rook, coop
+rumor/3064; fable /3066).
+
+- **WHAT WAS WRONG.** `rumor explain` printed a run-clock reading as raw
+  nanoseconds, six lines above a CLOCK line that speaks durations. On
+  invitation-honored-late the finding IS the one nanosecond between them, and
+  two eleven-digit integers hid it: `OBSERVED   30000000000`.
+- **WHAT HOLDS NOW.** `OBSERVED   30s into the run (30000000000)`, for an
+  observation the project declares in `[deadline].instants`, and only for
+  those. The unit is read from the declaration, never inferred from the value,
+  so a count is never printed as a duration. The JSON gains
+  `observation.unit` ("instant"), omitted where nothing is declared.
+- **MEASURED ON MAIN BEFORE LANDING:** the command-level arm fails on
+  1f5d6e3 with the raw figure and no unit, and passes here.
+
 ## 0.2.38 — 2027-01-02
 
 **A resume's fault is held to the step that stopped** -- N3 (plumb's mutant,
